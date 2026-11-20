@@ -1,0 +1,82 @@
+# Alleylock
+
+A local 1v1 single-alley MOBA (ARAM-style) built in **Unreal Engine 5** with gameplay in **C++**.
+OOP final project by Syed Hassan Abbas and Rayyan Waqas Aman.
+
+## First-time setup (Windows)
+
+1. **Unreal Engine 5** from the Epic Games Launcher.
+2. **Visual Studio 2022** (Community is fine), or JetBrains Rider. In the Visual Studio Installer tick:
+   - Workload **Game development with C++**, and on the right make sure **Unreal Engine installer**, **IDE support for Unreal Engine** and a **Windows 10/11 SDK** are ticked
+   - Workload **Desktop development with C++**
+   - **.NET desktop development** (Unreal's build tool is written in C#)
+3. **Git** and **Git LFS**, then run `git lfs install` once.
+4. Clone this repo.
+5. Right-click `Alleylock.uproject` and choose **Generate Visual Studio project files**.
+   - If it asks which engine version, pick yours. If your version is not 5.7, also right-click and choose **Switch Unreal Engine version...**.
+6. Open `Alleylock.sln`, set the configuration to **Development Editor** / **Win64**, and press **F5**. The first build takes a while. After that the editor opens.
+
+> Whenever you add or rename a `.h`/`.cpp` file, close the editor, regenerate project files (step 5) and rebuild.
+> For small changes inside existing functions you can use Live Coding (Ctrl+Alt+F11 in the editor).
+
+## Week 1: trying the two camera prototypes
+
+The repo has no maps yet, so make a quick test level:
+
+1. **File > New Level > Basic**, then save it as `Content/Maps/Prototype`.
+2. Scale the floor up (e.g. 20 x 4 x 1) so it looks like an alley. Add a few cubes as walls and cover.
+3. **Place Actors > Nav Mesh Bounds Volume**: drag it over the whole floor. Press **P** to check that the floor turns green (needed for click-to-move).
+4. Place 2 **Player Starts** at opposite ends. In Details set **Player Start Tag** to `Blue` on one and `Red` on the other.
+5. **Edit > Project Settings > Maps & Modes**: set Editor Startup Map and Game Default Map to `Prototype`. The default Game Mode is already `MobaGameMode`.
+6. Press **Play**.
+
+| | Top-down (default) | Third-person |
+|---|---|---|
+| Move | Right-click / hold right mouse | W A S D |
+| Look | fixed camera | Mouse |
+| Basic attack | Right-click an enemy | Left mouse |
+| Abilities | Q W E (aim at cursor) | Q E R (aim at crosshair) |
+| Gamepad (Player 2) | L-stick move, R-stick aim, A/RT attack, X/Y/B abilities | L-stick move, R-stick look, A/RT attack, X/Y/B abilities |
+
+Attacks and abilities don't do anything yet: they draw a line and sphere where you aimed, which is enough to judge how aiming feels.
+
+**Console commands** (press `` ` `` in game):
+
+- `SwitchControls`: swap between top-down and third-person live, to compare them
+- `DamageSelf 200`: test health and armor (at 0 HP the hero dies and disappears)
+- `SetHeroLevel 10`: test stat growth
+
+**Split-screen:** in the Content Browser right-click > Blueprint Class > `MobaGameMode` and name it `BP_MobaGameMode`. Open it, tick **Spawn Second Local Player**, and pick each player's hero class. Set it as the Default GameMode in **Maps & Modes**. Plug in a gamepad for Player 2. Without a gamepad Player 2 just stands there, but you can still check that the screen splits and both cameras work.
+
+To change the default scheme, make a Blueprint child of `MobaPlayerController` and change **Default Control Scheme**, or change it in the constructor in `MobaPlayerController.cpp`.
+
+## Source layout
+
+```
+Source/Alleylock/
+  Core/          MobaTypes.h (ETeam, EHeroClass), StatBlock.h (FStatBlock)
+  Combat/        Damageable (IDamageable, shared), HealthComponent
+  Characters/    MobaCharacter (abstract), Hero (abstract)
+    Heroes/      Tank, Fighter, Mage, Assassin
+    Minions/     (Rayyan) AMinion, AMeleeMinion, ARangedMinion
+  Structures/    (Rayyan) AStructure, ATower, ACore
+  Controls/      ControlScheme (abstract), TopDownControls, ThirdPersonControls
+  Player/        MobaPlayerController
+  Game/          MobaGameMode
+  UI/            MobaPrototypeHUD (temporary, replaced by Rayyan's widgets)
+```
+
+Include paths start at `Source/Alleylock/`, e.g. `#include "Characters/Hero.h"`.
+
+**For Rayyan:** minions should inherit `AMobaCharacter` (you get team, health, armor and `IDamageable` for free; override `HandleDeath` to `Destroy()`). Structures should inherit `AActor` + `IDamageable` and own a `UHealthComponent`. Use `IDamageable::AreEnemies(A, B)` for targeting.
+
+## Git rules
+
+- Large binary files (`.uasset`, `.umap`, `.fbx`, textures, audio) go through **Git LFS** automatically (see `.gitattributes`).
+- Binary files can't be merged. Lock before you edit:
+  `git lfs lock Content/Maps/Alley.umap` ... `git lfs unlock Content/Maps/Alley.umap`.
+  Only Rayyan edits the main map.
+- GitHub's free LFS quota is small (about 1 GB). **Don't commit whole Paragon packs.** Migrate only the characters and animations we use.
+- Pull before you start, commit small and often.
+
+See [docs/OOP_MAP.md](docs/OOP_MAP.md) for where each OOP concept is in the code.
