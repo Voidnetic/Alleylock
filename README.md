@@ -13,7 +13,7 @@ OOP final project by Syed Hassan Abbas and Rayyan Waqas Aman.
 3. **Git** and **Git LFS**, then run `git lfs install` once.
 4. Clone this repo.
 5. Right-click `Alleylock.uproject` and choose **Generate Visual Studio project files**.
-   - If it asks which engine version, pick yours. If your version is not 5.7, also right-click and choose **Switch Unreal Engine version...**.
+   - If it asks which engine version, pick yours. If your version is not 5.8, also right-click and choose **Switch Unreal Engine version...**.
 6. Open `Alleylock.sln`, set the configuration to **Development Editor** / **Win64**, and press **F5**. The first build takes a while. After that the editor opens.
 
 > Whenever you add or rename a `.h`/`.cpp` file, close the editor, regenerate project files (step 5) and rebuild.
