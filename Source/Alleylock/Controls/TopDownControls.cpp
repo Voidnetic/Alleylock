@@ -1,0 +1,208 @@
+#include "Controls/TopDownControls.h"
+#include "Blueprint/AIBlueprintHelperLibrary.h"
+#include "Characters/Hero.h"
+#include "Combat/Damageable.h"
+#include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "InputAction.h"
+#include "InputCoreTypes.h"
+#include "Player/MobaPlayerController.h"
+
+void UTopDownControls::CreateMappings()
+{
+	RightClickAction = MakeAction(TEXT("IA_TopDown_RightClick"), EInputActionValueType::Boolean);
+	StickMoveAction  = MakeAction(TEXT("IA_TopDown_StickMove"), EInputActionValueType::Axis2D);
+	StickAimAction   = MakeAction(TEXT("IA_TopDown_StickAim"), EInputActionValueType::Axis2D);
+
+	// Player 1: mouse + keyboard
+	MapKey(RightClickAction, EKeys::RightMouseButton);
+	MapKey(AbilityActions[0], EKeys::Q);
+	MapKey(AbilityActions[1], EKeys::W);
+	MapKey(AbilityActions[2], EKeys::E);
+
+	// Player 2: gamepad
+	MapStick(StickMoveAction, EKeys::Gamepad_Left2D);
+	MapStick(StickAimAction, EKeys::Gamepad_Right2D);
+	MapKey(BasicAttackAction, EKeys::Gamepad_FaceButton_Bottom);
+	MapKey(BasicAttackAction, EKeys::Gamepad_RightTrigger);
+	MapKey(AbilityActions[0], EKeys::Gamepad_FaceButton_Left);
+	MapKey(AbilityActions[1], EKeys::Gamepad_FaceButton_Top);
+	MapKey(AbilityActions[2], EKeys::Gamepad_FaceButton_Right);
+}
+
+void UTopDownControls::BindActions()
+{
+	BindInput(RightClickAction, ETriggerEvent::Started, this, &UTopDownControls::OnRightClickPressed);
+	BindInput(RightClickAction, ETriggerEvent::Triggered, this, &UTopDownControls::OnRightClickHeld);
+	BindInput(StickMoveAction, ETriggerEvent::Triggered, this, &UTopDownControls::HandleMove);
+	BindInput(StickAimAction, ETriggerEvent::Triggered, this, &UTopDownControls::OnStickAim);
+}
+
+void UTopDownControls::ApplyInputMode()
+{
+	AMobaPlayerController* PC = GetController();
+	if (!PC)
+	{
+		return;
+	}
+
+	if (UsesGamepad())
+	{
+		PC->SetShowMouseCursor(false);
+		return;
+	}
+
+	// Only Player 1 owns the mouse.
+	PC->SetShowMouseCursor(true);
+	PC->DefaultMouseCursor = EMouseCursor::Crosshairs;
+
+	FInputModeGameAndUI InputMode;
+	InputMode.SetHideCursorDuringCapture(false);
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	PC->SetInputMode(InputMode);
+}
+
+void UTopDownControls::ConfigureHero(AHero* Hero)
+{
+	if (!Hero)
+	{
+		return;
+	}
+
+	// Camera stays at a fixed world angle; it doesn't rotate with the hero.
+	USpringArmComponent* Boom = Hero->GetCameraBoom();
+	Boom->SetUsingAbsoluteRotation(true);
+	Boom->SetWorldRotation(FRotator(CameraPitch, CameraYaw, 0.f));
+	Boom->TargetArmLength = CameraDistance;
+	Boom->SocketOffset = FVector::ZeroVector;
+	Boom->bUsePawnControlRotation = false;
+	Boom->bDoCollisionTest = false;
+
+	// Hero turns to face where it walks.
+	Hero->bUseControllerRotationYaw = false;
+	Hero->GetCharacterMovement()->bOrientRotationToMovement = true;
+	Hero->GetCharacterMovement()->bUseControllerDesiredRotation = false;
+}
+
+void UTopDownControls::OnRightClickPressed()
+{
+	AMobaPlayerController* PC = GetController();
+	if (!PC)
+	{
+		return;
+	}
+
+	// ECC_Pawn hits both the floor and characters.
+	FHitResult Hit;
+	if (!PC->GetHitResultUnderCursor(ECC_Pawn, false, Hit))
+	{
+		return;
+	}
+
+	// Clicked an enemy -> attack it. Clicked anything else -> walk there.
+	AActor* HitActor = Hit.GetActor();
+	bRightClickedEnemy = HitActor && IDamageable::AreEnemies(GetHero(), HitActor);
+	if (bRightClickedEnemy)
+	{
+		PC->RequestBasicAttack(HitActor);
+	}
+	else
+	{
+		MoveTo(Hit.Location);
+	}
+}
+
+void UTopDownControls::OnRightClickHeld()
+{
+	// Holding right mouse keeps walking toward the cursor (like LoL).
+	AMobaPlayerController* PC = GetController();
+	if (!PC || bRightClickedEnemy)
+	{
+		return;
+	}
+
+	const double Now = PC->GetWorld()->GetTimeSeconds();
+	if (Now - LastRepathTime < RepathInterval)
+	{
+		return;
+	}
+
+	FHitResult Hit;
+	if (PC->GetHitResultUnderCursor(ECC_Visibility, false, Hit))
+	{
+		MoveTo(Hit.Location);
+	}
+}
+
+void UTopDownControls::MoveTo(const FVector& Location)
+{
+	if (AMobaPlayerController* PC = GetController())
+	{
+		UAIBlueprintHelperLibrary::SimpleMoveToLocation(PC, Location);
+		LastRepathTime = PC->GetWorld()->GetTimeSeconds();
+	}
+}
+
+void UTopDownControls::HandleMove(const FInputActionValue& Value)
+{
+	AHero* Hero = GetHero();
+	if (!Hero)
+	{
+		return;
+	}
+
+	// Moving with the stick cancels any click-to-move path.
+	if (AMobaPlayerController* PC = GetController())
+	{
+		PC->StopMovement();
+	}
+	Hero->AddMovementInput(StickToWorld(Value.Get<FVector2D>()));
+}
+
+void UTopDownControls::OnStickAim(const FInputActionValue& Value)
+{
+	LastStickAim = Value.Get<FVector2D>();
+}
+
+FVector UTopDownControls::StickToWorld(const FVector2D& Stick) const
+{
+	// Stick up = screen up = camera forward.
+	return FRotator(0.f, CameraYaw, 0.f).RotateVector(FVector(Stick.Y, Stick.X, 0.f));
+}
+
+FVector UTopDownControls::GetAimTarget() const
+{
+	const AHero* Hero = GetHero();
+	const AMobaPlayerController* PC = GetController();
+	if (!Hero || !PC)
+	{
+		return FVector::ZeroVector;
+	}
+
+	const FVector HeroLocation = Hero->GetActorLocation();
+
+	if (UsesGamepad())
+	{
+		// Aim in the right-stick direction, or straight ahead if the stick was never used.
+		const FVector Direction = LastStickAim.IsNearlyZero()
+			? Hero->GetActorForwardVector()
+			: StickToWorld(LastStickAim).GetSafeNormal();
+		return HeroLocation + Direction * GamepadAimDistance;
+	}
+
+	// Mouse: whatever is under the cursor...
+	FHitResult Hit;
+	if (PC->GetHitResultUnderCursor(ECC_Visibility, false, Hit))
+	{
+		return Hit.Location;
+	}
+
+	// ...or, if the cursor is over empty space, where it meets the hero's ground height.
+	FVector MouseOrigin, MouseDirection;
+	if (PC->DeprojectMousePositionToWorld(MouseOrigin, MouseDirection))
+	{
+		return FMath::LinePlaneIntersection(MouseOrigin, MouseOrigin + MouseDirection * 100000.f, HeroLocation, FVector::UpVector);
+	}
+	return HeroLocation + Hero->GetActorForwardVector() * GamepadAimDistance;
+}
