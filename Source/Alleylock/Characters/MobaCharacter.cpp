@@ -1,6 +1,8 @@
 #include "Characters/MobaCharacter.h"
 #include "Alleylock.h"
 #include "Combat/HealthComponent.h"
+#include "Combat/StatusComponent.h"
+#include "GameFramework/Controller.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -9,6 +11,7 @@ AMobaCharacter::AMobaCharacter()
 	PrimaryActorTick.bCanEverTick = false;
 
 	HealthComponent = CreateDefaultSubobject<UHealthComponent>(TEXT("HealthComponent"));
+	StatusComponent = CreateDefaultSubobject<UStatusComponent>(TEXT("StatusComponent"));
 }
 
 void AMobaCharacter::BeginPlay()
@@ -16,6 +19,7 @@ void AMobaCharacter::BeginPlay()
 	Super::BeginPlay();
 
 	HealthComponent->OnDeath.AddDynamic(this, &AMobaCharacter::OnHealthDepleted);
+	StatusComponent->OnStatusesChanged.AddUObject(this, &AMobaCharacter::RefreshMoveSpeed);
 }
 
 float AMobaCharacter::ReceiveDamage(float Amount, AActor* Attacker)
@@ -37,7 +41,42 @@ float AMobaCharacter::ReceiveDamage(float Amount, AActor* Attacker)
 	// 2) Armor: 100 armor = take half damage
 	Damage *= 100.f / (100.f + FMath::Max(0.f, Stats.Armor));
 
+	// 3) Shields soak up what's left
+	Damage = StatusComponent->AbsorbDamage(Damage);
+
 	return HealthComponent->ApplyDamage(Damage, Attacker);
+}
+
+float AMobaCharacter::DealDamage(AActor* Target, float Amount, EDamageKind Kind)
+{
+	if (IDamageable* Damageable = Cast<IDamageable>(Target))
+	{
+		return Damageable->ReceiveDamage(Amount, this);
+	}
+	return 0.f;
+}
+
+void AMobaCharacter::ApplyStatus(const FStatusEffect& Effect, AActor* Source)
+{
+	if (IsAlive())
+	{
+		StatusComponent->ApplyStatus(Effect, Source);
+	}
+}
+
+bool AMobaCharacter::CanAct() const
+{
+	return IsAlive() && !IsStunned();
+}
+
+bool AMobaCharacter::IsStunned() const
+{
+	return StatusComponent->IsStunned();
+}
+
+float AMobaCharacter::GetAttackDamage() const
+{
+	return Stats.AttackDamage + StatusComponent->GetBonusAttackDamage();
 }
 
 bool AMobaCharacter::IsAlive() const
@@ -62,9 +101,23 @@ void AMobaCharacter::ApplyStats(const FStatBlock& NewStats)
 	{
 		HealthComponent->SetMaxHealth(Stats.MaxHealth, /*bKeepRatio=*/true);
 	}
+	RefreshMoveSpeed();
+}
+
+void AMobaCharacter::RefreshMoveSpeed()
+{
 	if (Stats.MoveSpeed > 0.f)
 	{
-		GetCharacterMovement()->MaxWalkSpeed = Stats.MoveSpeed;
+		GetCharacterMovement()->MaxWalkSpeed = Stats.MoveSpeed * StatusComponent->GetMoveSpeedMultiplier();
+	}
+
+	// A stun also cancels any path the unit was following.
+	if (IsStunned())
+	{
+		if (AController* MyController = GetController())
+		{
+			MyController->StopMovement();
+		}
 	}
 }
 
@@ -77,6 +130,7 @@ void AMobaCharacter::HandleDeath(AActor* Killer)
 {
 	UE_LOG(LogAlleylock, Log, TEXT("%s was killed by %s"), *GetName(), *GetNameSafe(Killer));
 
+	StatusComponent->ClearAll();
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 }

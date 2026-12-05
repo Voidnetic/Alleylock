@@ -5,7 +5,7 @@
 #include "Controls/ControlScheme.h"
 #include "Controls/ThirdPersonControls.h"
 #include "Controls/TopDownControls.h"
-#include "DrawDebugHelpers.h"
+#include "Core/MobaQuery.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
@@ -83,37 +83,36 @@ int32 AMobaPlayerController::GetLocalPlayerIndex() const
 
 void AMobaPlayerController::RequestBasicAttack(AActor* Target)
 {
+	AHero* Hero = GetHero();
+	if (!Hero)
+	{
+		return;
+	}
+
+	if (!Target)
+	{
+		const float SearchRange = Hero->GetStats().AttackRange + GamepadAutoTargetExtraRange;
+		Target = MobaQuery::FindNearestEnemy<AActor>(Hero, Hero->GetActorLocation(), SearchRange);
+	}
 	if (Target)
 	{
-		DebugShowAim(FString::Printf(TEXT("Basic attack on %s"), *Target->GetName()), FColor::Yellow);
-	}
-	else
-	{
-		DebugShowAim(TEXT("Basic attack"), FColor::Yellow);
+		Hero->SetAttackTarget(Target);
 	}
 }
 
 void AMobaPlayerController::RequestAbility(int32 Slot)
 {
-	DebugShowAim(FString::Printf(TEXT("Ability %d"), Slot + 1), FColor::Cyan);
-}
-
-void AMobaPlayerController::DebugShowAim(const FString& What, const FColor& Colour) const
-{
-	const AHero* Hero = GetHero();
+	AHero* Hero = GetHero();
 	if (!Hero || !ControlScheme)
 	{
 		return;
 	}
 
-	const FVector Aim = ControlScheme->GetAimTarget();
-	DrawDebugLine(GetWorld(), Hero->GetActorLocation(), Aim, Colour, false, 1.f, 0, 2.f);
-	DrawDebugSphere(GetWorld(), Aim, 30.f, 12, Colour, false, 1.f);
-
-	if (GEngine)
+	if (!Hero->TryActivateAbility(Slot, ControlScheme->GetAimTarget()) && GEngine)
 	{
-		GEngine->AddOnScreenDebugMessage(-1, 1.5f, Colour,
-			FString::Printf(TEXT("P%d: %s"), GetLocalPlayerIndex() + 1, *What));
+		// Quick feedback until the HUD shows cooldowns properly.
+		GEngine->AddOnScreenDebugMessage(-1, 1.f, FColor::Silver,
+			FString::Printf(TEXT("P%d: ability %d not ready"), GetLocalPlayerIndex() + 1, Slot + 1));
 	}
 }
 

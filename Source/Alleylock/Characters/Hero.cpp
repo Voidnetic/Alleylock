@@ -1,4 +1,14 @@
 #include "Characters/Hero.h"
+#include "Abilities/Ability.h"
+#include "Blueprint/AIBlueprintHelperLibrary.h"
+#include "Combat/HealthComponent.h"
+#include "Combat/Projectile.h"
+#include "Combat/StatusComponent.h"
+#include "Core/MobaQuery.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/World.h"
+#include "Game/MobaGameMode.h"
+#include "GameFramework/Controller.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -11,6 +21,10 @@
 
 AHero::AHero()
 {
+	// Heroes tick for mana regen and the basic attack loop.
+	PrimaryActorTick.bCanEverTick = true;
+	BasicAttackProjectileClass = AProjectile::StaticClass();
+
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.f);
 
 	// Paragon / mannequin meshes face +Y and have their origin at the feet.
@@ -99,12 +113,184 @@ void AHero::RestoreMana(float Amount)
 	}
 }
 
+void AHero::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (!IsAlive())
+	{
+		return;
+	}
+	RestoreMana(ManaRegenPerSecond * DeltaSeconds);
+	UpdateBasicAttack();
+}
+
+// ---------------------------------------------------------------- Abilities
+
+bool AHero::TryActivateAbility(int32 Slot, const FVector& AimTarget)
+{
+	UAbility* Ability = GetAbility(Slot);
+	return Ability && Ability->TryActivate(AimTarget); // polymorphic call
+}
+
+UAbility* AHero::GetAbility(int32 Slot) const
+{
+	return Abilities.IsValidIndex(Slot) ? Abilities[Slot].Get() : nullptr;
+}
+
+// ---------------------------------------------------------------- Damage + passives
+
+float AHero::DealDamage(AActor* Target, float Amount, EDamageKind Kind)
+{
+	const float Modified = ModifyOutgoingDamage(Amount, Target, Kind);
+	const float Dealt = Super::DealDamage(Target, Modified, Kind);
+
+	if (Dealt > 0.f)
+	{
+		if (Kind == EDamageKind::BasicAttack)
+		{
+			OnBasicAttackHit(Target, Dealt);
+		}
+		else if (Kind == EDamageKind::Ability)
+		{
+			OnAbilityHit(Target, Dealt);
+		}
+	}
+	return Dealt;
+}
+
+// ---------------------------------------------------------------- Basic attack
+
+void AHero::SetAttackTarget(AActor* Target)
+{
+	if (MobaQuery::IsValidEnemy(this, Target))
+	{
+		AttackTarget = Target;
+		LastChaseTime = -1.0; // start chasing straight away
+	}
+}
+
+void AHero::ClearAttackTarget()
+{
+	AttackTarget.Reset();
+}
+
+void AHero::UpdateBasicAttack()
+{
+	AActor* Target = AttackTarget.Get();
+	if (!Target)
+	{
+		return;
+	}
+	if (!MobaQuery::IsValidEnemy(this, Target))
+	{
+		ClearAttackTarget(); // it died or vanished
+		return;
+	}
+	if (IsStunned())
+	{
+		return;
+	}
+
+	const UWorld* World = GetWorld();
+	const double Now = World->GetTimeSeconds();
+	AController* MyController = GetController();
+
+	// Distance between the edges of the two units, not their centres.
+	const float EdgeDistance = FVector::Dist2D(GetActorLocation(), Target->GetActorLocation())
+		- GetCapsuleComponent()->GetScaledCapsuleRadius()
+		- Target->GetSimpleCollisionRadius();
+
+	if (EdgeDistance > Stats.AttackRange)
+	{
+		// Out of range: walk toward it, re-pathing a few times a second as it moves.
+		if (MyController && Now - LastChaseTime > 0.25)
+		{
+			UAIBlueprintHelperLibrary::SimpleMoveToActor(MyController, Target);
+			LastChaseTime = Now;
+		}
+		return;
+	}
+
+	// In range: stop, face it, and swing when the attack timer allows.
+	if (MyController)
+	{
+		MyController->StopMovement();
+	}
+	SetActorRotation((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
+
+	if (Now >= NextAttackTime)
+	{
+		PerformBasicAttack(Target);
+		NextAttackTime = Now + 1.0 / FMath::Max(0.1f, Stats.AttackSpeed);
+	}
+}
+
+void AHero::PerformBasicAttack(AActor* Target)
+{
+	UWorld* World = GetWorld();
+	if (!World || !Target)
+	{
+		return;
+	}
+
+	if (!bRangedBasicAttack || !BasicAttackProjectileClass)
+	{
+		DealDamage(Target, GetAttackDamage(), EDamageKind::BasicAttack);
+		DrawDebugLine(World, GetActorLocation(), Target->GetActorLocation(), FColor::White, false, 0.15f, 0, 4.f);
+		return;
+	}
+
+	const FVector Direction = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal();
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.Instigator = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	AProjectile* Projectile = World->SpawnActor<AProjectile>(BasicAttackProjectileClass,
+		GetActorLocation() + Direction * (GetCapsuleComponent()->GetScaledCapsuleRadius() + 20.f),
+		Direction.Rotation(), SpawnParams);
+	if (Projectile)
+	{
+		FProjectileLaunchParams Params;
+		Params.Attacker = this;
+		Params.Direction = Direction;
+		Params.Speed = BasicAttackProjectileSpeed;
+		Params.Damage = GetAttackDamage();
+		Params.Kind = EDamageKind::BasicAttack;
+		Params.HomingTarget = Target;
+		Projectile->Launch(Params);
+	}
+}
+
+// ---------------------------------------------------------------- Death + respawn
+
 void AHero::HandleDeath(AActor* Killer)
 {
 	Super::HandleDeath(Killer);
 
-	// Week 4: tell the game mode so it can award gold/XP and start the respawn timer.
+	ClearAttackTarget();
 	SetActorHiddenInGame(true);
+
+	if (AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>())
+	{
+		GameMode->OnHeroKilled(this, Killer);
+	}
+}
+
+void AHero::Respawn(const FVector& Location, const FRotator& Rotation)
+{
+	StatusComponent->ClearAll();
+	ClearAttackTarget();
+	SetActorLocationAndRotation(Location, Rotation, false, nullptr, ETeleportType::ResetPhysics);
+
+	HealthComponent->Revive();
+	CurrentMana = Stats.MaxMana;
+
+	SetActorHiddenInGame(false);
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	RefreshMoveSpeed();
 }
 
 void AHero::OnTeamChanged()

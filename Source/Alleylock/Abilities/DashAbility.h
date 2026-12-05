@@ -1,0 +1,41 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Abilities/Ability.h"
+#include "DashAbility.generated.h"
+
+/**
+ * Moves the hero quickly toward the aim point (up to Range).
+ * bTeleport = instant blink. Otherwise a fast dash that stops at walls/units.
+ * If ArrivalRadius > 0, enemies near the landing spot are hit.
+ */
+UCLASS()
+class ALLEYLOCK_API UDashAbility : public UAbility
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Dash")
+	bool bTeleport = false;
+
+	/** cm per second (ignored for teleports). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Dash", meta = (EditCondition = "!bTeleport"))
+	float DashSpeed = 2200.f;
+
+	/** Radius around the landing spot that gets hit. 0 = no damage (pure movement). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Dash")
+	float ArrivalRadius = 0.f;
+
+protected:
+	virtual bool Activate(const FVector& AimTarget) override;
+
+private:
+	void TickDash();
+	void FinishDash();
+
+	FTimerHandle DashTimer;
+	FVector DashStart = FVector::ZeroVector;
+	FVector DashEnd = FVector::ZeroVector;
+	double DashStartTime = 0.0;
+	float DashDuration = 0.f;
+};

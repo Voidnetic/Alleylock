@@ -94,6 +94,8 @@ void UThirdPersonControls::HandleMove(const FInputActionValue& Value)
 		return;
 	}
 
+	Hero->ClearAttackTarget();
+
 	// Move relative to where the camera faces (ignore pitch).
 	const FVector2D Input = Value.Get<FVector2D>();
 	const FRotator YawRotation(0.f, PC->GetControlRotation().Yaw, 0.f);
