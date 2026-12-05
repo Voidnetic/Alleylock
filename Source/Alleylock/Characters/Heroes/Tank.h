@@ -7,8 +7,10 @@
 /**
  * Tank: very durable, low damage, controls the enemy. Highest health and armor.
  *
- * Week 3/4: override hooks here to build the passive, e.g.
- *   virtual float ModifyIncomingDamage(float Amount, AActor* Attacker) override; // take less damage
+ *   Passive  Plated       - takes 10% less damage from everything
+ *   Q        Seismic Slam - area around self: damage + 40% slow
+ *   W        Iron Skin    - shield on self
+ *   E        Grapple Bolt - skillshot: damage + 1s stun
  */
 UCLASS()
 class ALLEYLOCK_API ATank : public AHero
@@ -17,4 +19,10 @@ class ALLEYLOCK_API ATank : public AHero
 
 public:
 	ATank();
+
+protected:
+	virtual float ModifyIncomingDamage(float Amount, AActor* Attacker) override;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Passive", meta = (ClampMin = "0", ClampMax = "1"))
+	float DamageReduction = 0.1f;
 };

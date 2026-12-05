@@ -5,10 +5,12 @@
 #include "Assassin.generated.h"
 
 /**
- * Assassin: mobile melee burst: dives in, then escapes. Low health, high damage and speed.
+ * Assassin: mobile melee burst; dives in, then escapes. Low health, high damage and speed.
  *
- * Week 3/4: override hooks here to build the passive, e.g.
- *   bonus damage against targets below 30% health
+ *   Passive  Execute       - 25% more damage to targets below 40% health
+ *   Q        Shadow Strike - dash that hits enemies where it lands
+ *   W        Venom         - poison the nearest enemy in melee range
+ *   E        Smoke Veil    - 40% move speed boost on self
  */
 UCLASS()
 class ALLEYLOCK_API AAssassin : public AHero
@@ -17,4 +19,13 @@ class ALLEYLOCK_API AAssassin : public AHero
 
 public:
 	AAssassin();
+
+protected:
+	virtual float ModifyOutgoingDamage(float Amount, AActor* Target, EDamageKind Kind) override;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Passive", meta = (ClampMin = "0", ClampMax = "1"))
+	float ExecuteHealthThreshold = 0.4f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Passive", meta = (ClampMin = "1"))
+	float ExecuteDamageMultiplier = 1.25f;
 };
