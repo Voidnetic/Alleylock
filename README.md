@@ -55,11 +55,14 @@ To play a different hero, make a Blueprint child of `MobaGameMode` and change **
 | Mage (ranged) | +15 mana per ability hit | Arc Bolt: skillshot | Static Field: delayed area + slow | Blink: teleport |
 | Assassin | +25% damage to targets under 40% HP | Shadow Strike: dash + hit | Venom: poison nearest enemy | Smoke Veil: +40% move speed |
 
+**Gold and XP:** you start with 500 gold and earn 3 per second. Killing a unit gives its gold to whoever landed the last hit, and its XP to every hero on that team within 16 m. A hero kill is worth 300 gold and 100 + 30 x level XP. Levels go up to 18; level 2 needs 200 XP, and each level after costs 100 more. The yellow line on the HUD shows gold, XP and kills/deaths.
+
 **Console commands** (press `` ` `` in game):
 
 - `SwitchControls`: swap between top-down and third-person live, to compare them
 - `DamageSelf 200`: test health and armor (at 0 HP the hero dies and disappears)
 - `SetHeroLevel 10`: test stat growth
+- `GiveGold 1000`, `GiveXP 500`: test the economy
 
 **Split-screen:** in the Content Browser right-click > Blueprint Class > `MobaGameMode` and name it `BP_MobaGameMode`. Open it, tick **Spawn Second Local Player**, and pick each player's hero class. Set it as the Default GameMode in **Maps & Modes**. Plug in a gamepad for Player 2. Without a gamepad Player 2 just stands there, but you can still check that the screen splits and both cameras work.
 
@@ -77,14 +80,14 @@ Source/Alleylock/
     Minions/     (Rayyan) AMinion, AMeleeMinion, ARangedMinion
   Structures/    (Rayyan) AStructure, ATower, ACore
   Controls/      ControlScheme (abstract), TopDownControls, ThirdPersonControls
-  Player/        MobaPlayerController
+  Player/        MobaPlayerController, MobaPlayerState (gold, XP, level, K/D)
   Game/          MobaGameMode
   UI/            MobaPrototypeHUD (temporary, replaced by Rayyan's widgets)
 ```
 
 Include paths start at `Source/Alleylock/`, e.g. `#include "Characters/Hero.h"`.
 
-**For Rayyan:** minions should inherit `AMobaCharacter` (you get team, health, armor, status effects, `DealDamage` and `IDamageable` for free; override `HandleDeath` to `Destroy()`). Structures should inherit `AActor` + `IDamageable` and own a `UHealthComponent`. For targeting use `MobaQuery::FindNearestEnemy<T>()` / `FindEnemiesInRadius<T>()`. Ranged minions and towers can fire `AProjectile` (spawn it, then call `Launch()`).
+**For Rayyan:** minions should inherit `AMobaCharacter` (you get team, health, armor, status effects, `DealDamage` and `IDamageable` for free; override `HandleDeath` to `Destroy()`). When a minion dies, the game mode hands out its `GoldBounty` / `XPBounty` (set them in the minion constructor). Structures should inherit `AActor` + `IDamageable` and own a `UHealthComponent`. For targeting use `MobaQuery::FindNearestEnemy<T>()` / `FindEnemiesInRadius<T>()`. Ranged minions and towers can fire `AProjectile` (spawn it, then call `Launch()`).
 
 ## Git rules
 
@@ -94,5 +97,7 @@ Include paths start at `Source/Alleylock/`, e.g. `#include "Characters/Hero.h"`.
   Only Rayyan edits the main map.
 - GitHub's free LFS quota is small (about 1 GB). **Don't commit whole Paragon packs.** Migrate only the characters and animations we use.
 - Pull before you start, commit small and often.
+
+Models and animations: see [docs/ANIMATION_GUIDE.md](docs/ANIMATION_GUIDE.md).
 
 See [docs/OOP_MAP.md](docs/OOP_MAP.md) for where each OOP concept is in the code.

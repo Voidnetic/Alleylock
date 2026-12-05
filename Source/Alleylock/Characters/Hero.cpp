@@ -1,6 +1,7 @@
 #include "Characters/Hero.h"
 #include "Alleylock.h"
 #include "Abilities/Ability.h"
+#include "Animation/AnimMontage.h"
 #include "Blueprint/AIBlueprintHelperLibrary.h"
 #include "Combat/HealthComponent.h"
 #include "Combat/Projectile.h"
@@ -8,7 +9,6 @@
 #include "Core/MobaQuery.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
-#include "Game/MobaGameMode.h"
 #include "GameFramework/Controller.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -131,7 +131,16 @@ void AHero::Tick(float DeltaSeconds)
 bool AHero::TryActivateAbility(int32 Slot, const FVector& AimTarget)
 {
 	UAbility* Ability = GetAbility(Slot);
-	return Ability && Ability->TryActivate(AimTarget); // polymorphic call
+	if (!Ability || !Ability->TryActivate(AimTarget)) // polymorphic call
+	{
+		return false;
+	}
+
+	if (AbilityMontages.IsValidIndex(Slot) && AbilityMontages[Slot])
+	{
+		PlayAnimMontage(AbilityMontages[Slot]);
+	}
+	return true;
 }
 
 UAbility* AHero::GetAbility(int32 Slot) const
@@ -235,6 +244,11 @@ void AHero::PerformBasicAttack(AActor* Target)
 		return;
 	}
 
+	if (BasicAttackMontage)
+	{
+		PlayAnimMontage(BasicAttackMontage);
+	}
+
 	if (!bRangedBasicAttack || !BasicAttackProjectileClass)
 	{
 		DealDamage(Target, GetAttackDamage(), EDamageKind::BasicAttack);
@@ -271,11 +285,15 @@ void AHero::HandleDeath(AActor* Killer)
 	Super::HandleDeath(Killer);
 
 	ClearAttackTarget();
-	SetActorHiddenInGame(true);
 
-	if (AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>())
+	// With a death animation the body stays down until respawn; without one it just vanishes.
+	if (DeathMontage)
 	{
-		GameMode->OnHeroKilled(this, Killer);
+		PlayAnimMontage(DeathMontage);
+	}
+	else
+	{
+		SetActorHiddenInGame(true);
 	}
 }
 
@@ -288,6 +306,7 @@ void AHero::Respawn(const FVector& Location, const FRotator& Rotation)
 	HealthComponent->Revive();
 	CurrentMana = Stats.MaxMana;
 
+	StopAnimMontage();
 	SetActorHiddenInGame(false);
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);

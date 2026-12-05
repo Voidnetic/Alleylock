@@ -17,7 +17,9 @@ class UControlScheme;
  * Console commands for testing (press ` or ~ in game):
  *     SwitchControls        toggle top-down <-> third-person for all players
  *     DamageSelf 200        hurt your own hero
- *     SetHeroLevel 10       test stat growth
+ *     SetHeroLevel 10       test stat growth (skips XP)
+ *     GiveGold 1000         add gold
+ *     GiveXP 500            add experience (levels up normally)
  */
 UCLASS()
 class ALLEYLOCK_API AMobaPlayerController : public APlayerController
@@ -59,6 +61,12 @@ public:
 
 	UFUNCTION(Exec)
 	void SetHeroLevel(int32 NewLevel);
+
+	UFUNCTION(Exec)
+	void GiveGold(int32 Amount);
+
+	UFUNCTION(Exec)
+	void GiveXP(float Amount);
 
 protected:
 	virtual void SetupInputComponent() override;

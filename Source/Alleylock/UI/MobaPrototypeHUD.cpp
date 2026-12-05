@@ -7,6 +7,7 @@
 #include "Engine/Canvas.h"
 #include "EngineUtils.h"
 #include "Player/MobaPlayerController.h"
+#include "Player/MobaPlayerState.h"
 
 void AMobaPrototypeHUD::DrawHUD()
 {
@@ -50,6 +51,15 @@ void AMobaPrototypeHUD::DrawHUD()
 		}
 	}
 	DrawText(Info, FLinearColor::White, 20.f, 20.f);
+
+	if (const AMobaPlayerState* MobaPlayerState = PC->GetPlayerState<AMobaPlayerState>())
+	{
+		const FString Economy = FString::Printf(TEXT("Gold %d   XP %.0f / %.0f   K/D %d / %d"),
+			MobaPlayerState->GetGold(),
+			MobaPlayerState->GetXPIntoLevel(), MobaPlayerState->GetXPNeededForNextLevel(),
+			MobaPlayerState->GetKills(), MobaPlayerState->GetDeaths());
+		DrawText(Economy, FLinearColor::Yellow, 20.f, 110.f);
+	}
 
 	// A label over every living unit: team, class name and health.
 	// (Stands in for team colours until real models are in.)

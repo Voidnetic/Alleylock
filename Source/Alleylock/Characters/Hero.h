@@ -12,6 +12,7 @@ class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UAbility;
 class AProjectile;
+class UAnimMontage;
 
 /**
  * Abstract base for the playable heroes (ATank, AFighter, AMage, AAssassin).
@@ -66,6 +67,10 @@ public:
 	void SetAttackTarget(AActor* Target);
 	void ClearAttackTarget();
 	AActor* GetAttackTarget() const { return AttackTarget.Get(); }
+
+	/** Heroes are worth more the higher their level. */
+	virtual int32 GetGoldBounty() const override { return HeroGoldBounty; }
+	virtual float GetXPBounty() const override { return HeroXPBountyBase + HeroXPBountyPerLevel * Level; }
 
 	/** Adds passives (outgoing damage + on-hit hooks) around the base version. */
 	virtual float DealDamage(AActor* Target, float Amount, EDamageKind Kind) override;
@@ -138,6 +143,29 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (EditCondition = "bRangedBasicAttack"))
 	TSubclassOf<AProjectile> BasicAttackProjectileClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Rewards", meta = (ClampMin = "0"))
+	int32 HeroGoldBounty = 300;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Rewards", meta = (ClampMin = "0"))
+	float HeroXPBountyBase = 100.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Rewards", meta = (ClampMin = "0"))
+	float HeroXPBountyPerLevel = 30.f;
+
+	// ---- Animation (assigned by Rayyan in each hero's Blueprint child) ----
+
+	/** Played on every basic attack. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation")
+	TObjectPtr<UAnimMontage> BasicAttackMontage;
+
+	/** One per ability slot: [0] = Q, [1] = W, [2] = E. Leave empty for no animation. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation")
+	TArray<TObjectPtr<UAnimMontage>> AbilityMontages;
+
+	/** If set, the body stays on the floor playing this until respawn instead of vanishing. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation")
+	TObjectPtr<UAnimMontage> DeathMontage;
 
 private:
 	void UpdateBasicAttack();
