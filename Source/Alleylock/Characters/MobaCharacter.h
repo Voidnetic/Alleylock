@@ -54,6 +54,12 @@ public:
 	/** Stats.AttackDamage plus any attack buffs. */
 	float GetAttackDamage() const;
 
+	/** Gold given to the hero who lands the killing blow. */
+	virtual int32 GetGoldBounty() const { return GoldBounty; }
+
+	/** XP shared by nearby enemy heroes when this unit dies. */
+	virtual float GetXPBounty() const { return XPBounty; }
+
 	const FStatBlock& GetStats() const { return Stats; }
 	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
 	UStatusComponent* GetStatusComponent() const { return StatusComponent; }
@@ -67,7 +73,10 @@ protected:
 	 */
 	virtual float ModifyIncomingDamage(float Amount, AActor* Attacker) { return Amount; }
 
-	/** Called when health reaches 0. Heroes wait to respawn, minions get destroyed. */
+	/**
+	 * Called when health reaches 0. Tells the game mode (rewards, respawn).
+	 * Heroes wait to respawn, minions get destroyed. Overrides must call Super.
+	 */
 	virtual void HandleDeath(AActor* Killer);
 
 	/** Called whenever SetTeam changes the team (e.g. to recolour the model). */
@@ -84,6 +93,12 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStatusComponent> StatusComponent;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Rewards", meta = (ClampMin = "0"))
+	int32 GoldBounty = 20;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Rewards", meta = (ClampMin = "0"))
+	float XPBounty = 30.f;
 
 	/** Current final stats (after level and items for heroes). */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Stats")

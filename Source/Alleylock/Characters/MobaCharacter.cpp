@@ -2,6 +2,8 @@
 #include "Alleylock.h"
 #include "Combat/HealthComponent.h"
 #include "Combat/StatusComponent.h"
+#include "Engine/World.h"
+#include "Game/MobaGameMode.h"
 #include "GameFramework/Controller.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -133,4 +135,10 @@ void AMobaCharacter::HandleDeath(AActor* Killer)
 	StatusComponent->ClearAll();
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	// Gold, XP, kill score and (for heroes) the respawn timer are match rules.
+	if (AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>())
+	{
+		GameMode->OnUnitKilled(this, Killer);
+	}
 }

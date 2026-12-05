@@ -10,6 +10,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "Player/MobaPlayerState.h"
 #include "EnhancedInputComponent.h"
 
 AMobaPlayerController::AMobaPlayerController()
@@ -143,5 +144,21 @@ void AMobaPlayerController::SetHeroLevel(int32 NewLevel)
 	if (AHero* Hero = GetHero())
 	{
 		Hero->SetLevel(NewLevel);
+	}
+}
+
+void AMobaPlayerController::GiveGold(int32 Amount)
+{
+	if (AMobaPlayerState* MobaPlayerState = GetPlayerState<AMobaPlayerState>())
+	{
+		MobaPlayerState->AddGold(Amount);
+	}
+}
+
+void AMobaPlayerController::GiveXP(float Amount)
+{
+	if (AMobaPlayerState* MobaPlayerState = GetPlayerState<AMobaPlayerState>())
+	{
+		MobaPlayerState->AddExperience(Amount);
 	}
 }
