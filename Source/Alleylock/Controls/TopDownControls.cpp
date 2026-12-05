@@ -2,6 +2,7 @@
 #include "Blueprint/AIBlueprintHelperLibrary.h"
 #include "Characters/Hero.h"
 #include "Combat/Damageable.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -109,6 +110,16 @@ void UTopDownControls::OnRightClickPressed()
 	}
 	else
 	{
+		// Debug help: clicked a unit that isn't an enemy (e.g. its Team is still Neutral).
+		if (HitActor && HitActor != GetHero() && Cast<IDamageable>(HitActor) && GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Orange,
+				FString::Printf(TEXT("%s is not an enemy - check its Team"), *HitActor->GetName()));
+		}
+		if (AHero* Hero = GetHero())
+		{
+			Hero->ClearAttackTarget(); // walking cancels the attack order
+		}
 		MoveTo(Hit.Location);
 	}
 }
@@ -152,11 +163,12 @@ void UTopDownControls::HandleMove(const FInputActionValue& Value)
 		return;
 	}
 
-	// Moving with the stick cancels any click-to-move path.
+	// Moving with the stick cancels any click-to-move path and attack order.
 	if (AMobaPlayerController* PC = GetController())
 	{
 		PC->StopMovement();
 	}
+	Hero->ClearAttackTarget();
 	Hero->AddMovementInput(StickToWorld(Value.Get<FVector2D>()));
 }
 

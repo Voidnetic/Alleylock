@@ -1,0 +1,33 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Abilities/Ability.h"
+#include "AreaAbility.generated.h"
+
+/**
+ * Hits every enemy inside a circle, either around the hero or at the aim
+ * point. An optional Delay shows a warning circle first, so it can be dodged.
+ */
+UCLASS()
+class ALLEYLOCK_API UAreaAbility : public UAbility
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Area", meta = (ClampMin = "0"))
+	float Radius = 300.f;
+
+	/** true = circle around the hero, false = circle at the aim point (within Range). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Area")
+	bool bCenteredOnSelf = false;
+
+	/** Seconds between casting and the hit. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Area", meta = (ClampMin = "0"))
+	float Delay = 0.f;
+
+protected:
+	virtual bool Activate(const FVector& AimTarget) override;
+
+private:
+	void Detonate(FVector Center);
+};

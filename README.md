@@ -13,7 +13,7 @@ OOP final project by Syed Hassan Abbas and Rayyan Waqas Aman.
 3. **Git** and **Git LFS**, then run `git lfs install` once.
 4. Clone this repo.
 5. Right-click `Alleylock.uproject` and choose **Generate Visual Studio project files**.
-   - If it asks which engine version, pick yours. If your version is not 5.7, also right-click and choose **Switch Unreal Engine version...**.
+   - If it asks which engine version, pick yours. If your version is not 5.8, also right-click and choose **Switch Unreal Engine version...**.
 6. Open `Alleylock.sln`, set the configuration to **Development Editor** / **Win64**, and press **F5**. The first build takes a while. After that the editor opens.
 
 > Whenever you add or rename a `.h`/`.cpp` file, close the editor, regenerate project files (step 5) and rebuild.
@@ -38,13 +38,31 @@ The repo has no maps yet, so make a quick test level:
 | Abilities | Q W E (aim at cursor) | Q E R (aim at crosshair) |
 | Gamepad (Player 2) | L-stick move, R-stick aim, A/RT attack, X/Y/B abilities | L-stick move, R-stick look, A/RT attack, X/Y/B abilities |
 
-Attacks and abilities don't do anything yet: they draw a line and sphere where you aimed, which is enough to judge how aiming feels.
+### Testing abilities against a dummy
+
+You need an enemy to hit. Either:
+- **Dummy:** in the Content Browser open **C++ Classes > Alleylock > Characters > Heroes**, drag **Mage** (or any hero) into the level, and in Details set **Team** to `Red`. It stands still and can be attacked, stunned and killed, and it respawns.
+- **Second player:** turn on split-screen (below). Player 2 is a Red Mage.
+
+Right-click the enemy to walk up and basic-attack it. Q/W/E cast abilities toward the cursor. The top-left of the screen shows health, mana, shield and each ability's cooldown. Area and dash hits are drawn as coloured circles (placeholders for Rayyan's effects). Dead heroes respawn at their team's Player Start after `4 + 1.5 x level` seconds.
+
+To play a different hero, make a Blueprint child of `MobaGameMode` and change **Player 1 Hero** / **Player 2 Hero**.
+
+| Hero | Passive | Q | W | E |
+|---|---|---|---|---|
+| Tank | takes 10% less damage | Seismic Slam: area around self + slow | Iron Skin: shield | Grapple Bolt: skillshot + 1s stun |
+| Fighter | basic attacks heal 12% | Lunge: dash + hit on landing | Cleave: area around self | Battle Cry: +30 attack damage |
+| Mage (ranged) | +15 mana per ability hit | Arc Bolt: skillshot | Static Field: delayed area + slow | Blink: teleport |
+| Assassin | +25% damage to targets under 40% HP | Shadow Strike: dash + hit | Venom: poison nearest enemy | Smoke Veil: +40% move speed |
+
+**Gold and XP:** you start with 500 gold and earn 3 per second. Killing a unit gives its gold to whoever landed the last hit, and its XP to every hero on that team within 16 m. A hero kill is worth 300 gold and 100 + 30 x level XP. Levels go up to 18; level 2 needs 200 XP, and each level after costs 100 more. The yellow line on the HUD shows gold, XP and kills/deaths.
 
 **Console commands** (press `` ` `` in game):
 
 - `SwitchControls`: swap between top-down and third-person live, to compare them
 - `DamageSelf 200`: test health and armor (at 0 HP the hero dies and disappears)
 - `SetHeroLevel 10`: test stat growth
+- `GiveGold 1000`, `GiveXP 500`: test the economy
 
 **Split-screen:** in the Content Browser right-click > Blueprint Class > `MobaGameMode` and name it `BP_MobaGameMode`. Open it, tick **Spawn Second Local Player**, and pick each player's hero class. Set it as the Default GameMode in **Maps & Modes**. Plug in a gamepad for Player 2. Without a gamepad Player 2 just stands there, but you can still check that the screen splits and both cameras work.
 
@@ -54,21 +72,22 @@ To change the default scheme, make a Blueprint child of `MobaPlayerController` a
 
 ```
 Source/Alleylock/
-  Core/          MobaTypes.h (ETeam, EHeroClass), StatBlock.h (FStatBlock)
-  Combat/        Damageable (IDamageable, shared), HealthComponent
+  Core/          MobaTypes.h (enums, FStatusEffect), StatBlock.h (FStatBlock), MobaQuery.h (targeting templates)
+  Combat/        Damageable (IDamageable, shared), HealthComponent, StatusComponent, Projectile
+  Abilities/     Ability (abstract), ProjectileAbility, DashAbility, AreaAbility, StatusAbility
   Characters/    MobaCharacter (abstract), Hero (abstract)
     Heroes/      Tank, Fighter, Mage, Assassin
     Minions/     (Rayyan) AMinion, AMeleeMinion, ARangedMinion
   Structures/    (Rayyan) AStructure, ATower, ACore
   Controls/      ControlScheme (abstract), TopDownControls, ThirdPersonControls
-  Player/        MobaPlayerController
+  Player/        MobaPlayerController, MobaPlayerState (gold, XP, level, K/D)
   Game/          MobaGameMode
   UI/            MobaPrototypeHUD (temporary, replaced by Rayyan's widgets)
 ```
 
 Include paths start at `Source/Alleylock/`, e.g. `#include "Characters/Hero.h"`.
 
-**For Rayyan:** minions should inherit `AMobaCharacter` (you get team, health, armor and `IDamageable` for free; override `HandleDeath` to `Destroy()`). Structures should inherit `AActor` + `IDamageable` and own a `UHealthComponent`. Use `IDamageable::AreEnemies(A, B)` for targeting.
+**For Rayyan:** minions should inherit `AMobaCharacter` (you get team, health, armor, status effects, `DealDamage` and `IDamageable` for free; override `HandleDeath` to `Destroy()`). When a minion dies, the game mode hands out its `GoldBounty` / `XPBounty` (set them in the minion constructor). Structures should inherit `AActor` + `IDamageable` and own a `UHealthComponent`. For targeting use `MobaQuery::FindNearestEnemy<T>()` / `FindEnemiesInRadius<T>()`. Ranged minions and towers can fire `AProjectile` (spawn it, then call `Launch()`).
 
 ## Git rules
 
@@ -78,5 +97,7 @@ Include paths start at `Source/Alleylock/`, e.g. `#include "Characters/Hero.h"`.
   Only Rayyan edits the main map.
 - GitHub's free LFS quota is small (about 1 GB). **Don't commit whole Paragon packs.** Migrate only the characters and animations we use.
 - Pull before you start, commit small and often.
+
+Models and animations: see [docs/ANIMATION_GUIDE.md](docs/ANIMATION_GUIDE.md).
 
 See [docs/OOP_MAP.md](docs/OOP_MAP.md) for where each OOP concept is in the code.

@@ -1,8 +1,12 @@
 #include "Characters/Heroes/Mage.h"
+#include "Abilities/AreaAbility.h"
+#include "Abilities/DashAbility.h"
+#include "Abilities/ProjectileAbility.h"
 
 AMage::AMage()
 {
 	HeroClass = EHeroClass::Mage;
+	bRangedBasicAttack = true;
 
 	// Level 1 stats. First-pass numbers; balance them in week 5.
 	BaseStats.MaxHealth    = 560.f;
@@ -20,4 +24,41 @@ AMage::AMage()
 	GrowthPerLevel.AttackDamage = 2.5f;
 	GrowthPerLevel.AbilityPower = 8.f;
 	GrowthPerLevel.Armor        = 3.5f;
+
+	// Q: Arc Bolt
+	UProjectileAbility* Bolt = AddAbility<UProjectileAbility>(TEXT("ArcBolt"));
+	Bolt->AbilityName = FText::FromString(TEXT("Arc Bolt"));
+	Bolt->Cooldown = 4.f;
+	Bolt->ManaCost = 45.f;
+	Bolt->Range = 1100.f;
+	Bolt->ProjectileSpeed = 2200.f;
+	Bolt->BaseDamage = 80.f;
+	Bolt->AbilityPowerRatio = 0.7f;
+
+	// W: Static Field
+	UAreaAbility* Field = AddAbility<UAreaAbility>(TEXT("StaticField"));
+	Field->AbilityName = FText::FromString(TEXT("Static Field"));
+	Field->Cooldown = 9.f;
+	Field->ManaCost = 70.f;
+	Field->Range = 900.f;
+	Field->Radius = 280.f;
+	Field->Delay = 0.6f;
+	Field->BaseDamage = 90.f;
+	Field->AbilityPowerRatio = 0.8f;
+	Field->bApplyStatus = true;
+	Field->Status = FStatusEffect(EStatusType::Slow, 0.3f, 2.f);
+
+	// E: Blink
+	UDashAbility* Blink = AddAbility<UDashAbility>(TEXT("Blink"));
+	Blink->AbilityName = FText::FromString(TEXT("Blink"));
+	Blink->Cooldown = 14.f;
+	Blink->ManaCost = 60.f;
+	Blink->Range = 450.f;
+	Blink->bTeleport = true;
+}
+
+void AMage::OnAbilityHit(AActor* Target, float DamageDealt)
+{
+	// Passive: Siphon
+	RestoreMana(ManaPerAbilityHit);
 }

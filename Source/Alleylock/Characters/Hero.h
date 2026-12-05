@@ -10,18 +10,22 @@ class USpringArmComponent;
 class UCameraComponent;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UAbility;
+class AProjectile;
+class UAnimMontage;
 
 /**
  * Abstract base for the playable heroes (ATank, AFighter, AMage, AAssassin).
  *
- * Adds what only heroes have: a class, a camera, levels, mana, and stats
- * that grow per level. Each subclass sets its own BaseStats and
- * GrowthPerLevel in its constructor; that's where class identity comes from.
+ * Adds what only heroes have: a class, a camera, levels, mana, a basic
+ * attack, abilities and passives. Each subclass sets its own stats and
+ * abilities in its constructor and overrides the passive hooks.
  *
- * The camera is configured by whichever UControlScheme the player controller
- * uses (top-down or third-person), so this class doesn't care which one it is.
+ * OOP: COMPOSITION. A hero *has* abilities (TArray<UAbility*>), each one an
+ * object of one of the four ability types with its own settings.
  *
- * Week 2: basic attack + TArray<UAbility*> Abilities (composition).
+ * OOP: POLYMORPHISM. Passives are built by overriding the virtual hooks
+ * ModifyIncomingDamage, ModifyOutgoingDamage, OnBasicAttackHit, OnAbilityHit.
  */
 UCLASS(Abstract)
 class ALLEYLOCK_API AHero : public AMobaCharacter
@@ -39,7 +43,7 @@ public:
 	/** Sets the level (1..MaxLevel) and recalculates stats. */
 	void SetLevel(int32 NewLevel);
 
-	/** Sets the total bonus from items (the shop will call this in week 4). */
+	/** Sets the total bonus from items (the shop will call this). */
 	void SetItemStats(const FStatBlock& NewItemStats);
 
 	float GetMana() const { return CurrentMana; }
@@ -49,16 +53,67 @@ public:
 
 	void RestoreMana(float Amount);
 
+	// ---- Abilities ----
+
+	/** Slot 0/1/2 = Q/W/E. Returns true if the ability went off. */
+	bool TryActivateAbility(int32 Slot, const FVector& AimTarget);
+
+	UAbility* GetAbility(int32 Slot) const;
+	int32 GetNumAbilities() const { return Abilities.Num(); }
+
+	// ---- Basic attack ----
+
+	/** Walk into range of Target and keep basic-attacking it. */
+	void SetAttackTarget(AActor* Target);
+	void ClearAttackTarget();
+	AActor* GetAttackTarget() const { return AttackTarget.Get(); }
+
+	/** Heroes are worth more the higher their level. */
+	virtual int32 GetGoldBounty() const override { return HeroGoldBounty; }
+	virtual float GetXPBounty() const override { return HeroXPBountyBase + HeroXPBountyPerLevel * Level; }
+
+	/** Adds passives (outgoing damage + on-hit hooks) around the base version. */
+	virtual float DealDamage(AActor* Target, float Amount, EDamageKind Kind) override;
+
+	// ---- Death ----
+
+	/** Back to life at full health and mana (called by the game mode). */
+	void Respawn(const FVector& Location, const FRotator& Rotation);
+
 	USpringArmComponent* GetCameraBoom() const { return CameraBoom; }
 	UCameraComponent* GetFollowCamera() const { return FollowCamera; }
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 	virtual void OnTeamChanged() override;
 	virtual void HandleDeath(AActor* Killer) override;
 
+	// ---- Passive hooks: override these in subclasses ----
+
+	/** Change damage this hero deals, before the target's armor. */
+	virtual float ModifyOutgoingDamage(float Amount, AActor* Target, EDamageKind Kind) { return Amount; }
+
+	/** After a basic attack lands. */
+	virtual void OnBasicAttackHit(AActor* Target, float DamageDealt) {}
+
+	/** After an ability damages something. */
+	virtual void OnAbilityHit(AActor* Target, float DamageDealt) {}
+
+	/** One swing/shot at Target (melee = instant, ranged = homing projectile). */
+	virtual void PerformBasicAttack(AActor* Target);
+
 	/** Stats = BaseStats + GrowthPerLevel * (Level - 1) + ItemStats */
 	void RecalculateStats();
+
+	/** Used in subclass constructors: creates an ability of type T and adds it to the next slot. */
+	template <typename T>
+	T* AddAbility(FName Name)
+	{
+		T* Ability = CreateDefaultSubobject<T>(Name);
+		Abilities.Add(Ability);
+		return Ability;
+	}
 
 	/** Set in each subclass constructor. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hero")
@@ -72,7 +127,50 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats")
 	FStatBlock GrowthPerLevel;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats")
+	float ManaRegenPerSecond = 6.f;
+
+	/** Q, W, E. Created in each subclass constructor; tweakable in a Blueprint child. */
+	UPROPERTY(EditDefaultsOnly, Instanced, Category = "Hero|Abilities")
+	TArray<TObjectPtr<UAbility>> Abilities;
+
+	/** Ranged heroes fire a homing projectile instead of hitting instantly. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack")
+	bool bRangedBasicAttack = false;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (EditCondition = "bRangedBasicAttack"))
+	float BasicAttackProjectileSpeed = 2000.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (EditCondition = "bRangedBasicAttack"))
+	TSubclassOf<AProjectile> BasicAttackProjectileClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Rewards", meta = (ClampMin = "0"))
+	int32 HeroGoldBounty = 300;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Rewards", meta = (ClampMin = "0"))
+	float HeroXPBountyBase = 100.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Rewards", meta = (ClampMin = "0"))
+	float HeroXPBountyPerLevel = 30.f;
+
+	// ---- Animation (assigned by Rayyan in each hero's Blueprint child) ----
+
+	/** Played on every basic attack. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation")
+	TObjectPtr<UAnimMontage> BasicAttackMontage;
+
+	/** One per ability slot: [0] = Q, [1] = W, [2] = E. Leave empty for no animation. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation")
+	TArray<TObjectPtr<UAnimMontage>> AbilityMontages;
+
+	/** If set, the body stays on the floor playing this until respawn instead of vanishing. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation")
+	TObjectPtr<UAnimMontage> DeathMontage;
+
 private:
+	void UpdateBasicAttack();
+	void UpdatePlaceholder();
+
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	TObjectPtr<USpringArmComponent> CameraBoom;
 
@@ -99,5 +197,7 @@ private:
 	UPROPERTY(VisibleInstanceOnly, Category = "Hero|Stats")
 	FStatBlock ItemStats;
 
-	void UpdatePlaceholder();
+	TWeakObjectPtr<AActor> AttackTarget;
+	double NextAttackTime = 0.0;
+	double LastChaseTime = -1.0;
 };

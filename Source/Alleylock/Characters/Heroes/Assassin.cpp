@@ -1,4 +1,7 @@
 #include "Characters/Heroes/Assassin.h"
+#include "Abilities/DashAbility.h"
+#include "Abilities/StatusAbility.h"
+#include "Combat/HealthComponent.h"
 
 AAssassin::AAssassin()
 {
@@ -20,4 +23,47 @@ AAssassin::AAssassin()
 	GrowthPerLevel.AttackDamage = 4.5f;
 	GrowthPerLevel.AbilityPower = 0.f;
 	GrowthPerLevel.Armor        = 3.5f;
+
+	// Q: Shadow Strike
+	UDashAbility* Strike = AddAbility<UDashAbility>(TEXT("ShadowStrike"));
+	Strike->AbilityName = FText::FromString(TEXT("Shadow Strike"));
+	Strike->Cooldown = 7.f;
+	Strike->ManaCost = 40.f;
+	Strike->Range = 550.f;
+	Strike->DashSpeed = 2600.f;
+	Strike->ArrivalRadius = 180.f;
+	Strike->BaseDamage = 60.f;
+	Strike->AttackDamageRatio = 0.9f;
+
+	// W: Venom
+	UStatusAbility* Venom = AddAbility<UStatusAbility>(TEXT("Venom"));
+	Venom->AbilityName = FText::FromString(TEXT("Venom"));
+	Venom->Cooldown = 9.f;
+	Venom->ManaCost = 45.f;
+	Venom->Range = 250.f;
+	Venom->bTargetSelf = false;
+	Venom->BaseDamage = 30.f;
+	Venom->AttackDamageRatio = 0.5f;
+	Venom->Status = FStatusEffect(EStatusType::DamageOverTime, 30.f, 4.f);
+
+	// E: Smoke Veil
+	UStatusAbility* Smoke = AddAbility<UStatusAbility>(TEXT("SmokeVeil"));
+	Smoke->AbilityName = FText::FromString(TEXT("Smoke Veil"));
+	Smoke->Cooldown = 12.f;
+	Smoke->ManaCost = 40.f;
+	Smoke->bTargetSelf = true;
+	Smoke->Status = FStatusEffect(EStatusType::SpeedBuff, 0.4f, 2.5f);
+}
+
+float AAssassin::ModifyOutgoingDamage(float Amount, AActor* Target, EDamageKind Kind)
+{
+	// Passive: Execute
+	if (const AMobaCharacter* Character = Cast<AMobaCharacter>(Target))
+	{
+		if (Character->GetHealthComponent()->GetHealthPercent() < ExecuteHealthThreshold)
+		{
+			return Amount * ExecuteDamageMultiplier;
+		}
+	}
+	return Amount;
 }

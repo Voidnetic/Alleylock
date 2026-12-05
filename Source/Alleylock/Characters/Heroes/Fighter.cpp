@@ -1,4 +1,8 @@
 #include "Characters/Heroes/Fighter.h"
+#include "Abilities/AreaAbility.h"
+#include "Abilities/DashAbility.h"
+#include "Abilities/StatusAbility.h"
+#include "Combat/HealthComponent.h"
 
 AFighter::AFighter()
 {
@@ -20,4 +24,39 @@ AFighter::AFighter()
 	GrowthPerLevel.AttackDamage = 4.f;
 	GrowthPerLevel.AbilityPower = 0.f;
 	GrowthPerLevel.Armor        = 4.f;
+
+	// Q: Lunge
+	UDashAbility* Lunge = AddAbility<UDashAbility>(TEXT("Lunge"));
+	Lunge->AbilityName = FText::FromString(TEXT("Lunge"));
+	Lunge->Cooldown = 8.f;
+	Lunge->ManaCost = 40.f;
+	Lunge->Range = 500.f;
+	Lunge->DashSpeed = 2200.f;
+	Lunge->ArrivalRadius = 200.f;
+	Lunge->BaseDamage = 50.f;
+	Lunge->AttackDamageRatio = 0.8f;
+
+	// W: Cleave
+	UAreaAbility* Cleave = AddAbility<UAreaAbility>(TEXT("Cleave"));
+	Cleave->AbilityName = FText::FromString(TEXT("Cleave"));
+	Cleave->Cooldown = 6.f;
+	Cleave->ManaCost = 35.f;
+	Cleave->bCenteredOnSelf = true;
+	Cleave->Radius = 300.f;
+	Cleave->BaseDamage = 40.f;
+	Cleave->AttackDamageRatio = 1.f;
+
+	// E: Battle Cry
+	UStatusAbility* BattleCry = AddAbility<UStatusAbility>(TEXT("BattleCry"));
+	BattleCry->AbilityName = FText::FromString(TEXT("Battle Cry"));
+	BattleCry->Cooldown = 14.f;
+	BattleCry->ManaCost = 50.f;
+	BattleCry->bTargetSelf = true;
+	BattleCry->Status = FStatusEffect(EStatusType::AttackBuff, 30.f, 4.f);
+}
+
+void AFighter::OnBasicAttackHit(AActor* Target, float DamageDealt)
+{
+	// Passive: Bloodthirst
+	HealthComponent->Heal(DamageDealt * LifeStealFraction);
 }

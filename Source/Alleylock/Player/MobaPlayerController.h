@@ -17,7 +17,9 @@ class UControlScheme;
  * Console commands for testing (press ` or ~ in game):
  *     SwitchControls        toggle top-down <-> third-person for all players
  *     DamageSelf 200        hurt your own hero
- *     SetHeroLevel 10       test stat growth
+ *     SetHeroLevel 10       test stat growth (skips XP)
+ *     GiveGold 1000         add gold
+ *     GiveXP 500            add experience (levels up normally)
  */
 UCLASS()
 class ALLEYLOCK_API AMobaPlayerController : public APlayerController
@@ -42,12 +44,12 @@ public:
 	bool UsesGamepad() const { return GetLocalPlayerIndex() > 0; }
 
 	/**
-	 * Called by the control scheme. Target may be null (aim at GetAimTarget() instead).
-	 * Week 2: forward to the hero's basic attack. For now it draws where you aimed.
+	 * Called by the control scheme. Target = the enemy that was clicked.
+	 * Null (gamepad button) = attack the nearest enemy in range.
 	 */
 	void RequestBasicAttack(AActor* Target);
 
-	/** Week 2: forward to Hero->Abilities[Slot]->Activate(). For now it draws where you aimed. */
+	/** Slot 0/1/2 = Q/W/E. Fires the hero's ability toward the scheme's aim point. */
 	void RequestAbility(int32 Slot);
 
 	// ---- Console commands ----
@@ -59,6 +61,12 @@ public:
 
 	UFUNCTION(Exec)
 	void SetHeroLevel(int32 NewLevel);
+
+	UFUNCTION(Exec)
+	void GiveGold(int32 Amount);
+
+	UFUNCTION(Exec)
+	void GiveXP(float Amount);
 
 protected:
 	virtual void SetupInputComponent() override;
@@ -72,9 +80,11 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Controls")
 	TSubclassOf<UControlScheme> AlternateControlScheme;
 
-private:
-	void DebugShowAim(const FString& What, const FColor& Colour) const;
+	/** Gamepad attack button looks this much further than attack range for a target. */
+	UPROPERTY(EditAnywhere, Category = "Controls")
+	float GamepadAutoTargetExtraRange = 400.f;
 
+private:
 	UPROPERTY(Transient)
 	TObjectPtr<UControlScheme> ControlScheme;
 };
