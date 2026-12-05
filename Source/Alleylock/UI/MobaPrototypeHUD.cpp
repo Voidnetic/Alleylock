@@ -5,6 +5,7 @@
 #include "Combat/StatusComponent.h"
 #include "Controls/ControlScheme.h"
 #include "Engine/Canvas.h"
+#include "EngineUtils.h"
 #include "Player/MobaPlayerController.h"
 
 void AMobaPrototypeHUD::DrawHUD()
@@ -49,6 +50,48 @@ void AMobaPrototypeHUD::DrawHUD()
 		}
 	}
 	DrawText(Info, FLinearColor::White, 20.f, 20.f);
+
+	// A label over every living unit: team, class name and health.
+	// (Stands in for team colours until real models are in.)
+	const AHero* MyHero = PC->GetHero();
+	for (TActorIterator<AMobaCharacter> It(GetWorld()); It; ++It)
+	{
+		const AMobaCharacter* Unit = *It;
+		if (!Unit->IsAlive() || Unit->IsHidden())
+		{
+			continue;
+		}
+		const FVector Screen = Project(Unit->GetActorLocation() + FVector(0.f, 0.f, 130.f), true);
+		if (Screen.Z <= 0.f)
+		{
+			continue; // behind the camera
+		}
+
+		FLinearColor Colour = FLinearColor::White;
+		FString TeamName = TEXT("NEUTRAL");
+		switch (Unit->GetTeam())
+		{
+		case ETeam::Blue: Colour = FLinearColor(0.2f, 0.5f, 1.f); TeamName = TEXT("Blue"); break;
+		case ETeam::Red:  Colour = FLinearColor(1.f, 0.2f, 0.1f); TeamName = TEXT("Red");  break;
+		default: break;
+		}
+
+		FString Label = FString::Printf(TEXT("%s %s  %.0f HP"), *TeamName, *Unit->GetClass()->GetName(),
+			Unit->GetHealthComponent()->GetHealth());
+		if (Unit == MyHero)
+		{
+			Label = TEXT("(you) ") + Label;
+		}
+		else if (MyHero && MyHero->GetAttackTarget() == Unit)
+		{
+			Label = TEXT("> ") + Label + TEXT(" <");
+		}
+		if (Unit->IsStunned())
+		{
+			Label += TEXT("  STUNNED");
+		}
+		DrawText(Label, Colour, Screen.X - 60.f, Screen.Y);
+	}
 
 	// One line per ability: name and cooldown.
 	if (const AHero* Hero = PC->GetHero())
