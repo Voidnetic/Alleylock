@@ -1,4 +1,5 @@
 #include "Characters/Hero.h"
+#include "Alleylock.h"
 #include "Abilities/Ability.h"
 #include "Blueprint/AIBlueprintHelperLibrary.h"
 #include "Combat/HealthComponent.h"
@@ -313,16 +314,30 @@ void AHero::UpdatePlaceholder()
 	{
 		PlaceholderMaterial = PlaceholderBody->CreateDynamicMaterialInstance(0);
 	}
-	if (PlaceholderMaterial)
+	if (!PlaceholderMaterial)
 	{
-		FLinearColor Colour = FLinearColor::Gray;
-		switch (GetTeam())
-		{
-		case ETeam::Blue: Colour = FLinearColor(0.05f, 0.25f, 1.f); break;
-		case ETeam::Red:  Colour = FLinearColor(1.f, 0.1f, 0.05f);  break;
-		default: break;
-		}
-		// "Color" is the parameter name in /Engine/BasicShapes/BasicShapeMaterial.
-		PlaceholderMaterial->SetVectorParameterValue(TEXT("Color"), Colour);
+		return;
+	}
+
+	FLinearColor Colour = FLinearColor::Gray;
+	switch (GetTeam())
+	{
+	case ETeam::Blue: Colour = FLinearColor(0.05f, 0.25f, 1.f); break;
+	case ETeam::Red:  Colour = FLinearColor(1.f, 0.1f, 0.05f);  break;
+	default: break;
+	}
+
+	// We don't rely on the engine material's colour parameter having a particular
+	// name: set every colour (vector) parameter it has.
+	TArray<FMaterialParameterInfo> VectorParams;
+	TArray<FGuid> ParamIds;
+	PlaceholderMaterial->GetAllVectorParameterInfo(VectorParams, ParamIds);
+	for (const FMaterialParameterInfo& Param : VectorParams)
+	{
+		PlaceholderMaterial->SetVectorParameterValue(Param.Name, Colour);
+	}
+	if (VectorParams.Num() == 0)
+	{
+		UE_LOG(LogAlleylock, Warning, TEXT("%s: placeholder material has no colour parameter, team colour not shown."), *GetName());
 	}
 }
