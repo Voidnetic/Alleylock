@@ -8,6 +8,7 @@
 #include "MobaCharacter.generated.h"
 
 class UHealthComponent;
+class UStatusComponent;
 
 /**
  * Abstract base for every unit that walks: heroes and minions.
@@ -17,7 +18,8 @@ class UHealthComponent;
  *   AMobaCharacter -> AMinion -> AMeleeMinion, ARangedMinion         (Rayyan)
  * UCLASS(Abstract) means it can't be placed in a level, only its subclasses can.
  *
- * Handles what all units share: a team, stats, health and armor-reduced damage.
+ * Handles what all units share: a team, stats, health, armor-reduced damage
+ * and status effects (stuns, slows, shields...).
  */
 UCLASS(Abstract)
 class ALLEYLOCK_API AMobaCharacter : public ACharacter, public IDamageable
@@ -34,15 +36,34 @@ public:
 
 	void SetTeam(ETeam NewTeam);
 
+	/**
+	 * Deal damage to Target on this unit's behalf. Every attack, ability and
+	 * projectile goes through here, so heroes can override it to add passives
+	 * (OOP: POLYMORPHISM). Returns the damage actually dealt.
+	 */
+	virtual float DealDamage(AActor* Target, float Amount, EDamageKind Kind);
+
+	/** Adds a stun/slow/shield/... to this unit. */
+	void ApplyStatus(const FStatusEffect& Effect, AActor* Source);
+
+	/** Alive and not stunned: allowed to move, attack and cast. */
+	bool CanAct() const;
+
+	bool IsStunned() const;
+
+	/** Stats.AttackDamage plus any attack buffs. */
+	float GetAttackDamage() const;
+
 	const FStatBlock& GetStats() const { return Stats; }
 	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
+	UStatusComponent* GetStatusComponent() const { return StatusComponent; }
 
 protected:
 	virtual void BeginPlay() override;
 
 	/**
 	 * OOP: POLYMORPHISM hook. Subclasses override this to build passives,
-	 * e.g. the Tank could return Amount * 0.85f. Called before armor.
+	 * e.g. the Tank's passive returns Amount * 0.9f. Called before armor.
 	 */
 	virtual float ModifyIncomingDamage(float Amount, AActor* Attacker) { return Amount; }
 
@@ -55,8 +76,14 @@ protected:
 	/** Replaces the current stats and pushes them into health and movement speed. */
 	void ApplyStats(const FStatBlock& NewStats);
 
+	/** Walk speed = MoveSpeed stat x slows/buffs (0 when stunned). */
+	void RefreshMoveSpeed();
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UHealthComponent> HealthComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStatusComponent> StatusComponent;
 
 	/** Current final stats (after level and items for heroes). */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Stats")

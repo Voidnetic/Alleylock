@@ -5,7 +5,10 @@
 #include "EngineUtils.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/PlayerStart.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
+#include "TimerManager.h"
 #include "Player/MobaPlayerController.h"
 #include "UI/MobaPrototypeHUD.h"
 
@@ -64,7 +67,17 @@ APawn* AMobaGameMode::SpawnDefaultPawnAtTransform_Implementation(AController* Ne
 
 AActor* AMobaGameMode::ChoosePlayerStart_Implementation(AController* Player)
 {
-	const FName WantedTag = GetTeamForPlayerIndex(GetPlayerIndex(Player)) == ETeam::Blue ? FName(TEXT("Blue")) : FName(TEXT("Red"));
+	if (AActor* TeamStart = FindPlayerStartForTeam(GetTeamForPlayerIndex(GetPlayerIndex(Player))))
+	{
+		return TeamStart;
+	}
+	// No tagged starts in this level: fall back to any Player Start.
+	return Super::ChoosePlayerStart_Implementation(Player);
+}
+
+AActor* AMobaGameMode::FindPlayerStartForTeam(ETeam Team) const
+{
+	const FName WantedTag = Team == ETeam::Blue ? FName(TEXT("Blue")) : FName(TEXT("Red"));
 	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
 	{
 		if (It->PlayerStartTag == WantedTag)
@@ -72,6 +85,49 @@ AActor* AMobaGameMode::ChoosePlayerStart_Implementation(AController* Player)
 			return *It;
 		}
 	}
-	// No tagged starts in this level: fall back to any Player Start.
-	return Super::ChoosePlayerStart_Implementation(Player);
+	return nullptr;
+}
+
+float AMobaGameMode::GetRespawnDelay(const AHero* Hero) const
+{
+	return Hero ? BaseRespawnTime + RespawnTimePerLevel * Hero->GetLevel() : BaseRespawnTime;
+}
+
+void AMobaGameMode::OnHeroKilled(AHero* Hero, AActor* Killer)
+{
+	if (!Hero)
+	{
+		return;
+	}
+
+	const float Delay = GetRespawnDelay(Hero);
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 4.f, FColor::Red,
+			FString::Printf(TEXT("%s was killed by %s - respawn in %.0fs"), *Hero->GetName(), *GetNameSafe(Killer), Delay));
+	}
+
+	// Week 4: award gold and XP to the killer here.
+
+	FTimerHandle Handle;
+	GetWorldTimerManager().SetTimer(Handle,
+		FTimerDelegate::CreateUObject(this, &AMobaGameMode::RespawnHero, TWeakObjectPtr<AHero>(Hero)), Delay, false);
+}
+
+void AMobaGameMode::RespawnHero(TWeakObjectPtr<AHero> WeakHero)
+{
+	AHero* Hero = WeakHero.Get();
+	if (!Hero)
+	{
+		return;
+	}
+
+	FVector Location = Hero->GetActorLocation();
+	FRotator Rotation = Hero->GetActorRotation();
+	if (const AActor* Start = FindPlayerStartForTeam(Hero->GetTeam()))
+	{
+		Location = Start->GetActorLocation();
+		Rotation = Start->GetActorRotation();
+	}
+	Hero->Respawn(Location, Rotation);
 }

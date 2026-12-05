@@ -109,6 +109,10 @@ void UTopDownControls::OnRightClickPressed()
 	}
 	else
 	{
+		if (AHero* Hero = GetHero())
+		{
+			Hero->ClearAttackTarget(); // walking cancels the attack order
+		}
 		MoveTo(Hit.Location);
 	}
 }
@@ -152,11 +156,12 @@ void UTopDownControls::HandleMove(const FInputActionValue& Value)
 		return;
 	}
 
-	// Moving with the stick cancels any click-to-move path.
+	// Moving with the stick cancels any click-to-move path and attack order.
 	if (AMobaPlayerController* PC = GetController())
 	{
 		PC->StopMovement();
 	}
+	Hero->ClearAttackTarget();
 	Hero->AddMovementInput(StickToWorld(Value.Get<FVector2D>()));
 }
 

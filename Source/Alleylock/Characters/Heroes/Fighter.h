@@ -5,10 +5,12 @@
 #include "Fighter.generated.h"
 
 /**
- * Fighter: durable melee duelist with steady damage. Best health growth per level.
+ * Fighter (Bruiser): durable melee duelist with steady damage. Best health growth.
  *
- * Week 3/4: override hooks here to build the passive, e.g.
- *   OnBasicAttackHit() override -> heal a bit on every hit
+ *   Passive  Bloodthirst - basic attacks heal for 12% of the damage dealt
+ *   Q        Lunge       - dash that hits enemies where it lands
+ *   W        Cleave      - area around self
+ *   E        Battle Cry  - attack damage buff on self
  */
 UCLASS()
 class ALLEYLOCK_API AFighter : public AHero
@@ -17,4 +19,10 @@ class ALLEYLOCK_API AFighter : public AHero
 
 public:
 	AFighter();
+
+protected:
+	virtual void OnBasicAttackHit(AActor* Target, float DamageDealt) override;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Passive", meta = (ClampMin = "0"))
+	float LifeStealFraction = 0.12f;
 };

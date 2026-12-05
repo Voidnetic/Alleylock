@@ -38,7 +38,22 @@ The repo has no maps yet, so make a quick test level:
 | Abilities | Q W E (aim at cursor) | Q E R (aim at crosshair) |
 | Gamepad (Player 2) | L-stick move, R-stick aim, A/RT attack, X/Y/B abilities | L-stick move, R-stick look, A/RT attack, X/Y/B abilities |
 
-Attacks and abilities don't do anything yet: they draw a line and sphere where you aimed, which is enough to judge how aiming feels.
+### Testing abilities against a dummy
+
+You need an enemy to hit. Either:
+- **Dummy:** in the Content Browser open **C++ Classes > Alleylock > Characters > Heroes**, drag **Mage** (or any hero) into the level, and in Details set **Team** to `Red`. It stands still and can be attacked, stunned and killed, and it respawns.
+- **Second player:** turn on split-screen (below). Player 2 is a Red Mage.
+
+Right-click the enemy to walk up and basic-attack it. Q/W/E cast abilities toward the cursor. The top-left of the screen shows health, mana, shield and each ability's cooldown. Area and dash hits are drawn as coloured circles (placeholders for Rayyan's effects). Dead heroes respawn at their team's Player Start after `4 + 1.5 x level` seconds.
+
+To play a different hero, make a Blueprint child of `MobaGameMode` and change **Player 1 Hero** / **Player 2 Hero**.
+
+| Hero | Passive | Q | W | E |
+|---|---|---|---|---|
+| Tank | takes 10% less damage | Seismic Slam: area around self + slow | Iron Skin: shield | Grapple Bolt: skillshot + 1s stun |
+| Fighter | basic attacks heal 12% | Lunge: dash + hit on landing | Cleave: area around self | Battle Cry: +30 attack damage |
+| Mage (ranged) | +15 mana per ability hit | Arc Bolt: skillshot | Static Field: delayed area + slow | Blink: teleport |
+| Assassin | +25% damage to targets under 40% HP | Shadow Strike: dash + hit | Venom: poison nearest enemy | Smoke Veil: +40% move speed |
 
 **Console commands** (press `` ` `` in game):
 
@@ -54,8 +69,9 @@ To change the default scheme, make a Blueprint child of `MobaPlayerController` a
 
 ```
 Source/Alleylock/
-  Core/          MobaTypes.h (ETeam, EHeroClass), StatBlock.h (FStatBlock)
-  Combat/        Damageable (IDamageable, shared), HealthComponent
+  Core/          MobaTypes.h (enums, FStatusEffect), StatBlock.h (FStatBlock), MobaQuery.h (targeting templates)
+  Combat/        Damageable (IDamageable, shared), HealthComponent, StatusComponent, Projectile
+  Abilities/     Ability (abstract), ProjectileAbility, DashAbility, AreaAbility, StatusAbility
   Characters/    MobaCharacter (abstract), Hero (abstract)
     Heroes/      Tank, Fighter, Mage, Assassin
     Minions/     (Rayyan) AMinion, AMeleeMinion, ARangedMinion
@@ -68,7 +84,7 @@ Source/Alleylock/
 
 Include paths start at `Source/Alleylock/`, e.g. `#include "Characters/Hero.h"`.
 
-**For Rayyan:** minions should inherit `AMobaCharacter` (you get team, health, armor and `IDamageable` for free; override `HandleDeath` to `Destroy()`). Structures should inherit `AActor` + `IDamageable` and own a `UHealthComponent`. Use `IDamageable::AreEnemies(A, B)` for targeting.
+**For Rayyan:** minions should inherit `AMobaCharacter` (you get team, health, armor, status effects, `DealDamage` and `IDamageable` for free; override `HandleDeath` to `Destroy()`). Structures should inherit `AActor` + `IDamageable` and own a `UHealthComponent`. For targeting use `MobaQuery::FindNearestEnemy<T>()` / `FindEnemiesInRadius<T>()`. Ranged minions and towers can fire `AProjectile` (spawn it, then call `Launch()`).
 
 ## Git rules
 
