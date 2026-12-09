@@ -12,6 +12,7 @@
 #include "GameFramework/GameStateBase.h"
 #include "Player/MobaPlayerController.h"
 #include "Player/MobaPlayerState.h"
+#include "Shop/InventoryComponent.h"
 #include "UI/MobaPrototypeHUD.h"
 
 AMobaGameMode::AMobaGameMode()
@@ -23,6 +24,14 @@ AMobaGameMode::AMobaGameMode()
 
 	Player1Hero = AFighter::StaticClass();
 	Player2Hero = AMage::StaticClass();
+
+	// The six items for sale. Each one adds a single stat.
+	ShopItems.Emplace_GetRef(TEXT("IronBlade"),   INVTEXT("Iron Blade"),    INVTEXT("+15 attack damage"),        350).Bonus.AttackDamage = 15.f;
+	ShopItems.Emplace_GetRef(TEXT("SparkTome"),   INVTEXT("Spark Tome"),    INVTEXT("+30 ability power"),        400).Bonus.AbilityPower = 30.f;
+	ShopItems.Emplace_GetRef(TEXT("VitalGem"),    INVTEXT("Vital Gem"),     INVTEXT("+180 max health"),          400).Bonus.MaxHealth    = 180.f;
+	ShopItems.Emplace_GetRef(TEXT("PlatedVest"),  INVTEXT("Plated Vest"),   INVTEXT("+20 armor"),                450).Bonus.Armor        = 20.f;
+	ShopItems.Emplace_GetRef(TEXT("QuickGlove"),  INVTEXT("Quick Glove"),   INVTEXT("+0.2 attacks / second"),    450).Bonus.AttackSpeed  = 0.2f;
+	ShopItems.Emplace_GetRef(TEXT("SwiftBoots"),  INVTEXT("Swift Boots"),   INVTEXT("+60 move speed"),           300).Bonus.MoveSpeed    = 60.f;
 }
 
 void AMobaGameMode::BeginPlay()
@@ -192,4 +201,76 @@ void AMobaGameMode::RespawnHero(TWeakObjectPtr<AHero> WeakHero)
 		Rotation = Start->GetActorRotation();
 	}
 	Hero->Respawn(Location, Rotation);
+}
+
+// ---------------------------------------------------------------- Shop
+
+bool AMobaGameMode::CanUseShop(const AHero* Hero) const
+{
+	if (!Hero)
+	{
+		return false;
+	}
+	if (!Hero->IsAlive())
+	{
+		return true; // dead players can always shop
+	}
+
+	const AActor* Base = FindPlayerStartForTeam(Hero->GetTeam());
+	if (!Base)
+	{
+		return true; // no tagged Player Start in this level: allow shopping anywhere
+	}
+	return FVector::Dist2D(Hero->GetActorLocation(), Base->GetActorLocation()) <= ShopRadius;
+}
+
+EShopResult AMobaGameMode::TryBuyItem(AMobaPlayerState* Buyer, int32 ItemIndex)
+{
+	if (!Buyer || !ShopItems.IsValidIndex(ItemIndex))
+	{
+		return EShopResult::InvalidItem;
+	}
+	if (!CanUseShop(Buyer->GetHero()))
+	{
+		return EShopResult::NotInShopRange;
+	}
+
+	UInventoryComponent* Inventory = Buyer->GetInventory();
+	if (Inventory->IsFull())
+	{
+		return EShopResult::InventoryFull;
+	}
+
+	const FShopItem& Item = ShopItems[ItemIndex];
+	if (!Buyer->SpendGold(Item.Cost))
+	{
+		return EShopResult::NotEnoughGold;
+	}
+	Inventory->AddItem(Item); // the player state hears this and updates the hero's stats
+	return EShopResult::Success;
+}
+
+EShopResult AMobaGameMode::TrySellItem(AMobaPlayerState* Seller, int32 ItemIndex)
+{
+	if (!Seller || !ShopItems.IsValidIndex(ItemIndex))
+	{
+		return EShopResult::InvalidItem;
+	}
+	if (!CanUseShop(Seller->GetHero()))
+	{
+		return EShopResult::NotInShopRange;
+	}
+
+	FShopItem Sold;
+	if (!Seller->GetInventory()->RemoveItem(ShopItems[ItemIndex].Id, Sold))
+	{
+		return EShopResult::NotOwned;
+	}
+	Seller->AddGold(GetSellPrice(Sold));
+	return EShopResult::Success;
+}
+
+int32 AMobaGameMode::GetSellPrice(const FShopItem& Item) const
+{
+	return FMath::RoundToInt(Item.Cost * SellRefundRatio);
 }

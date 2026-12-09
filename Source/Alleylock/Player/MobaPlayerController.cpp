@@ -10,8 +10,13 @@
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "Game/MobaGameMode.h"
 #include "Player/MobaPlayerState.h"
 #include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "InputModifiers.h"
 
 AMobaPlayerController::AMobaPlayerController()
 {
@@ -25,6 +30,7 @@ void AMobaPlayerController::SetupInputComponent()
 
 	// The input component exists now, so the scheme can bind to it.
 	SetControlScheme(ControlScheme ? ControlScheme->GetClass() : DefaultControlScheme.Get());
+	SetupShopInput();
 }
 
 void AMobaPlayerController::OnPossess(APawn* InPawn)
@@ -34,6 +40,12 @@ void AMobaPlayerController::OnPossess(APawn* InPawn)
 	if (ControlScheme)
 	{
 		ControlScheme->ConfigureHero(GetHero());
+	}
+
+	// A newly spawned hero gets the stats of the items this player already owns.
+	if (AMobaPlayerState* MobaPlayerState = GetPlayerState<AMobaPlayerState>())
+	{
+		MobaPlayerState->ApplyItemsToHero();
 	}
 }
 
@@ -160,5 +172,178 @@ void AMobaPlayerController::GiveXP(float Amount)
 	if (AMobaPlayerState* MobaPlayerState = GetPlayerState<AMobaPlayerState>())
 	{
 		MobaPlayerState->AddExperience(Amount);
+	}
+}
+
+// ---------------------------------------------------------------- Shop
+
+void AMobaPlayerController::SetupShopInput()
+{
+	UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(InputComponent);
+	if (!EnhancedInput)
+	{
+		return;
+	}
+
+	if (!ShopMappingContext)
+	{
+		ShopMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Shop"));
+
+		auto MakeAction = [this](const TCHAR* Name, EInputActionValueType ValueType)
+		{
+			UInputAction* Action = NewObject<UInputAction>(this, Name);
+			Action->ValueType = ValueType;
+			return Action;
+		};
+		ShopToggleAction = MakeAction(TEXT("IA_ShopToggle"), EInputActionValueType::Boolean);
+		ShopUpAction     = MakeAction(TEXT("IA_ShopUp"), EInputActionValueType::Boolean);
+		ShopDownAction   = MakeAction(TEXT("IA_ShopDown"), EInputActionValueType::Boolean);
+		ShopBuyAction    = MakeAction(TEXT("IA_ShopBuy"), EInputActionValueType::Boolean);
+		ShopSellAction   = MakeAction(TEXT("IA_ShopSell"), EInputActionValueType::Boolean);
+		ShopNumberAction = MakeAction(TEXT("IA_ShopNumber"), EInputActionValueType::Axis1D);
+
+		ShopMappingContext->MapKey(ShopToggleAction, EKeys::B);
+		ShopMappingContext->MapKey(ShopToggleAction, EKeys::Gamepad_Special_Left);
+		ShopMappingContext->MapKey(ShopUpAction, EKeys::Up);
+		ShopMappingContext->MapKey(ShopUpAction, EKeys::Gamepad_DPad_Up);
+		ShopMappingContext->MapKey(ShopDownAction, EKeys::Down);
+		ShopMappingContext->MapKey(ShopDownAction, EKeys::Gamepad_DPad_Down);
+		ShopMappingContext->MapKey(ShopBuyAction, EKeys::Enter);
+		ShopMappingContext->MapKey(ShopBuyAction, EKeys::Gamepad_DPad_Right);
+		ShopMappingContext->MapKey(ShopSellAction, EKeys::BackSpace);
+		ShopMappingContext->MapKey(ShopSellAction, EKeys::Gamepad_DPad_Left);
+
+		// Number key N gives the value N (a key press is 1, scaled by N).
+		const TArray<FKey> NumberKeys = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
+		for (int32 Index = 0; Index < NumberKeys.Num(); ++Index)
+		{
+			FEnhancedActionKeyMapping& Mapping = ShopMappingContext->MapKey(ShopNumberAction, NumberKeys[Index]);
+			UInputModifierScalar* Scale = NewObject<UInputModifierScalar>(ShopMappingContext);
+			Scale->Scalar = FVector(Index + 1.0);
+			Mapping.Modifiers.Add(Scale);
+		}
+	}
+
+	if (const ULocalPlayer* LocalPlayer = GetLocalPlayer())
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
+		{
+			Subsystem->AddMappingContext(ShopMappingContext, 1);
+		}
+	}
+
+	EnhancedInput->BindAction(ShopToggleAction, ETriggerEvent::Started, this, &AMobaPlayerController::ToggleShop);
+	EnhancedInput->BindAction(ShopUpAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopUp);
+	EnhancedInput->BindAction(ShopDownAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopDown);
+	EnhancedInput->BindAction(ShopBuyAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopBuySelected);
+	EnhancedInput->BindAction(ShopSellAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopSellSelected);
+	EnhancedInput->BindAction(ShopNumberAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopNumberKey);
+}
+
+void AMobaPlayerController::ToggleShop()
+{
+	bShopOpen = !bShopOpen;
+}
+
+void AMobaPlayerController::OnShopUp()
+{
+	MoveShopSelection(-1);
+}
+
+void AMobaPlayerController::OnShopDown()
+{
+	MoveShopSelection(1);
+}
+
+void AMobaPlayerController::MoveShopSelection(int32 Delta)
+{
+	const int32 NumItems = GetNumShopItems();
+	if (bShopOpen && NumItems > 0)
+	{
+		SelectedShopItem = (SelectedShopItem + Delta + NumItems) % NumItems; // wraps around
+	}
+}
+
+void AMobaPlayerController::OnShopBuySelected()
+{
+	if (bShopOpen)
+	{
+		BuyItem(SelectedShopItem);
+	}
+}
+
+void AMobaPlayerController::OnShopSellSelected()
+{
+	if (bShopOpen)
+	{
+		SellItem(SelectedShopItem);
+	}
+}
+
+void AMobaPlayerController::OnShopNumberKey(const FInputActionValue& Value)
+{
+	if (!bShopOpen)
+	{
+		return;
+	}
+	const int32 ItemIndex = FMath::RoundToInt(Value.Get<float>()) - 1;
+	if (ItemIndex >= 0 && ItemIndex < GetNumShopItems())
+	{
+		SelectedShopItem = ItemIndex;
+		BuyItem(ItemIndex);
+	}
+}
+
+int32 AMobaPlayerController::GetNumShopItems() const
+{
+	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	return GameMode ? GameMode->GetShopItems().Num() : 0;
+}
+
+void AMobaPlayerController::BuyItem(int32 ItemIndex)
+{
+	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	if (!GameMode)
+	{
+		return;
+	}
+
+	const EShopResult Result = GameMode->TryBuyItem(GetPlayerState<AMobaPlayerState>(), ItemIndex);
+	if (Result == EShopResult::Success)
+	{
+		ShowShopMessage(FText::Format(INVTEXT("Bought {0}"), GameMode->GetShopItems()[ItemIndex].DisplayName), FColor::Green);
+	}
+	else
+	{
+		ShowShopMessage(GetShopResultText(Result), FColor::Orange);
+	}
+}
+
+void AMobaPlayerController::SellItem(int32 ItemIndex)
+{
+	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	if (!GameMode)
+	{
+		return;
+	}
+
+	const EShopResult Result = GameMode->TrySellItem(GetPlayerState<AMobaPlayerState>(), ItemIndex);
+	if (Result == EShopResult::Success)
+	{
+		const FShopItem& Item = GameMode->GetShopItems()[ItemIndex];
+		ShowShopMessage(FText::Format(INVTEXT("Sold {0} for {1} gold"), Item.DisplayName, GameMode->GetSellPrice(Item)), FColor::Green);
+	}
+	else
+	{
+		ShowShopMessage(GetShopResultText(Result), FColor::Orange);
+	}
+}
+
+void AMobaPlayerController::ShowShopMessage(const FText& Message, const FColor& Colour) const
+{
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 2.f, Colour,
+			FString::Printf(TEXT("P%d: %s"), GetLocalPlayerIndex() + 1, *Message.ToString()));
 	}
 }

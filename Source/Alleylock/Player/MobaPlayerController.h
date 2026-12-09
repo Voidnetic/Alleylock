@@ -6,6 +6,9 @@
 
 class AHero;
 class UControlScheme;
+class UInputAction;
+class UInputMappingContext;
+struct FInputActionValue;
 
 /**
  * One per local player (two in split-screen).
@@ -13,6 +16,14 @@ class UControlScheme;
  * Holds the active UControlScheme (Strategy pattern) and forwards attack and
  * ability requests to the hero. It never checks which scheme it has; it just
  * calls the virtual methods.
+ *
+ * Also owns the shop controls, which work the same in every scheme:
+ *     B / gamepad View (Back)        open or close the shop
+ *     1-6                            buy that item
+ *     Up/Down arrows, D-pad up/down  choose an item
+ *     Enter, D-pad right             buy the chosen item
+ *     Backspace, D-pad left          sell one of the chosen item
+ * The rules (gold, being in base) are checked by AMobaGameMode.
  *
  * Console commands for testing (press ` or ~ in game):
  *     SwitchControls        toggle top-down <-> third-person for all players
@@ -52,6 +63,19 @@ public:
 	/** Slot 0/1/2 = Q/W/E. Fires the hero's ability toward the scheme's aim point. */
 	void RequestAbility(int32 Slot);
 
+	// ---- Shop ----
+
+	bool IsShopOpen() const { return bShopOpen; }
+
+	/** Row highlighted in the shop list (index into AMobaGameMode::GetShopItems()). */
+	int32 GetSelectedShopItem() const { return SelectedShopItem; }
+
+	void ToggleShop();
+
+	/** Asks the game mode to buy/sell ShopItems[ItemIndex] and shows why if it fails. */
+	void BuyItem(int32 ItemIndex);
+	void SellItem(int32 ItemIndex);
+
 	// ---- Console commands ----
 	UFUNCTION(Exec)
 	void SwitchControls();
@@ -85,6 +109,43 @@ protected:
 	float GamepadAutoTargetExtraRange = 400.f;
 
 private:
+	/** Creates the shop key mappings once and binds them. Not part of the control scheme, so switching schemes keeps them. */
+	void SetupShopInput();
+
+	void OnShopUp();
+	void OnShopDown();
+	void OnShopBuySelected();
+	void OnShopSellSelected();
+	void OnShopNumberKey(const FInputActionValue& Value);
+	void MoveShopSelection(int32 Delta);
+	int32 GetNumShopItems() const;
+	void ShowShopMessage(const FText& Message, const FColor& Colour) const;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UControlScheme> ControlScheme;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> ShopMappingContext;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ShopToggleAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ShopUpAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ShopDownAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ShopBuyAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ShopSellAction;
+
+	/** Keys 1-6 all trigger this one action; each key is scaled so the value says which number it was. */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ShopNumberAction;
+
+	bool bShopOpen = false;
+	int32 SelectedShopItem = 0;
 };

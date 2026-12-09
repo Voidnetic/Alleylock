@@ -6,8 +6,10 @@
 #include "Controls/ControlScheme.h"
 #include "Engine/Canvas.h"
 #include "EngineUtils.h"
+#include "Game/MobaGameMode.h"
 #include "Player/MobaPlayerController.h"
 #include "Player/MobaPlayerState.h"
+#include "Shop/InventoryComponent.h"
 
 void AMobaPrototypeHUD::DrawHUD()
 {
@@ -59,6 +61,23 @@ void AMobaPrototypeHUD::DrawHUD()
 			MobaPlayerState->GetXPIntoLevel(), MobaPlayerState->GetXPNeededForNextLevel(),
 			MobaPlayerState->GetKills(), MobaPlayerState->GetDeaths());
 		DrawText(Economy, FLinearColor::Yellow, 20.f, 110.f);
+
+		const UInventoryComponent* Inventory = MobaPlayerState->GetInventory();
+		FString ItemsLine = FString::Printf(TEXT("Items %d/%d: "), Inventory->GetItems().Num(), Inventory->GetMaxSlots());
+		if (Inventory->GetItems().IsEmpty())
+		{
+			ItemsLine += TEXT("none (press B to open the shop)");
+		}
+		for (int32 Index = 0; Index < Inventory->GetItems().Num(); ++Index)
+		{
+			ItemsLine += (Index > 0 ? TEXT(", ") : TEXT("")) + Inventory->GetItems()[Index].DisplayName.ToString();
+		}
+		DrawText(ItemsLine, FLinearColor(1.f, 0.85f, 0.4f), 20.f, 135.f);
+
+		if (PC->IsShopOpen())
+		{
+			DrawShopPanel(PC, MobaPlayerState);
+		}
 	}
 
 	// A label over every living unit: team, class name and health.
@@ -121,4 +140,62 @@ void AMobaPrototypeHUD::DrawHUD()
 			DrawText(Line, bReady ? FLinearColor::Green : FLinearColor::Gray, 20.f, 45.f + 20.f * Slot);
 		}
 	}
+}
+
+void AMobaPrototypeHUD::DrawShopPanel(const AMobaPlayerController* PC, const AMobaPlayerState* MobaPlayerState)
+{
+	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	if (!GameMode)
+	{
+		return;
+	}
+
+	const TArray<FShopItem>& Items = GameMode->GetShopItems();
+	const bool bCanShop = GameMode->CanUseShop(PC->GetHero());
+	const UInventoryComponent* Inventory = MobaPlayerState->GetInventory();
+
+	const float LineHeight = 22.f;
+	const float Width = 520.f;
+	const float X = Canvas->ClipX - Width - 20.f;
+	float Y = 160.f;
+
+	// Dark background behind the list.
+	const float Height = LineHeight * (Items.Num() + (bCanShop ? 5 : 6));
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.65f), X - 10.f, Y - 8.f, Width + 20.f, Height);
+
+	DrawText(FString::Printf(TEXT("SHOP   Gold %d"), MobaPlayerState->GetGold()), FLinearColor::Yellow, X, Y);
+	Y += LineHeight;
+	if (!bCanShop)
+	{
+		DrawText(TEXT("Go back to your base to buy or sell"), FLinearColor(1.f, 0.5f, 0.1f), X, Y);
+		Y += LineHeight;
+	}
+
+	for (int32 Index = 0; Index < Items.Num(); ++Index)
+	{
+		const FShopItem& Item = Items[Index];
+		const bool bSelected = Index == PC->GetSelectedShopItem();
+		const bool bAffordable = MobaPlayerState->GetGold() >= Item.Cost;
+
+		FString Line = FString::Printf(TEXT("%s%d. %s   %dg   %s"), bSelected ? TEXT("> ") : TEXT("   "),
+			Index + 1, *Item.DisplayName.ToString(), Item.Cost, *Item.Description.ToString());
+		const int32 Owned = Inventory->CountOf(Item.Id);
+		if (Owned > 0)
+		{
+			Line += FString::Printf(TEXT("   (own %d, sells for %dg)"), Owned, GameMode->GetSellPrice(Item));
+		}
+
+		FLinearColor Colour = (bAffordable && bCanShop) ? FLinearColor::White : FLinearColor::Gray;
+		if (bSelected)
+		{
+			Colour = FLinearColor::Yellow;
+		}
+		DrawText(Line, Colour, X, Y);
+		Y += LineHeight;
+	}
+
+	Y += LineHeight * 0.5f;
+	DrawText(TEXT("Keyboard: 1-6 or Enter buy, Up/Down choose, Backspace sell, B close"), FLinearColor::Gray, X, Y);
+	Y += LineHeight;
+	DrawText(TEXT("Gamepad: D-pad up/down choose, right buy, left sell, View close"), FLinearColor::Gray, X, Y);
 }

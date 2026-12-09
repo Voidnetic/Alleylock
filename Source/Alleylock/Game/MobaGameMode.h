@@ -3,10 +3,12 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "Core/MobaTypes.h"
+#include "Shop/ShopItem.h"
 #include "MobaGameMode.generated.h"
 
 class AHero;
 class AMobaCharacter;
+class AMobaPlayerState;
 
 /**
  * The match rules. Everything about "how a match works" lives here so that
@@ -15,7 +17,8 @@ class AMobaCharacter;
  * Now:     spawn each player's hero, give them a team, put them on the
  *          right Player Start, create Player 2 for split-screen; on every
  *          kill hand out gold and XP; respawn dead heroes after a timer that
- *          grows with their level; trickle passive gold.
+ *          grows with their level; trickle passive gold; run the shop
+ *          (what is for sale and who may buy).
  * Later:   win when a core dies.
  *
  * Player Starts: tag one "Blue" and one "Red" (Details panel -> Player Start Tag).
@@ -45,6 +48,22 @@ public:
 	/** Seconds a hero stays dead: BaseRespawnTime + RespawnTimePerLevel * Level. */
 	float GetRespawnDelay(const AHero* Hero) const;
 
+	// ---- Shop ----
+
+	const TArray<FShopItem>& GetShopItems() const { return ShopItems; }
+
+	/** A hero can shop while dead, or while within ShopRadius of its team's Player Start. */
+	bool CanUseShop(const AHero* Hero) const;
+
+	/** Checks the rules, takes the gold and adds ShopItems[ItemIndex] to the buyer's inventory. */
+	EShopResult TryBuyItem(AMobaPlayerState* Buyer, int32 ItemIndex);
+
+	/** Removes one ShopItems[ItemIndex] from the seller's inventory and refunds part of its cost. */
+	EShopResult TrySellItem(AMobaPlayerState* Seller, int32 ItemIndex);
+
+	/** Gold you get back for selling Item (Cost * SellRefundRatio). */
+	int32 GetSellPrice(const FShopItem& Item) const;
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -71,6 +90,18 @@ protected:
 	/** Gold every player gets each second just for playing. */
 	UPROPERTY(EditAnywhere, Category = "Match|Rewards", meta = (ClampMin = "0"))
 	int32 PassiveGoldPerSecond = 3;
+
+	/** What the shop sells. Filled in the constructor; editable in a Blueprint child. */
+	UPROPERTY(EditAnywhere, Category = "Shop")
+	TArray<FShopItem> ShopItems;
+
+	/** How close to your own Player Start you must be to shop (cm). */
+	UPROPERTY(EditAnywhere, Category = "Shop", meta = (ClampMin = "0"))
+	float ShopRadius = 1200.f;
+
+	/** Share of an item's cost you get back when selling it. */
+	UPROPERTY(EditAnywhere, Category = "Shop", meta = (ClampMin = "0", ClampMax = "1"))
+	float SellRefundRatio = 0.5f;
 
 private:
 	static int32 GetPlayerIndex(const AController* Controller);

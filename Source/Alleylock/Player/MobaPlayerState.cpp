@@ -1,14 +1,18 @@
 #include "Player/MobaPlayerState.h"
 #include "Characters/Hero.h"
 #include "Engine/Engine.h"
+#include "Shop/InventoryComponent.h"
 
 AMobaPlayerState::AMobaPlayerState()
 {
+	Inventory = CreateDefaultSubobject<UInventoryComponent>(TEXT("Inventory"));
 }
 
 void AMobaPlayerState::BeginPlay()
 {
 	Super::BeginPlay();
+
+	Inventory->OnInventoryChanged.AddDynamic(this, &AMobaPlayerState::HandleInventoryChanged);
 
 	Gold = StartingGold;
 	OnGoldChanged.Broadcast(Gold);
@@ -93,4 +97,17 @@ void AMobaPlayerState::BroadcastExperience()
 AHero* AMobaPlayerState::GetHero() const
 {
 	return GetPawn<AHero>();
+}
+
+void AMobaPlayerState::ApplyItemsToHero()
+{
+	if (AHero* Hero = GetHero())
+	{
+		Hero->SetItemStats(Inventory->GetTotalBonus());
+	}
+}
+
+void AMobaPlayerState::HandleInventoryChanged()
+{
+	ApplyItemsToHero();
 }

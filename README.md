@@ -57,6 +57,19 @@ To play a different hero, make a Blueprint child of `MobaGameMode` and change **
 
 **Gold and XP:** you start with 500 gold and earn 3 per second. Killing a unit gives its gold to whoever landed the last hit, and its XP to every hero on that team within 16 m. A hero kill is worth 300 gold and 100 + 30 x level XP. Levels go up to 18; level 2 needs 200 XP, and each level after costs 100 more. The yellow line on the HUD shows gold, XP and kills/deaths.
 
+**Shop:** press **B** (Player 2: the gamepad's **View/Back** button) to open the shop on the right of your screen. You can buy or sell while standing near your team's Player Start (within 12 m) or while dead. You can hold up to 6 items, and the same item can be bought more than once. Selling refunds half the price. Item stats are added to your hero straight away and are kept when you die.
+
+| Key | Item | Cost | Gives |
+|---|---|---|---|
+| 1 | Iron Blade | 350 | +15 attack damage |
+| 2 | Spark Tome | 400 | +30 ability power |
+| 3 | Vital Gem | 400 | +180 max health |
+| 4 | Plated Vest | 450 | +20 armor |
+| 5 | Quick Glove | 450 | +0.2 attacks per second |
+| 6 | Swift Boots | 300 | +60 move speed |
+
+With the shop open: **1-6** buys that item, **Up/Down** chooses one, **Enter** buys it, **Backspace** sells one. On a gamepad: **D-pad up/down** chooses, **right** buys, **left** sells. The orange line on the HUD lists what you own. To change the items or prices, make a Blueprint child of `MobaGameMode` and edit **Shop Items** in its Details panel (Class Defaults).
+
 **Console commands** (press `` ` `` in game):
 
 - `SwitchControls`: swap between top-down and third-person live, to compare them
@@ -80,7 +93,8 @@ Source/Alleylock/
     Minions/     (Rayyan) AMinion, AMeleeMinion, ARangedMinion
   Structures/    (Rayyan) AStructure, ATower, ACore
   Controls/      ControlScheme (abstract), TopDownControls, ThirdPersonControls
-  Player/        MobaPlayerController, MobaPlayerState (gold, XP, level, K/D)
+  Player/        MobaPlayerController (also shop keys), MobaPlayerState (gold, XP, level, K/D, inventory)
+  Shop/          ShopItem (FShopItem, EShopResult), InventoryComponent (up to 6 owned items)
   Game/          MobaGameMode
   UI/            MobaPrototypeHUD (temporary, replaced by Rayyan's widgets)
 ```
