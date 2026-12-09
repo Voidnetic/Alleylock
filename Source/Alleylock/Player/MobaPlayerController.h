@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "Core/MobaTypes.h"
 #include "MobaPlayerController.generated.h"
 
 class AHero;
@@ -31,6 +32,8 @@ struct FInputActionValue;
  *     SetHeroLevel 10       test stat growth (skips XP)
  *     GiveGold 1000         add gold
  *     GiveXP 500            add experience (levels up normally)
+ *     DestroyCore Red       pretend that team's core died (tests the win screen)
+ *     RestartMatch          reload the level for a new match
  */
 UCLASS()
 class ALLEYLOCK_API AMobaPlayerController : public APlayerController
@@ -63,6 +66,12 @@ public:
 	/** Slot 0/1/2 = Q/W/E. Fires the hero's ability toward the scheme's aim point. */
 	void RequestAbility(int32 Slot);
 
+	/** Called by the game mode when a core falls: closes the shop and freezes the hero. */
+	void OnMatchEnded(ETeam WinningTeam);
+
+	/** True once the match has a winner. Attacks, abilities and the shop stop working. */
+	bool IsMatchOver() const;
+
 	// ---- Shop ----
 
 	bool IsShopOpen() const { return bShopOpen; }
@@ -91,6 +100,13 @@ public:
 
 	UFUNCTION(Exec)
 	void GiveXP(float Amount);
+
+	/** Team name: Blue or Red. */
+	UFUNCTION(Exec)
+	void DestroyCore(const FString& TeamName);
+
+	UFUNCTION(Exec)
+	void RestartMatch();
 
 protected:
 	virtual void SetupInputComponent() override;

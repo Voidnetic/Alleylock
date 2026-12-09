@@ -6,7 +6,10 @@
 #include "Controls/ControlScheme.h"
 #include "Engine/Canvas.h"
 #include "EngineUtils.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
 #include "Game/MobaGameMode.h"
+#include "Game/MobaGameState.h"
 #include "Player/MobaPlayerController.h"
 #include "Player/MobaPlayerState.h"
 #include "Shop/InventoryComponent.h"
@@ -140,6 +143,8 @@ void AMobaPrototypeHUD::DrawHUD()
 			DrawText(Line, bReady ? FLinearColor::Green : FLinearColor::Gray, 20.f, 45.f + 20.f * Slot);
 		}
 	}
+
+	DrawMatchStatus(PC);
 }
 
 void AMobaPrototypeHUD::DrawShopPanel(const AMobaPlayerController* PC, const AMobaPlayerState* MobaPlayerState)
@@ -198,4 +203,48 @@ void AMobaPrototypeHUD::DrawShopPanel(const AMobaPlayerController* PC, const AMo
 	DrawText(TEXT("Keyboard: 1-6 or Enter buy, Up/Down choose, Backspace sell, B close"), FLinearColor::Gray, X, Y);
 	Y += LineHeight;
 	DrawText(TEXT("Gamepad: D-pad up/down choose, right buy, left sell, View close"), FLinearColor::Gray, X, Y);
+}
+
+void AMobaPrototypeHUD::DrawMatchStatus(const AMobaPlayerController* PC)
+{
+	const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>();
+	if (!MobaGameState)
+	{
+		return;
+	}
+
+	const int32 Seconds = FMath::FloorToInt(MobaGameState->GetMatchTime());
+	DrawCentredText(FString::Printf(TEXT("%02d:%02d"), Seconds / 60, Seconds % 60), FLinearColor::White, 15.f, 1.f);
+
+	if (!MobaGameState->IsMatchOver())
+	{
+		return;
+	}
+
+	// Darken this player's screen and say whether they won.
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
+
+	const ETeam Winner = MobaGameState->GetWinningTeam();
+	const bool bWon = AMobaGameMode::GetTeamForPlayerIndex(PC->GetLocalPlayerIndex()) == Winner;
+	const float CentreY = Canvas->ClipY * 0.5f;
+
+	DrawCentredText(bWon ? TEXT("VICTORY") : TEXT("DEFEAT"),
+		bWon ? FLinearColor(1.f, 0.85f, 0.2f) : FLinearColor(0.9f, 0.2f, 0.2f), CentreY - 70.f, 3.f);
+	DrawCentredText(FString::Printf(TEXT("%s team wins"), *UEnum::GetDisplayValueAsText(Winner).ToString()),
+		FLinearColor::White, CentreY + 10.f, 1.5f);
+
+	const float RestartIn = MobaGameState->GetRestartTimeRemaining();
+	const FString RestartLine = RestartIn > 0.f
+		? FString::Printf(TEXT("New match in %.0f s  (or type RestartMatch)"), FMath::CeilToFloat(RestartIn))
+		: FString(TEXT("Type RestartMatch in the console to play again"));
+	DrawCentredText(RestartLine, FLinearColor::Gray, CentreY + 50.f, 1.f);
+}
+
+void AMobaPrototypeHUD::DrawCentredText(const FString& Text, const FLinearColor& Colour, float Y, float Scale)
+{
+	UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
+	float Width = 0.f;
+	float Height = 0.f;
+	GetTextSize(Text, Width, Height, Font, Scale);
+	DrawText(Text, Colour, (Canvas->ClipX - Width) * 0.5f, Y, Font, Scale);
 }

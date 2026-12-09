@@ -70,12 +70,16 @@ To play a different hero, make a Blueprint child of `MobaGameMode` and change **
 
 With the shop open: **1-6** buys that item, **Up/Down** chooses one, **Enter** buys it, **Backspace** sells one. On a gamepad: **D-pad up/down** chooses, **right** buys, **left** sells. The orange line on the HUD lists what you own. To change the items or prices, make a Blueprint child of `MobaGameMode` and edit **Shop Items** in its Details panel (Class Defaults).
 
+**Winning:** destroy the enemy team's core. When a core dies the match ends: everyone freezes, gold and respawns stop, and each player's screen shows **VICTORY** or **DEFEAT**. After 15 seconds the level reloads for a new match (change **Restart Delay** in a Blueprint child of `MobaGameMode`; 0 = never). A clock at the top shows how long the match has lasted. Until Rayyan's cores are in, test it with `DestroyCore Red`.
+
 **Console commands** (press `` ` `` in game):
 
 - `SwitchControls`: swap between top-down and third-person live, to compare them
 - `DamageSelf 200`: test health and armor (at 0 HP the hero dies and disappears)
 - `SetHeroLevel 10`: test stat growth
 - `GiveGold 1000`, `GiveXP 500`: test the economy
+- `DestroyCore Red` (or `Blue`): end the match as if that team's core died
+- `RestartMatch`: reload the level for a new match
 
 **Split-screen:** in the Content Browser right-click > Blueprint Class > `MobaGameMode` and name it `BP_MobaGameMode`. Open it, tick **Spawn Second Local Player**, and pick each player's hero class. Set it as the Default GameMode in **Maps & Modes**. Plug in a gamepad for Player 2. Without a gamepad Player 2 just stands there, but you can still check that the screen splits and both cameras work.
 
@@ -95,13 +99,24 @@ Source/Alleylock/
   Controls/      ControlScheme (abstract), TopDownControls, ThirdPersonControls
   Player/        MobaPlayerController (also shop keys), MobaPlayerState (gold, XP, level, K/D, inventory)
   Shop/          ShopItem (FShopItem, EShopResult), InventoryComponent (up to 6 owned items)
-  Game/          MobaGameMode
+  Game/          MobaGameMode (rules), MobaGameState (match phase, winner, clock)
   UI/            MobaPrototypeHUD (temporary, replaced by Rayyan's widgets)
 ```
 
 Include paths start at `Source/Alleylock/`, e.g. `#include "Characters/Hero.h"`.
 
 **For Rayyan:** minions should inherit `AMobaCharacter` (you get team, health, armor, status effects, `DealDamage` and `IDamageable` for free; override `HandleDeath` to `Destroy()`). When a minion dies, the game mode hands out its `GoldBounty` / `XPBounty` (set them in the minion constructor). Structures should inherit `AActor` + `IDamageable` and own a `UHealthComponent`. For targeting use `MobaQuery::FindNearestEnemy<T>()` / `FindEnemiesInRadius<T>()`. Ranged minions and towers can fire `AProjectile` (spawn it, then call `Launch()`).
+
+**Cores and the win condition:** when an `ACore` dies, call this once (e.g. in its death handler) and the game mode does the rest:
+
+```cpp
+if (AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>())
+{
+	GameMode->OnCoreDestroyed(GetTeam(), Killer); // GetTeam() = the core's own team; the other team wins
+}
+```
+
+Minions and towers should stop attacking once the match is over: check `GetWorld()->GetGameState<AMobaGameState>()->IsMatchOver()` (include `Game/MobaGameState.h`), or bind to its `OnMatchEnded` event.
 
 ## Git rules
 

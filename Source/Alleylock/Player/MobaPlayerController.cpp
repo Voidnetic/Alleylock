@@ -11,6 +11,8 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "Game/MobaGameMode.h"
+#include "Game/MobaGameState.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Player/MobaPlayerState.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -97,7 +99,7 @@ int32 AMobaPlayerController::GetLocalPlayerIndex() const
 void AMobaPlayerController::RequestBasicAttack(AActor* Target)
 {
 	AHero* Hero = GetHero();
-	if (!Hero)
+	if (!Hero || IsMatchOver())
 	{
 		return;
 	}
@@ -116,7 +118,7 @@ void AMobaPlayerController::RequestBasicAttack(AActor* Target)
 void AMobaPlayerController::RequestAbility(int32 Slot)
 {
 	AHero* Hero = GetHero();
-	if (!Hero || !ControlScheme)
+	if (!Hero || !ControlScheme || IsMatchOver())
 	{
 		return;
 	}
@@ -127,6 +129,27 @@ void AMobaPlayerController::RequestAbility(int32 Slot)
 		GEngine->AddOnScreenDebugMessage(-1, 1.f, FColor::Silver,
 			FString::Printf(TEXT("P%d: ability %d not ready"), GetLocalPlayerIndex() + 1, Slot + 1));
 	}
+}
+
+// ---------------------------------------------------------------- Match end
+
+void AMobaPlayerController::OnMatchEnded(ETeam WinningTeam)
+{
+	bShopOpen = false;
+	StopMovement();
+
+	if (AHero* Hero = GetHero())
+	{
+		Hero->ClearAttackTarget();
+		Hero->GetCharacterMovement()->StopMovementImmediately();
+		Hero->GetCharacterMovement()->DisableMovement(); // no walking, dashing or click-to-move
+	}
+}
+
+bool AMobaPlayerController::IsMatchOver() const
+{
+	const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>();
+	return MobaGameState && MobaGameState->IsMatchOver();
 }
 
 void AMobaPlayerController::SwitchControls()
@@ -172,6 +195,36 @@ void AMobaPlayerController::GiveXP(float Amount)
 	if (AMobaPlayerState* MobaPlayerState = GetPlayerState<AMobaPlayerState>())
 	{
 		MobaPlayerState->AddExperience(Amount);
+	}
+}
+
+void AMobaPlayerController::DestroyCore(const FString& TeamName)
+{
+	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	if (!GameMode)
+	{
+		return;
+	}
+
+	if (TeamName.Equals(TEXT("Blue"), ESearchCase::IgnoreCase))
+	{
+		GameMode->OnCoreDestroyed(ETeam::Blue, GetHero());
+	}
+	else if (TeamName.Equals(TEXT("Red"), ESearchCase::IgnoreCase))
+	{
+		GameMode->OnCoreDestroyed(ETeam::Red, GetHero());
+	}
+	else
+	{
+		UE_LOG(LogAlleylock, Warning, TEXT("DestroyCore: use Blue or Red"));
+	}
+}
+
+void AMobaPlayerController::RestartMatch()
+{
+	if (AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>())
+	{
+		GameMode->RestartMatch();
 	}
 }
 
@@ -242,7 +295,7 @@ void AMobaPlayerController::SetupShopInput()
 
 void AMobaPlayerController::ToggleShop()
 {
-	bShopOpen = !bShopOpen;
+	bShopOpen = !bShopOpen && !IsMatchOver();
 }
 
 void AMobaPlayerController::OnShopUp()

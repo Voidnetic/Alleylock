@@ -70,3 +70,14 @@ inline bool AreEnemyTeams(ETeam A, ETeam B)
 {
 	return A != ETeam::Neutral && B != ETeam::Neutral && A != B;
 }
+
+/** Blue <-> Red. Neutral stays Neutral. */
+inline ETeam GetOpposingTeam(ETeam Team)
+{
+	switch (Team)
+	{
+	case ETeam::Blue: return ETeam::Red;
+	case ETeam::Red:  return ETeam::Blue;
+	default:          return ETeam::Neutral;
+	}
+}

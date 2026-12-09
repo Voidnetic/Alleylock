@@ -18,8 +18,8 @@ class AMobaPlayerState;
  *          right Player Start, create Player 2 for split-screen; on every
  *          kill hand out gold and XP; respawn dead heroes after a timer that
  *          grows with their level; trickle passive gold; run the shop
- *          (what is for sale and who may buy).
- * Later:   win when a core dies.
+ *          (what is for sale and who may buy); end the match when a core
+ *          is destroyed, then restart the level after RestartDelay.
  *
  * Player Starts: tag one "Blue" and one "Red" (Details panel -> Player Start Tag).
  */
@@ -47,6 +47,22 @@ public:
 
 	/** Seconds a hero stays dead: BaseRespawnTime + RespawnTimePerLevel * Level. */
 	float GetRespawnDelay(const AHero* Hero) const;
+
+	// ---- Win condition ----
+
+	/**
+	 * Call this when a team's core is destroyed (from ACore's death code).
+	 * The other team wins. Ignored if the match is already over.
+	 */
+	void OnCoreDestroyed(ETeam CoreTeam, AActor* DestroyedBy);
+
+	/** Ends the match: freezes every hero, stops gold and respawns, shows the result. */
+	void EndMatch(ETeam WinningTeam);
+
+	bool IsMatchOver() const;
+
+	/** Reloads the current level for a fresh match. */
+	void RestartMatch();
 
 	// ---- Shop ----
 
@@ -91,6 +107,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Match|Rewards", meta = (ClampMin = "0"))
 	int32 PassiveGoldPerSecond = 3;
 
+	/** Seconds after the match ends before the level restarts. 0 = never (use the RestartMatch command). */
+	UPROPERTY(EditAnywhere, Category = "Match|End", meta = (ClampMin = "0"))
+	float RestartDelay = 15.f;
+
 	/** What the shop sells. Filled in the constructor; editable in a Blueprint child. */
 	UPROPERTY(EditAnywhere, Category = "Shop")
 	TArray<FShopItem> ShopItems;
@@ -114,4 +134,5 @@ private:
 	void GivePassiveGold();
 
 	FTimerHandle PassiveGoldTimer;
+	FTimerHandle RestartTimer;
 };

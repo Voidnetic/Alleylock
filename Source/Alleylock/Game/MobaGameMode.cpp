@@ -10,6 +10,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 #include "GameFramework/GameStateBase.h"
+#include "Game/MobaGameState.h"
 #include "Player/MobaPlayerController.h"
 #include "Player/MobaPlayerState.h"
 #include "Shop/InventoryComponent.h"
@@ -19,6 +20,7 @@ AMobaGameMode::AMobaGameMode()
 {
 	PlayerControllerClass = AMobaPlayerController::StaticClass();
 	PlayerStateClass = AMobaPlayerState::StaticClass();
+	GameStateClass = AMobaGameState::StaticClass();
 	HUDClass = AMobaPrototypeHUD::StaticClass();
 	DefaultPawnClass = AFighter::StaticClass();
 
@@ -188,9 +190,9 @@ void AMobaGameMode::StartRespawnTimer(AHero* Hero)
 void AMobaGameMode::RespawnHero(TWeakObjectPtr<AHero> WeakHero)
 {
 	AHero* Hero = WeakHero.Get();
-	if (!Hero)
+	if (!Hero || IsMatchOver())
 	{
-		return;
+		return; // nobody comes back once the match is decided
 	}
 
 	FVector Location = Hero->GetActorLocation();
@@ -201,6 +203,62 @@ void AMobaGameMode::RespawnHero(TWeakObjectPtr<AHero> WeakHero)
 		Rotation = Start->GetActorRotation();
 	}
 	Hero->Respawn(Location, Rotation);
+}
+
+// ---------------------------------------------------------------- Win condition
+
+void AMobaGameMode::OnCoreDestroyed(ETeam CoreTeam, AActor* DestroyedBy)
+{
+	const ETeam Winner = GetOpposingTeam(CoreTeam);
+	if (Winner == ETeam::Neutral)
+	{
+		return; // a neutral core can't decide the match
+	}
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor::White,
+			FString::Printf(TEXT("%s core destroyed by %s"),
+				*UEnum::GetDisplayValueAsText(CoreTeam).ToString(), *GetNameSafe(DestroyedBy)));
+	}
+	EndMatch(Winner);
+}
+
+void AMobaGameMode::EndMatch(ETeam WinningTeam)
+{
+	AMobaGameState* MobaGameState = GetGameState<AMobaGameState>();
+	if (!MobaGameState || MobaGameState->IsMatchOver())
+	{
+		return;
+	}
+
+	MobaGameState->EndMatch(WinningTeam, RestartDelay);
+	GetWorldTimerManager().ClearTimer(PassiveGoldTimer);
+
+	// Freeze every player and their hero.
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AMobaPlayerController* PC = Cast<AMobaPlayerController>(It->Get()))
+		{
+			PC->OnMatchEnded(WinningTeam);
+		}
+	}
+
+	if (RestartDelay > 0.f)
+	{
+		GetWorldTimerManager().SetTimer(RestartTimer, this, &AMobaGameMode::RestartMatch, RestartDelay, false);
+	}
+}
+
+bool AMobaGameMode::IsMatchOver() const
+{
+	const AMobaGameState* MobaGameState = GetGameState<AMobaGameState>();
+	return MobaGameState && MobaGameState->IsMatchOver();
+}
+
+void AMobaGameMode::RestartMatch()
+{
+	// Reopening the level resets everything (heroes, gold, items, the map).
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
 }
 
 // ---------------------------------------------------------------- Shop
