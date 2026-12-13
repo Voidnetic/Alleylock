@@ -37,6 +37,8 @@ float AMobaCharacter::ReceiveDamage(float Amount, AActor* Attacker)
 		return 0.f;
 	}
 
+	LastDamagedTime = GetWorld()->GetTimeSeconds();
+
 	// 1) Passive (virtual, each subclass can change it)
 	float Damage = ModifyIncomingDamage(Amount, Attacker);
 
@@ -47,6 +49,11 @@ float AMobaCharacter::ReceiveDamage(float Amount, AActor* Attacker)
 	Damage = StatusComponent->AbsorbDamage(Damage);
 
 	return HealthComponent->ApplyDamage(Damage, Attacker);
+}
+
+float AMobaCharacter::GetTimeSinceLastDamaged() const
+{
+	return static_cast<float>(GetWorld()->GetTimeSeconds() - LastDamagedTime);
 }
 
 float AMobaCharacter::DealDamage(AActor* Target, float Amount, EDamageKind Kind)

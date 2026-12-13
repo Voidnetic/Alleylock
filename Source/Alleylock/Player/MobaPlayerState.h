@@ -5,6 +5,7 @@
 #include "MobaPlayerState.generated.h"
 
 class AHero;
+class UInventoryComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnGoldChanged, int32, NewGold);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnExperienceChanged, int32, Level, float, XPIntoLevel, float, XPNeededForNextLevel);
@@ -20,7 +21,10 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnExperienceChanged, int32, Leve
  * levelling up and pushes the new level to the hero.
  *
  * OOP: OBSERVER. OnGoldChanged / OnExperienceChanged let the HUD update
- * without this class knowing the HUD exists.
+ * without this class knowing the HUD exists. It also listens to its own
+ * inventory's OnInventoryChanged and pushes the item stats to the hero.
+ *
+ * OOP: COMPOSITION. Has a UInventoryComponent holding the bought items.
  */
 UCLASS()
 class ALLEYLOCK_API AMobaPlayerState : public APlayerState
@@ -73,6 +77,12 @@ public:
 	/** The hero this player controls (null while none is spawned). */
 	AHero* GetHero() const;
 
+	// ---- Items ----
+	UInventoryComponent* GetInventory() const { return Inventory; }
+
+	/** Gives the hero the stats of every owned item. Called when items change and when a hero is possessed. */
+	void ApplyItemsToHero();
+
 	UPROPERTY(BlueprintAssignable, Category = "Economy")
 	FOnGoldChanged OnGoldChanged;
 
@@ -87,6 +97,12 @@ protected:
 
 private:
 	void BroadcastExperience();
+
+	UFUNCTION()
+	void HandleInventoryChanged();
+
+	UPROPERTY(VisibleAnywhere, Category = "Items")
+	TObjectPtr<UInventoryComponent> Inventory;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "Economy")
 	int32 Gold = 0;

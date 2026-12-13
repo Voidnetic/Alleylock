@@ -39,6 +39,7 @@ void UControlScheme::Activate(AMobaPlayerController* InController, UEnhancedInpu
 	BindInput(AbilityActions[0], ETriggerEvent::Started, this, &UControlScheme::OnAbility1Pressed);
 	BindInput(AbilityActions[1], ETriggerEvent::Started, this, &UControlScheme::OnAbility2Pressed);
 	BindInput(AbilityActions[2], ETriggerEvent::Started, this, &UControlScheme::OnAbility3Pressed);
+	BindInput(AbilityActions[3], ETriggerEvent::Started, this, &UControlScheme::OnAbility4Pressed);
 
 	BindActions();    // virtual: subclass binds its own actions
 	ApplyInputMode(); // virtual: cursor / capture rules
@@ -125,3 +126,4 @@ void UControlScheme::OnBasicAttackPressed()
 void UControlScheme::OnAbility1Pressed() { if (AMobaPlayerController* PC = Controller.Get()) { PC->RequestAbility(0); } }
 void UControlScheme::OnAbility2Pressed() { if (AMobaPlayerController* PC = Controller.Get()) { PC->RequestAbility(1); } }
 void UControlScheme::OnAbility3Pressed() { if (AMobaPlayerController* PC = Controller.Get()) { PC->RequestAbility(2); } }
+void UControlScheme::OnAbility4Pressed() { if (AMobaPlayerController* PC = Controller.Get()) { PC->RequestAbility(3); } }

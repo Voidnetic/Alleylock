@@ -54,6 +54,9 @@ public:
 	/** Stats.AttackDamage plus any attack buffs. */
 	float GetAttackDamage() const;
 
+	/** Seconds since this unit last took damage ("in combat" checks, e.g. no base healing mid-fight). */
+	float GetTimeSinceLastDamaged() const;
+
 	/** Gold given to the hero who lands the killing blow. */
 	virtual int32 GetGoldBounty() const { return GoldBounty; }
 
@@ -110,4 +113,7 @@ private:
 
 	UFUNCTION()
 	void OnHealthDepleted(AActor* Killer);
+
+	/** World time of the last hit taken. Starts far in the past. */
+	double LastDamagedTime = -1000.0;
 };

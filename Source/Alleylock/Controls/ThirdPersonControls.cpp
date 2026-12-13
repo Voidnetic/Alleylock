@@ -23,6 +23,7 @@ void UThirdPersonControls::CreateMappings()
 	MapKey(AbilityActions[0], EKeys::Q);
 	MapKey(AbilityActions[1], EKeys::E);
 	MapKey(AbilityActions[2], EKeys::R);
+	MapKey(AbilityActions[3], EKeys::F);
 
 	// Player 2: gamepad
 	MapStick(MoveAction, EKeys::Gamepad_Left2D);
@@ -32,6 +33,7 @@ void UThirdPersonControls::CreateMappings()
 	MapKey(AbilityActions[0], EKeys::Gamepad_FaceButton_Left);
 	MapKey(AbilityActions[1], EKeys::Gamepad_FaceButton_Top);
 	MapKey(AbilityActions[2], EKeys::Gamepad_FaceButton_Right);
+	MapKey(AbilityActions[3], EKeys::Gamepad_RightShoulder);
 }
 
 void UThirdPersonControls::BindActions()

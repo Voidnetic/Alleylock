@@ -36,7 +36,23 @@ The repo has no maps yet, so make a quick test level:
 | Look | fixed camera | Mouse |
 | Basic attack | Right-click an enemy | Left mouse |
 | Abilities | Q W E (aim at cursor) | Q E R (aim at crosshair) |
-| Gamepad (Player 2) | L-stick move, R-stick aim, A/RT attack, X/Y/B abilities | L-stick move, R-stick look, A/RT attack, X/Y/B abilities |
+| Ultimate | R | F |
+| Learn / upgrade ability | Ctrl + Q/W/E/R | Ctrl + Q/E/R/F |
+| Gamepad (Player 2) | L-stick move, R-stick aim, A/RT attack, X/Y/B abilities, RB ultimate, LB + button learn | L-stick move, R-stick look, A/RT attack, X/Y/B abilities, RB ultimate, LB + button learn |
+
+### Hero select
+
+Every match starts with a **hero select screen**: four cards with each hero's health, stats, passive and abilities. Press **1-4** or **Up/Down** to choose and **Enter** or **Space** to lock in (gamepad: **D-pad up/down** and **A**). Nobody can move, the clock stays at 00:00 and no gold comes in until every player has locked in. The bot then picks a random hero and the match starts. To skip the screen while testing, untick **Hero Select** in a Blueprint child of `MobaGameMode`.
+
+### Bot opponent
+
+Without split-screen, a **bot** plays Player 2: a Red hero that spawns on the Red Player Start and picks a random hero when the match starts (untick **Bot Picks Random Hero** to keep the game mode's **Player 2 Hero**). Its label shows what it's doing: `[bot: Pushing]` (walking toward your base), `Fighting` (attacking and casting abilities), `Retreating` (below 20% health it walks home to heal and shop) or `Dead` (shopping while it waits to respawn). It earns gold and XP and buys items like a player.
+
+- Change the bot's hero mid-game with `PickHeroP2 Tank` (or Fighter, Mage, Assassin).
+- To turn the bot off, untick **Spawn Bot Opponent** in a Blueprint child of `MobaGameMode`. With **Spawn Second Local Player** ticked there is no bot.
+- To make it easier or harder, make a Blueprint child of `HeroBotController` and change **Min Time Between Casts**, **Aggro Range** or **Retreat Health Ratio**, then set it as **Bot Controller Class** in the game mode Blueprint.
+
+**Bases heal:** standing near your own Player Start (12 m) heals 10% of max health and mana per second, but only once you haven't taken damage for 5 seconds (no healing mid-fight). If you chase the bot into its base it fights back.
 
 ### Testing abilities against a dummy
 
@@ -44,18 +60,35 @@ You need an enemy to hit. Either:
 - **Dummy:** in the Content Browser open **C++ Classes > Alleylock > Characters > Heroes**, drag **Mage** (or any hero) into the level, and in Details set **Team** to `Red`. It stands still and can be attacked, stunned and killed, and it respawns.
 - **Second player:** turn on split-screen (below). Player 2 is a Red Mage.
 
-Right-click the enemy to walk up and basic-attack it. Q/W/E cast abilities toward the cursor. The top-left of the screen shows health, mana, shield and each ability's cooldown. Area and dash hits are drawn as coloured circles (placeholders for Rayyan's effects). Dead heroes respawn at their team's Player Start after `4 + 1.5 x level` seconds.
+Right-click the enemy to walk up and basic-attack it. Q/W/E cast abilities toward the cursor, R the ultimate. The top-left of the screen shows health, mana, shield and each ability's cooldown. Area and dash hits are drawn as coloured circles (placeholders for Rayyan's effects). Dead heroes respawn at their team's Player Start after `4 + 1.5 x level` seconds.
 
 To play a different hero, make a Blueprint child of `MobaGameMode` and change **Player 1 Hero** / **Player 2 Hero**.
 
-| Hero | Passive | Q | W | E |
-|---|---|---|---|---|
-| Tank | takes 10% less damage | Seismic Slam: area around self + slow | Iron Skin: shield | Grapple Bolt: skillshot + 1s stun |
-| Fighter | basic attacks heal 12% | Lunge: dash + hit on landing | Cleave: area around self | Battle Cry: +30 attack damage |
-| Mage (ranged) | +15 mana per ability hit | Arc Bolt: skillshot | Static Field: delayed area + slow | Blink: teleport |
-| Assassin | +25% damage to targets under 40% HP | Shadow Strike: dash + hit | Venom: poison nearest enemy | Smoke Veil: +40% move speed |
+| Hero | HP (level 1, +per level) | Passive | Q | W | E | R (ultimate) |
+|---|---|---|---|---|---|---|
+| Tank | 700 (+150) | takes 10% less damage | Seismic Slam: area around self + slow | Iron Skin: shield | Grapple Bolt: skillshot + 1s stun | Earthshatter: big slam around self, 1.25s stun |
+| Fighter | 600 (+140) | basic attacks heal 12% | Lunge: dash + hit on landing | Cleave: area around self | Battle Cry: +30 attack damage | Decimate: long leap, heavy hit + slow on landing |
+| Mage (ranged) | 420 (+95) | +15 mana per ability hit | Arc Bolt: skillshot | Static Field: delayed area + slow | Blink: teleport | Thunderstorm: huge delayed strike at the cursor + slow |
+| Assassin | 450 (+105) | +25% damage to targets under 40% HP | Shadow Strike: dash + hit | Venom: poison nearest enemy | Smoke Veil: +40% move speed | Death Mark: big hit + heavy poison on one enemy |
+
+**Learning abilities:** every ability starts **locked**. You get **1 skill point per level** (18 in total). Hold **Ctrl** and press an ability key (gamepad: hold **LB** and press X/Y/B) to learn it or raise its rank. Q, W and E have **5 ranks** (rank N needs level 1, 3, 5, 7, 9). The **ultimate (R)** unlocks at **level 6** and has **3 ranks** (levels 6, 11, 16). That's 5 + 5 + 5 + 3 = 18 points, exactly one per level. Every rank above 1 adds 20% damage, makes its effect 15% stronger (shield, slow, buffs, poison; stuns last 0.1 s longer) and cuts the cooldown by 8%. The HUD shows each ability's rank, `[+]` where a point can go, and your unspent points. The bot spends its points by itself. Tip: at the start you have 1 point, so learn your first ability before fighting (`SetHeroLevel 18` gives enough points to try everything, ultimate included).
 
 **Gold and XP:** you start with 500 gold and earn 3 per second. Killing a unit gives its gold to whoever landed the last hit, and its XP to every hero on that team within 16 m. A hero kill is worth 300 gold and 100 + 30 x level XP. Levels go up to 18; level 2 needs 200 XP, and each level after costs 100 more. The yellow line on the HUD shows gold, XP and kills/deaths.
+
+**Shop:** press **B** (Player 2: the gamepad's **View/Back** button) to open the shop on the right of your screen. You can buy or sell while standing near your team's Player Start (within 12 m) or while dead. You can hold up to 6 items, and the same item can be bought more than once. Selling refunds half the price. Item stats are added to your hero straight away and are kept when you die.
+
+| Key | Item | Cost | Gives |
+|---|---|---|---|
+| 1 | Iron Blade | 350 | +15 attack damage |
+| 2 | Spark Tome | 400 | +30 ability power |
+| 3 | Vital Gem | 400 | +180 max health |
+| 4 | Plated Vest | 450 | +20 armor |
+| 5 | Quick Glove | 450 | +0.2 attacks per second |
+| 6 | Swift Boots | 300 | +60 move speed |
+
+With the shop open: **1-6** buys that item, **Up/Down** chooses one, **Enter** buys it, **Backspace** sells one. On a gamepad: **D-pad up/down** chooses, **right** buys, **left** sells. The orange line on the HUD lists what you own. To change the items or prices, make a Blueprint child of `MobaGameMode` and edit **Shop Items** in its Details panel (Class Defaults).
+
+**Winning:** destroy the enemy team's core. When a core dies the match ends: everyone freezes, gold and respawns stop, and each player's screen shows **VICTORY** or **DEFEAT**. After 15 seconds the level reloads for a new match (change **Restart Delay** in a Blueprint child of `MobaGameMode`; 0 = never). A clock at the top shows how long the match has lasted. Until Rayyan's cores are in, test it with `DestroyCore Red`.
 
 **Console commands** (press `` ` `` in game):
 
@@ -63,8 +96,17 @@ To play a different hero, make a Blueprint child of `MobaGameMode` and change **
 - `DamageSelf 200`: test health and armor (at 0 HP the hero dies and disappears)
 - `SetHeroLevel 10`: test stat growth
 - `GiveGold 1000`, `GiveXP 500`: test the economy
+- `PickHero Tank` (or `Fighter`, `Mage`, `Assassin`): swap your hero on the spot, keeping level, gold and items. `PickHeroP2 Mage` swaps Player 2's hero. Handy for showing every hero in the demo. Once Rayyan's `BP_` heroes exist, set **Hero Classes** in the game mode Blueprint so PickHero spawns them.
+- `DestroyCore Red` (or `Blue`): end the match as if that team's core died
+- `RestartMatch`: reload the level for a new match
 
-**Split-screen:** in the Content Browser right-click > Blueprint Class > `MobaGameMode` and name it `BP_MobaGameMode`. Open it, tick **Spawn Second Local Player**, and pick each player's hero class. Set it as the Default GameMode in **Maps & Modes**. Plug in a gamepad for Player 2. Without a gamepad Player 2 just stands there, but you can still check that the screen splits and both cameras work.
+**Split-screen:**
+1. Content Drawer > right-click > **Blueprint Class** > **All Classes** > `MobaGameMode` > **Select**, name it `BP_MobaGameMode`.
+2. Open it, click **Class Defaults**, tick **Spawn Second Local Player** (under **Match**), **Compile**, **Save**.
+3. **Window > World Settings > GameMode Override** = `BP_MobaGameMode`, then save the level.
+4. Plug in a gamepad for Player 2 (keyboard + mouse is always Player 1) and press Play. There is no bot in split-screen.
+
+Unreal only reads Xbox-style controllers. For a **PS4/PS5 controller**, run **DS4Windows** (Ryochan7 version, installs the ViGEmBus driver) or launch the editor through Steam with PlayStation Controller Support on. PS5 buttons: ✕ = A (attack / lock in), ■ ▲ ● = X Y B (abilities), R1 = ultimate, R2 = attack, hold L1 + ability button = learn, Create = shop, D-pad = shop / hero select.
 
 To change the default scheme, make a Blueprint child of `MobaPlayerController` and change **Default Control Scheme**, or change it in the constructor in `MobaPlayerController.cpp`.
 
@@ -80,8 +122,9 @@ Source/Alleylock/
     Minions/     (Rayyan) AMinion, AMeleeMinion, ARangedMinion
   Structures/    (Rayyan) AStructure, ATower, ACore
   Controls/      ControlScheme (abstract), TopDownControls, ThirdPersonControls
-  Player/        MobaPlayerController, MobaPlayerState (gold, XP, level, K/D)
-  Game/          MobaGameMode
+  Player/        MobaPlayerController (also shop keys), MobaPlayerState (gold, XP, level, K/D, inventory), HeroBotController (bot opponent)
+  Shop/          ShopItem (FShopItem, EShopResult), InventoryComponent (up to 6 owned items)
+  Game/          MobaGameMode (rules), MobaGameState (match phase, winner, clock)
   UI/            MobaPrototypeHUD (temporary, replaced by Rayyan's widgets)
 ```
 
@@ -89,15 +132,26 @@ Include paths start at `Source/Alleylock/`, e.g. `#include "Characters/Hero.h"`.
 
 **For Rayyan:** minions should inherit `AMobaCharacter` (you get team, health, armor, status effects, `DealDamage` and `IDamageable` for free; override `HandleDeath` to `Destroy()`). When a minion dies, the game mode hands out its `GoldBounty` / `XPBounty` (set them in the minion constructor). Structures should inherit `AActor` + `IDamageable` and own a `UHealthComponent`. For targeting use `MobaQuery::FindNearestEnemy<T>()` / `FindEnemiesInRadius<T>()`. Ranged minions and towers can fire `AProjectile` (spawn it, then call `Launch()`).
 
+**Cores and the win condition:** when an `ACore` dies, call this once (e.g. in its death handler) and the game mode does the rest:
+
+```cpp
+if (AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>())
+{
+	GameMode->OnCoreDestroyed(GetTeam(), Killer); // GetTeam() = the core's own team; the other team wins
+}
+```
+
+Minions and towers should stop attacking once the match is over: check `GetWorld()->GetGameState<AMobaGameState>()->IsMatchOver()` (include `Game/MobaGameState.h`), or bind to its `OnMatchEnded` event.
+
 ## Git rules
 
 - Large binary files (`.uasset`, `.umap`, `.fbx`, textures, audio) go through **Git LFS** automatically (see `.gitattributes`).
 - Binary files can't be merged. Lock before you edit:
   `git lfs lock Content/Maps/Alley.umap` ... `git lfs unlock Content/Maps/Alley.umap`.
   Only Rayyan edits the main map.
-- GitHub's free LFS quota is small (about 1 GB). **Don't commit whole Paragon packs.** Migrate only the characters and animations we use.
+- GitHub's free LFS quota is small (about 1 GB). **Don't commit whole Fab or animation packs.** Commit only the models and animations we actually use.
 - Pull before you start, commit small and often.
 
 Models and animations: see [docs/ANIMATION_GUIDE.md](docs/ANIMATION_GUIDE.md).
 
-See [docs/OOP_MAP.md](docs/OOP_MAP.md) for where each OOP concept is in the code.
+See [docs/OOP_MAP.md](docs/OOP_MAP.md) for where each OOP concept is in the code, and [docs/CLASS_DIAGRAM.md](docs/CLASS_DIAGRAM.md) for UML class diagrams (for the report).

@@ -38,6 +38,12 @@ public:
 	static constexpr int32 MaxLevel = 18;
 
 	EHeroClass GetHeroClass() const { return HeroClass; }
+
+	// Read-only info for the hero select screen (works on the class default object too).
+	const FStatBlock& GetBaseStats() const { return BaseStats; }
+	const FStatBlock& GetGrowthPerLevel() const { return GrowthPerLevel; }
+	bool HasRangedBasicAttack() const { return bRangedBasicAttack; }
+	const FText& GetPassiveDescription() const { return PassiveDescription; }
 	int32 GetLevel() const { return Level; }
 
 	/** Sets the level (1..MaxLevel) and recalculates stats. */
@@ -55,11 +61,17 @@ public:
 
 	// ---- Abilities ----
 
-	/** Slot 0/1/2 = Q/W/E. Returns true if the ability went off. */
+	/** Slot 0/1/2/3 = Q/W/E/R. Returns true if the ability went off. */
 	bool TryActivateAbility(int32 Slot, const FVector& AimTarget);
 
 	UAbility* GetAbility(int32 Slot) const;
 	int32 GetNumAbilities() const { return Abilities.Num(); }
+
+	/** One skill point per level, minus the ranks already learned. */
+	int32 GetSkillPoints() const;
+
+	/** Spends a skill point to learn / upgrade the ability in this slot. False if no point or the rank limit is reached. */
+	bool TryRankUpAbility(int32 Slot);
 
 	// ---- Basic attack ----
 
@@ -115,9 +127,28 @@ protected:
 		return Ability;
 	}
 
+	/**
+	 * Same, for the ultimate (R, the 4th slot): unlocks at level 6, 3 ranks (levels 6, 11, 16).
+	 * With 5 + 5 + 5 + 3 ranks, the 18 skill points of levels 1-18 max everything exactly.
+	 */
+	template <typename T>
+	T* AddUltimate(FName Name)
+	{
+		T* Ability = AddAbility<T>(Name);
+		Ability->bIsUltimate = true;
+		Ability->MaxRank = 3;
+		Ability->FirstRankLevel = 6;
+		Ability->LevelsPerRank = 5;
+		return Ability;
+	}
+
 	/** Set in each subclass constructor. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hero")
 	EHeroClass HeroClass = EHeroClass::Fighter;
+
+	/** One line describing the passive, e.g. "Plated: takes 10% less damage". Shown on the hero select screen. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero")
+	FText PassiveDescription;
 
 	/** Stats at level 1. */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats")
@@ -130,7 +161,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats")
 	float ManaRegenPerSecond = 6.f;
 
-	/** Q, W, E. Created in each subclass constructor; tweakable in a Blueprint child. */
+	/** Q, W, E, R (ultimate). Created in each subclass constructor; tweakable in a Blueprint child. */
 	UPROPERTY(EditDefaultsOnly, Instanced, Category = "Hero|Abilities")
 	TArray<TObjectPtr<UAbility>> Abilities;
 

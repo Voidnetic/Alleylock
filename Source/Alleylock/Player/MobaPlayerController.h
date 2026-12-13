@@ -2,10 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "Core/MobaTypes.h"
 #include "MobaPlayerController.generated.h"
 
 class AHero;
 class UControlScheme;
+class UInputAction;
+class UInputMappingContext;
+struct FInputActionValue;
 
 /**
  * One per local player (two in split-screen).
@@ -14,12 +18,29 @@ class UControlScheme;
  * ability requests to the hero. It never checks which scheme it has; it just
  * calls the virtual methods.
  *
+ * Hero select (start of each match):
+ *     1-4 or Up/Down arrows, D-pad up/down   choose a hero
+ *     Enter / Space, gamepad A               lock in
+ *
+ * Also owns the shop controls, which work the same in every scheme:
+ *     Ctrl + ability key / LB + X/Y/B learn or upgrade that ability (one skill point per level)
+ *     B / gamepad View (Back)        open or close the shop
+ *     1-6                            buy that item
+ *     Up/Down arrows, D-pad up/down  choose an item
+ *     Enter, D-pad right             buy the chosen item
+ *     Backspace, D-pad left          sell one of the chosen item
+ * The rules (gold, being in base) are checked by AMobaGameMode.
+ *
  * Console commands for testing (press ` or ~ in game):
  *     SwitchControls        toggle top-down <-> third-person for all players
  *     DamageSelf 200        hurt your own hero
  *     SetHeroLevel 10       test stat growth (skips XP)
  *     GiveGold 1000         add gold
  *     GiveXP 500            add experience (levels up normally)
+ *     PickHero Tank         swap your hero (Tank/Fighter/Mage/Assassin)
+ *     PickHeroP2 Mage       swap Player 2's hero
+ *     DestroyCore Red       pretend that team's core died (tests the win screen)
+ *     RestartMatch          reload the level for a new match
  */
 UCLASS()
 class ALLEYLOCK_API AMobaPlayerController : public APlayerController
@@ -49,8 +70,40 @@ public:
 	 */
 	void RequestBasicAttack(AActor* Target);
 
-	/** Slot 0/1/2 = Q/W/E. Fires the hero's ability toward the scheme's aim point. */
+	/**
+	 * Slot 0/1/2 = Q/W/E. Fires the hero's ability toward the scheme's aim point.
+	 * With Ctrl (keyboard) or LB (gamepad) held, spends a skill point on it instead.
+	 */
 	void RequestAbility(int32 Slot);
+
+	/** Called by the game mode when a core falls: closes the shop and freezes the hero. */
+	void OnMatchEnded(ETeam WinningTeam);
+
+	/** True once the match has a winner. Attacks, abilities and the shop stop working. */
+	bool IsMatchOver() const;
+
+	/** True while actually playing (not in hero select, not after the end). */
+	bool IsMatchInProgress() const;
+
+	// ---- Hero select ----
+
+	bool IsHeroLockedIn() const { return bHeroLockedIn; }
+
+	/** Card highlighted on the hero select screen (an EHeroClass value: 0 Tank, 1 Fighter, 2 Mage, 3 Assassin). */
+	int32 GetSelectedHeroIndex() const { return SelectedHeroIndex; }
+
+	// ---- Shop ----
+
+	bool IsShopOpen() const { return bShopOpen; }
+
+	/** Row highlighted in the shop list (index into AMobaGameMode::GetShopItems()). */
+	int32 GetSelectedShopItem() const { return SelectedShopItem; }
+
+	void ToggleShop();
+
+	/** Asks the game mode to buy/sell ShopItems[ItemIndex] and shows why if it fails. */
+	void BuyItem(int32 ItemIndex);
+	void SellItem(int32 ItemIndex);
 
 	// ---- Console commands ----
 	UFUNCTION(Exec)
@@ -67,6 +120,21 @@ public:
 
 	UFUNCTION(Exec)
 	void GiveXP(float Amount);
+
+	/** Hero: Tank, Fighter, Mage or Assassin. Swaps this player's hero. */
+	UFUNCTION(Exec)
+	void PickHero(const FString& HeroName);
+
+	/** Same, for Player 2 (who has no keyboard to type it). */
+	UFUNCTION(Exec)
+	void PickHeroP2(const FString& HeroName);
+
+	/** Team name: Blue or Red. */
+	UFUNCTION(Exec)
+	void DestroyCore(const FString& TeamName);
+
+	UFUNCTION(Exec)
+	void RestartMatch();
 
 protected:
 	virtual void SetupInputComponent() override;
@@ -85,6 +153,63 @@ protected:
 	float GamepadAutoTargetExtraRange = 400.f;
 
 private:
+	/** Creates the shop key mappings once and binds them. Not part of the control scheme, so switching schemes keeps them. */
+	void SetupShopInput();
+
+	void OnShopUp();
+	void OnShopDown();
+	void OnShopBuySelected();
+	void OnShopSellSelected();
+	void OnShopNumberKey(const FInputActionValue& Value);
+	void OnConfirm();
+	void MoveHeroSelection(int32 Delta);
+	bool IsHeroSelect() const;
+	void MoveShopSelection(int32 Delta);
+	int32 GetNumShopItems() const;
+	/** Short on-screen message for this player. */
+	void ShowMessage(const FText& Message, const FColor& Colour) const;
+
+	/** True while Ctrl or the gamepad's LB is held: ability keys learn/upgrade instead of cast. */
+	bool IsLevelUpModifierHeld() const;
+
+	void RequestRankUp(int32 Slot);
+
+	/** Shared by PickHero / PickHeroP2. PlayerIndex 0 = Player 1, 1 = Player 2. */
+	void PickHeroForPlayer(const FString& HeroName, int32 PlayerIndex);
+
 	UPROPERTY(Transient)
 	TObjectPtr<UControlScheme> ControlScheme;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> ShopMappingContext;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ShopToggleAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ShopUpAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ShopDownAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ShopBuyAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ShopSellAction;
+
+	/** Enter / Space / gamepad A: lock in on the hero select screen. */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ConfirmAction;
+
+	/** Keys 1-6 all trigger this one action; each key is scaled so the value says which number it was. */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ShopNumberAction;
+
+	bool bShopOpen = false;
+	int32 SelectedShopItem = 0;
+
+	bool bHeroLockedIn = false;
+	int32 SelectedHeroIndex = 1; // Fighter
+	static constexpr int32 NumHeroChoices = 4;
 };

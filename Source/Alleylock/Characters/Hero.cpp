@@ -128,6 +128,22 @@ void AHero::Tick(float DeltaSeconds)
 
 // ---------------------------------------------------------------- Abilities
 
+int32 AHero::GetSkillPoints() const
+{
+	int32 RanksLearned = 0;
+	for (const UAbility* Ability : Abilities)
+	{
+		RanksLearned += Ability ? Ability->GetRank() : 0;
+	}
+	return FMath::Max(0, Level - RanksLearned);
+}
+
+bool AHero::TryRankUpAbility(int32 Slot)
+{
+	UAbility* Ability = GetAbility(Slot);
+	return Ability && GetSkillPoints() > 0 && Ability->RankUp(Level);
+}
+
 bool AHero::TryActivateAbility(int32 Slot, const FVector& AimTarget)
 {
 	UAbility* Ability = GetAbility(Slot);

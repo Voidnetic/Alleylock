@@ -3,20 +3,28 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "Core/MobaTypes.h"
+#include "Shop/ShopItem.h"
 #include "MobaGameMode.generated.h"
 
 class AHero;
 class AMobaCharacter;
+class AMobaPlayerState;
+class AHeroBotController;
+class AMobaPlayerController;
 
 /**
  * The match rules. Everything about "how a match works" lives here so that
  * online play could be added later without touching gameplay classes.
  *
- * Now:     spawn each player's hero, give them a team, put them on the
+ * Now:     run hero select (players lock in a hero, the bot picks one,
+ *          then the match starts); spawn each player's hero, give them a team, put them on the
  *          right Player Start, create Player 2 for split-screen; on every
  *          kill hand out gold and XP; respawn dead heroes after a timer that
- *          grows with their level; trickle passive gold.
- * Later:   win when a core dies.
+ *          grows with their level; trickle passive gold; run the shop
+ *          (what is for sale and who may buy); end the match when a core
+ *          is destroyed, then restart the level after RestartDelay;
+ *          heal heroes standing in their own base; spawn a bot opponent
+ *          when there is no second player.
  *
  * Player Starts: tag one "Blue" and one "Red" (Details panel -> Player Start Tag).
  */
@@ -32,6 +40,16 @@ public:
 	virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform) override;
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 
+	/**
+	 * Replaces this player's hero with one of another class, on the same spot.
+	 * Team, level, gold and items are kept (they live on the player state).
+	 * Used by the PickHero console command to show every hero in a demo.
+	 */
+	AHero* SwapHero(AController* Player, EHeroClass NewClass);
+
+	/** The class spawned for a hero type (see HeroClasses). */
+	TSubclassOf<AHero> GetHeroClass(EHeroClass HeroClass) const;
+
 	/** Player 1 is Blue, Player 2 is Red. */
 	static ETeam GetTeamForPlayerIndex(int32 PlayerIndex);
 
@@ -45,6 +63,59 @@ public:
 	/** Seconds a hero stays dead: BaseRespawnTime + RespawnTimePerLevel * Level. */
 	float GetRespawnDelay(const AHero* Hero) const;
 
+	// ---- Hero select ----
+
+	/** A player has chosen. Swaps their hero to HeroClass; starts the match once every player has locked in. */
+	void LockInHero(AMobaPlayerController* Player, EHeroClass HeroClass);
+
+	bool IsHeroSelect() const;
+
+	/** Playing: not in hero select and not over. Attacks, abilities, the shop and the bot only work now. */
+	bool IsMatchInProgress() const;
+
+		// ---- Win condition ----
+
+	/**
+	 * Call this when a team's core is destroyed (from ACore's death code).
+	 * The other team wins. Ignored if the match is already over.
+	 */
+	void OnCoreDestroyed(ETeam CoreTeam, AActor* DestroyedBy);
+
+	/** Ends the match: freezes every hero, stops gold and respawns, shows the result. */
+	void EndMatch(ETeam WinningTeam);
+
+	bool IsMatchOver() const;
+
+	/** Reloads the current level for a fresh match. */
+	void RestartMatch();
+
+	// ---- Bases ----
+
+	/** Where a team's base is (its tagged Player Start). False if the level has none. */
+	bool GetBaseLocation(ETeam Team, FVector& OutLocation) const;
+
+	/** Alive and within ShopRadius of its own base (also true if the level has no tagged Player Starts). */
+	bool IsInOwnBase(const AHero* Hero) const;
+
+	// ---- Shop ----
+
+	const TArray<FShopItem>& GetShopItems() const { return ShopItems; }
+
+	/** Index in GetShopItems() of the item with this Id, or INDEX_NONE. */
+	int32 FindShopItemIndex(FName ItemId) const;
+
+	/** A hero can shop while dead, or while in its own base. */
+	bool CanUseShop(const AHero* Hero) const;
+
+	/** Checks the rules, takes the gold and adds ShopItems[ItemIndex] to the buyer's inventory. */
+	EShopResult TryBuyItem(AMobaPlayerState* Buyer, int32 ItemIndex);
+
+	/** Removes one ShopItems[ItemIndex] from the seller's inventory and refunds part of its cost. */
+	EShopResult TrySellItem(AMobaPlayerState* Seller, int32 ItemIndex);
+
+	/** Gold you get back for selling Item (Cost * SellRefundRatio). */
+	int32 GetSellPrice(const FShopItem& Item) const;
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -53,6 +124,33 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Match")
 	TSubclassOf<AHero> Player2Hero;
+
+	/** Start each match with a hero select screen. Untick to jump straight into the match with Player 1 Hero / Player 2 Hero. */
+	UPROPERTY(EditAnywhere, Category = "Match|Hero Select")
+	bool bHeroSelect = true;
+
+	/** The bot picks a random hero when the match starts (otherwise it keeps Player 2 Hero). */
+	UPROPERTY(EditAnywhere, Category = "Match|Hero Select")
+	bool bBotPicksRandomHero = true;
+
+		/** With no second local player, spawn a computer-controlled Player 2 hero (Red) on the Red Player Start. */
+	UPROPERTY(EditAnywhere, Category = "Match|Bot")
+	bool bSpawnBotOpponent = true;
+
+	UPROPERTY(EditAnywhere, Category = "Match|Bot", meta = (EditCondition = "bSpawnBotOpponent"))
+	TSubclassOf<AHeroBotController> BotControllerClass;
+
+	/** Share of max health and mana healed per second while standing in your own base. */
+	UPROPERTY(EditAnywhere, Category = "Match|Base", meta = (ClampMin = "0", ClampMax = "1"))
+	float BaseHealPerSecond = 0.1f;
+
+	/** No base healing until this many seconds after the hero last took damage (no healing mid-fight). */
+	UPROPERTY(EditAnywhere, Category = "Match|Base", meta = (ClampMin = "0"))
+	float BaseHealCombatDelay = 5.f;
+
+	/** Class used by PickHero for each hero type. Point these at the BP_ heroes once they have models. */
+	UPROPERTY(EditAnywhere, Category = "Match")
+	TMap<EHeroClass, TSubclassOf<AHero>> HeroClasses;
 
 	/** Turn on for split-screen. Player 2 uses the first gamepad. */
 	UPROPERTY(EditAnywhere, Category = "Match")
@@ -72,6 +170,22 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Match|Rewards", meta = (ClampMin = "0"))
 	int32 PassiveGoldPerSecond = 3;
 
+	/** Seconds after the match ends before the level restarts. 0 = never (use the RestartMatch command). */
+	UPROPERTY(EditAnywhere, Category = "Match|End", meta = (ClampMin = "0"))
+	float RestartDelay = 15.f;
+
+	/** What the shop sells. Filled in the constructor; editable in a Blueprint child. */
+	UPROPERTY(EditAnywhere, Category = "Shop")
+	TArray<FShopItem> ShopItems;
+
+	/** How close to your own Player Start you must be to shop (cm). */
+	UPROPERTY(EditAnywhere, Category = "Shop", meta = (ClampMin = "0"))
+	float ShopRadius = 1200.f;
+
+	/** Share of an item's cost you get back when selling it. */
+	UPROPERTY(EditAnywhere, Category = "Shop", meta = (ClampMin = "0", ClampMax = "1"))
+	float SellRefundRatio = 0.5f;
+
 private:
 	static int32 GetPlayerIndex(const AController* Controller);
 
@@ -81,6 +195,17 @@ private:
 	void StartRespawnTimer(AHero* Hero);
 	void RespawnHero(TWeakObjectPtr<AHero> WeakHero);
 	void GivePassiveGold();
+	void HealHeroesInBase();
+	void SpawnBotOpponent();
+
+	/** Everyone locked in (or hero select is off): unfreeze heroes, start the clock, gold and healing. */
+	void StartMatch();
+	void FreezeAllHeroes();
+
+	/** Frozen heroes can't walk, dash or be pushed (used during hero select and after the match). */
+	static void SetHeroFrozen(AHero* Hero, bool bFrozen);
 
 	FTimerHandle PassiveGoldTimer;
+	FTimerHandle BaseHealTimer;
+	FTimerHandle RestartTimer;
 };

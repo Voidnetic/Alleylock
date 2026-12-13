@@ -6,10 +6,11 @@
 AMage::AMage()
 {
 	HeroClass = EHeroClass::Mage;
+	PassiveDescription = FText::FromString(TEXT("Siphon: +15 mana when an ability hits"));
 	bRangedBasicAttack = true;
 
 	// Level 1 stats. First-pass numbers; balance them in week 5.
-	BaseStats.MaxHealth    = 560.f;
+	BaseStats.MaxHealth    = 420.f;
 	BaseStats.MaxMana      = 450.f;
 	BaseStats.AttackDamage = 50.f;
 	BaseStats.AbilityPower = 50.f;
@@ -19,7 +20,7 @@ AMage::AMage()
 	BaseStats.MoveSpeed    = 490.f;
 
 	// Added per level.
-	GrowthPerLevel.MaxHealth    = 85.f;
+	GrowthPerLevel.MaxHealth    = 95.f;
 	GrowthPerLevel.MaxMana      = 50.f;
 	GrowthPerLevel.AttackDamage = 2.5f;
 	GrowthPerLevel.AbilityPower = 8.f;
@@ -55,6 +56,19 @@ AMage::AMage()
 	Blink->ManaCost = 60.f;
 	Blink->Range = 450.f;
 	Blink->bTeleport = true;
+
+	// R (ultimate): Thunderstorm
+	UAreaAbility* Storm = AddUltimate<UAreaAbility>(TEXT("Thunderstorm"));
+	Storm->AbilityName = FText::FromString(TEXT("Thunderstorm"));
+	Storm->Cooldown = 50.f;
+	Storm->ManaCost = 120.f;
+	Storm->Range = 1100.f;
+	Storm->Radius = 450.f;
+	Storm->Delay = 1.f;
+	Storm->BaseDamage = 250.f;
+	Storm->AbilityPowerRatio = 1.2f;
+	Storm->bApplyStatus = true;
+	Storm->Status = FStatusEffect(EStatusType::Slow, 0.4f, 2.f);
 }
 
 void AMage::OnAbilityHit(AActor* Target, float DamageDealt)

@@ -1,33 +1,58 @@
 # Hero models and animations (for Rayyan)
 
-The gameplay code is finished enough that animations only need to be *plugged in*: no gameplay code has to change.
+The gameplay code is ready for models and animations: they only need to be *plugged in* in the editor. No gameplay code has to change.
 
-## 1. Pick 4 Paragon heroes (Fab, free)
+## 1. Where the models come from: Meshy, on the UE5 mannequin skeleton
 
-One per class, chosen for looks and the animations they come with. Suggestions:
+Our heroes are made with **Meshy AI** and exported **rigged to the UE5 mannequin skeleton** (the export option "animated_ue5_mannequin"). That means:
 
-| Our class | Paragon hero | Why |
-|---|---|---|
-| Tank | **Grux** or **Steel** | big, heavy melee |
-| Fighter | **Kwang** or **Greystone** | sword duelist |
-| Mage | **Gideon** or **Lt. Belica** | casters with ranged attacks |
-| Assassin | **Shinbi** or **Kallari** | fast melee |
+- Every hero has the same bone names as Unreal's own mannequin (Manny/Quinn), so any animation made for the UE5 mannequin works on them: Meshy's library, Fab packs, Epic's samples.
+- No Paragon packs and no retargeting are needed in the normal case.
 
-Each pack is several GB. Add each pack to a **separate throwaway project**, then use **right-click > Asset Actions > Migrate** to copy *only* the skeletal mesh, its materials and the animations we use into `Content/Heroes/<Class>/`. Don't commit whole packs: GitHub's free Git LFS quota is about 1 GB.
+| Our class | Model | Source files in the repo | Status |
+|---|---|---|---|
+| Fighter | Cyber Ninja | `FBX Files/striker class models/` (`ninja dude model.fbx` + 4 textures) | made |
+| Assassin | Crimson Shadow Sentinel | `FBX Files/Assasin model anims/` (`assasin nga.fbx` + 4 textures) | made |
+| Mage | Storm Technomancer (see section 6) | | to do |
+| Tank | | | to do |
 
-## 2. Animations needed per hero
+The `FBX Files/` folder keeps the original downloads. What the game uses are the imported copies under `Content/Heroes/<Class>/`.
+
+## 2. Import a model into Unreal (you do this in the editor)
+
+1. **Get the UE5 mannequin skeleton** if the project doesn't have it yet: Content Browser > **+ Add** > **Add Feature or Content Pack** > **Third Person** > **Add to Project**. This adds `SK_Mannequin` plus walk/run animations we can reuse.
+2. In the Content Browser make a folder `Content/Heroes/Fighter` (or `Assassin`, ...).
+3. Drag the hero's `.fbx` from `FBX Files/...` into that folder. In the import dialog:
+   - **Skeleton**: pick `SK_Mannequin`. This lets the hero share animations with the other heroes.
+   - Tick **Import Animations** so the animations Meshy baked into the FBX come in too.
+   - Click **Import All**.
+   - If it fails with a bone/skeleton mismatch, import again with **Skeleton** left empty. The hero then gets its own skeleton and still has all of its own Meshy animations. Only animations from other sources would need retargeting.
+4. Drag the 4 `.png` textures into the same folder. Then:
+   - Open the `_normal` texture and check **Compression Settings** = `Normalmap`.
+   - Open the `_metallic` and `_roughness` textures and **untick sRGB**.
+5. Make a material: right-click > **Material**, name it `M_Fighter`, open it, drag the textures in and connect: colour texture > **Base Color**, `_normal` > **Normal**, `_metallic` > **Metallic**, `_roughness` > **Roughness**. Save. Open the skeletal mesh and set its material slot to `M_Fighter`.
+
+> Git LFS quota is about 1 GB. Each hero is roughly 20 MB of source files plus its imported copies. Commit only `Content/Heroes/...` assets that are actually used, and delete unused imported animations before committing.
+
+## 3. Animations needed per hero
 
 | Animation | Type | Used for |
 |---|---|---|
 | Idle / Jog | Blend Space 1D on `Speed` | walking around |
 | Basic attack | Anim **Montage** | `BasicAttackMontage` |
-| Q, W, E | 3 Anim **Montages** | `AbilityMontages[0..2]` |
+| Q, W, E, R (ultimate) | 4 Anim **Montages** | `AbilityMontages[0..3]` |
 | Death | Anim **Montage** (optional) | `DeathMontage`: body stays down until respawn |
 | Stunned | loop (optional) | when `IsStunned()` |
 
 Make a montage from an animation: right-click the animation > **Create > Create AnimMontage**. Montages must use the **DefaultSlot** (that's the default).
 
-## 3. The C++ animation base class (`UHeroAnimInstance`, yours)
+Animation sources, best first:
+1. **Meshy's animation library**: when exporting a rigged model from Meshy you can add animations from its library (idle, run, attacks, spell casts, death). Same skeleton, no extra work.
+2. **The Third Person pack** from step 2.1: idle, walk, run, jump on `SK_Mannequin`.
+3. **Fab / free packs made for the UE5 mannequin** (see section 6 for spell-casting ones).
+4. **Mixamo**: free but uses a different skeleton, so it needs the IK Retargeter. Only use it if nothing above has what you need.
+
+## 4. The C++ animation base class (`UHeroAnimInstance`, yours)
 
 Create it as a C++ class deriving from `UAnimInstance` in `Source/Alleylock/Animation/`. In `NativeUpdateAnimation` read from the hero:
 
@@ -40,15 +65,55 @@ bIsStunned = Hero->IsStunned();
 
 Expose `Speed`, `bIsDead`, `bIsStunned` as `UPROPERTY(BlueprintReadOnly)`. Then each hero's Animation Blueprint uses `UHeroAnimInstance` as its parent class. Its AnimGraph is: State machine (Idle/Jog blend space) -> **Slot 'DefaultSlot'** -> Output Pose. The Slot node is what lets montages play.
 
-## 4. Hook it up (Blueprint child per hero)
+If all heroes share `SK_Mannequin`, one Animation Blueprint can be reused; only the montages differ per hero.
+
+## 5. Hook it up (Blueprint child per hero)
 
 1. Content Browser > right-click > **Blueprint Class** > pick `Fighter` (etc.). Name it `BP_Fighter`.
 2. Select the **Mesh** component: set the Skeletal Mesh and the Anim Class (the hero's Animation Blueprint).
-   The mesh is already offset -96 down and rotated -90 to fit the capsule; adjust if a model floats or faces sideways.
-3. In Class Defaults, under **Hero > Animation**, set `BasicAttackMontage`, add 3 entries to `AbilityMontages`, and optionally `DeathMontage`.
+   The mesh is already offset -96 down and rotated -90 to fit the capsule (right for UE5-mannequin rigs). If a Meshy model floats, sinks or faces sideways, fix **Location Z** / **Rotation Z** on the Mesh component in the Blueprint.
+3. In Class Defaults, under **Hero > Animation**, set `BasicAttackMontage`, add 4 entries to `AbilityMontages` (Q, W, E, R), and optionally `DeathMontage`.
 4. In the game mode Blueprint, set **Player 1 Hero / Player 2 Hero** to the `BP_` classes.
 
 The grey placeholder cylinder hides itself automatically once a skeletal mesh is set.
+
+## 6. The Mage
+
+### Look
+
+**Decided: Storm Technomancer.** A long dark hooded coat with glowing cyan circuit lines and metal gauntlets crackling with electricity.
+
+Why: the Mage's kit is electric (**Arc Bolt** lightning skillshot, **Static Field** delayed shock area, **Blink** teleport), and the cyber look matches the Fighter (Cyber Ninja). Cyan also stands apart from the Assassin's crimson, so the two are easy to tell apart from the top-down camera.
+
+Meshy prompt to use (text-to-image, then image-to-3D, as for the Fighter):
+
+> Full body stylized game character, cyberpunk storm mage, long dark hooded coat with glowing cyan circuit patterns, armored gauntlets with blue electric energy, slim build, T-pose, front view, plain background, no weapon
+
+Tips:
+- **T-pose, front view, plain background**: the same setup the Fighter was made with, so Meshy's auto-rig works.
+- **No staff in the model**: a staff fused into the hand bends badly when rigged. If we want one, make it a separate static mesh and attach it to the `hand_r` socket later.
+- Keep blue/cyan for the glow: it reads well from the top-down camera and matches the lightning effects.
+
+### Animations
+
+The Mage is the ranged hero: every attack is a cast, not a swing.
+
+**Decided:** use Meshy's own spell casts (same skeleton, no extra work). Add them in Meshy when exporting the rigged Mage, together with an idle, a run and a death.
+
+| Slot | Ability | Meshy animation (library > Fighting > Casting Spell) |
+|---|---|---|
+| Basic attack | ranged bolt | a short one-hand **Mage Spell Cast** (under 1 s) |
+| Q | Arc Bolt | a forward one-hand thrust cast (another **Mage Spell Cast** variant) |
+| W | Static Field | **Charged Spell Cast**: a two-hand charge-up fits the 0.6 s delay before the field hits |
+| E | Blink | a very short gesture, or no montage at all (the teleport is instant) |
+| R | Thunderstorm (ultimate) | the biggest cast: both arms raised, about 1 s (the strike lands after 1 s) |
+| Death | | any death from Meshy's library |
+| Idle / Jog | | Meshy's locomotion or the Third Person pack |
+
+Only if Meshy's casts look wrong, try these packs made for the UE5 mannequin:
+- **RapaMotion "Mage Samples"**: free on itch.io, about 10 mage/spell-casting animations, UE5 mannequin compatible.
+- **Rokoko free magic animations**: free spell-casting mocap with Unreal skeleton exports.
+- Paid, if we ever need more: "Spell/Magic Combat Animation V1" on Fab (227 UE5-mannequin spell animations).
 
 ## Notes
 

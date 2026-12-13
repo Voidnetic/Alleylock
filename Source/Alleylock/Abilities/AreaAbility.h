@@ -14,6 +14,9 @@ class ALLEYLOCK_API UAreaAbility : public UAbility
 	GENERATED_BODY()
 
 public:
+	/** Around the hero: the circle's radius. At the aim point: cast range plus radius. */
+	virtual float GetEffectiveRange() const override { return bCenteredOnSelf ? Radius : Range + Radius; }
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Area", meta = (ClampMin = "0"))
 	float Radius = 300.f;
 
