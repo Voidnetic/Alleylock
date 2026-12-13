@@ -124,7 +124,7 @@ Minions and towers should stop attacking once the match is over: check `GetWorld
 - Binary files can't be merged. Lock before you edit:
   `git lfs lock Content/Maps/Alley.umap` ... `git lfs unlock Content/Maps/Alley.umap`.
   Only Rayyan edits the main map.
-- GitHub's free LFS quota is small (about 1 GB). **Don't commit whole Paragon packs.** Migrate only the characters and animations we use.
+- GitHub's free LFS quota is small (about 1 GB). **Don't commit whole Fab or animation packs.** Commit only the models and animations we actually use.
 - Pull before you start, commit small and often.
 
 Models and animations: see [docs/ANIMATION_GUIDE.md](docs/ANIMATION_GUIDE.md).
