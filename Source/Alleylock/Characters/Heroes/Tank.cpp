@@ -6,6 +6,7 @@
 ATank::ATank()
 {
 	HeroClass = EHeroClass::Tank;
+	PassiveDescription = FText::FromString(TEXT("Plated: takes 10% less damage"));
 
 	// Level 1 stats. First-pass numbers; balance them in week 5.
 	BaseStats.MaxHealth    = 700.f;

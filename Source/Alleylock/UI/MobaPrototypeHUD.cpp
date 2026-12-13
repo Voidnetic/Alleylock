@@ -25,7 +25,13 @@ void AMobaPrototypeHUD::DrawHUD()
 		return;
 	}
 
-	// In split-screen each player's HUD canvas covers only their half.
+	if (const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>(); MobaGameState && MobaGameState->IsHeroSelect())
+	{
+		DrawHeroSelect(PC);
+		return;
+	}
+
+		// In split-screen each player's HUD canvas covers only their half.
 	const UControlScheme* Scheme = PC->GetControlScheme();
 	if (Scheme && Scheme->WantsCrosshair())
 	{
@@ -269,4 +275,84 @@ void AMobaPrototypeHUD::DrawCentredText(const FString& Text, const FLinearColor&
 	float Height = 0.f;
 	GetTextSize(Text, Width, Height, Font, Scale);
 	DrawText(Text, Colour, (Canvas->ClipX - Width) * 0.5f, Y, Font, Scale);
+}
+
+void AMobaPrototypeHUD::DrawHeroSelect(const AMobaPlayerController* PC)
+{
+	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	if (!GameMode)
+	{
+		return;
+	}
+
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.75f), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
+	DrawCentredText(FString::Printf(TEXT("PLAYER %d - CHOOSE YOUR HERO"), PC->GetLocalPlayerIndex() + 1),
+		FLinearColor::White, Canvas->ClipY * 0.08f, 2.f);
+
+	const int32 NumCards = 4;
+	const float Margin = 20.f;
+	const float CardWidth = (Canvas->ClipX - Margin * (NumCards + 1)) / NumCards;
+	const float CardTop = Canvas->ClipY * 0.2f;
+	const float CardHeight = Canvas->ClipY * 0.6f;
+	const float LineHeight = 20.f;
+
+	for (int32 Index = 0; Index < NumCards; ++Index)
+	{
+		const TSubclassOf<AHero> HeroClass = GameMode->GetHeroClass(static_cast<EHeroClass>(Index));
+		const AHero* Hero = HeroClass ? HeroClass->GetDefaultObject<AHero>() : nullptr;
+		if (!Hero)
+		{
+			continue;
+		}
+
+		const bool bSelected = Index == PC->GetSelectedHeroIndex();
+		const float X = Margin + Index * (CardWidth + Margin);
+		const FLinearColor CardColour = bSelected
+			? (PC->IsHeroLockedIn() ? FLinearColor(0.1f, 0.45f, 0.15f, 0.9f) : FLinearColor(0.35f, 0.3f, 0.05f, 0.9f))
+			: FLinearColor(0.12f, 0.12f, 0.15f, 0.9f);
+		DrawRect(CardColour, X, CardTop, CardWidth, CardHeight);
+
+		const FStatBlock& Base = Hero->GetBaseStats();
+		const FStatBlock& Growth = Hero->GetGrowthPerLevel();
+		const FLinearColor TitleColour = bSelected ? FLinearColor::Yellow : FLinearColor::White;
+		float Y = CardTop + 10.f;
+		const float TextX = X + 10.f;
+
+		DrawText(FString::Printf(TEXT("%d. %s"), Index + 1, *UEnum::GetDisplayValueAsText(Hero->GetHeroClass()).ToString()),
+			TitleColour, TextX, Y, nullptr, 1.5f);
+		Y += LineHeight * 1.8f;
+		DrawText(Hero->HasRangedBasicAttack() ? TEXT("Ranged") : TEXT("Melee"), FLinearColor::Gray, TextX, Y);
+		Y += LineHeight * 1.5f;
+
+		DrawText(FString::Printf(TEXT("HP %.0f (+%.0f/lvl)"), Base.MaxHealth, Growth.MaxHealth), FLinearColor::White, TextX, Y);
+		Y += LineHeight;
+		DrawText(FString::Printf(TEXT("Attack %.0f   Power %.0f"), Base.AttackDamage, Base.AbilityPower), FLinearColor::White, TextX, Y);
+		Y += LineHeight;
+		DrawText(FString::Printf(TEXT("Armor %.0f   Speed %.0f"), Base.Armor, Base.MoveSpeed), FLinearColor::White, TextX, Y);
+		Y += LineHeight * 1.5f;
+
+		DrawText(Hero->GetPassiveDescription().ToString(), FLinearColor(0.6f, 0.85f, 1.f), TextX, Y);
+		Y += LineHeight * 1.5f;
+
+		const TCHAR* Keys[] = { TEXT("Q"), TEXT("W"), TEXT("E"), TEXT("R") };
+		for (int32 Slot = 0; Slot < Hero->GetNumAbilities() && Slot < 4; ++Slot)
+		{
+			if (const UAbility* Ability = Hero->GetAbility(Slot))
+			{
+				DrawText(FString::Printf(TEXT("%s  %s"), Keys[Slot], *Ability->AbilityName.ToString()),
+					Ability->bIsUltimate ? FLinearColor(1.f, 0.6f, 0.2f) : FLinearColor::White, TextX, Y);
+				Y += LineHeight;
+			}
+		}
+
+		if (bSelected && PC->IsHeroLockedIn())
+		{
+			DrawText(TEXT("LOCKED IN"), FLinearColor::Green, TextX, CardTop + CardHeight - 30.f, nullptr, 1.3f);
+		}
+	}
+
+	const FString Help = PC->IsHeroLockedIn()
+		? FString(TEXT("Waiting for the other player..."))
+		: FString(TEXT("1-4 or Up/Down: choose     Enter / Space: lock in     Gamepad: D-pad up/down, A"));
+	DrawCentredText(Help, FLinearColor::Gray, CardTop + CardHeight + 20.f, 1.f);
 }

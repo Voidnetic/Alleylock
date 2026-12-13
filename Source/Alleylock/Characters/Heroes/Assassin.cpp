@@ -6,6 +6,7 @@
 AAssassin::AAssassin()
 {
 	HeroClass = EHeroClass::Assassin;
+	PassiveDescription = FText::FromString(TEXT("Execute: +25% damage to enemies under 40% HP"));
 
 	// Level 1 stats. First-pass numbers; balance them in week 5.
 	BaseStats.MaxHealth    = 450.f;

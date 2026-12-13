@@ -47,7 +47,13 @@ void AMobaPlayerController::OnPossess(APawn* InPawn)
 		ControlScheme->ConfigureHero(GetHero());
 	}
 
-	// A newly spawned hero gets the stats of the items this player already owns.
+	// Hero select starts with your current hero highlighted.
+	if (const AHero* Hero = GetHero(); Hero && !bHeroLockedIn)
+	{
+		SelectedHeroIndex = static_cast<int32>(Hero->GetHeroClass());
+	}
+
+		// A newly spawned hero gets the stats of the items this player already owns.
 	if (AMobaPlayerState* MobaPlayerState = GetPlayerState<AMobaPlayerState>())
 	{
 		MobaPlayerState->ApplyItemsToHero();
@@ -102,7 +108,7 @@ int32 AMobaPlayerController::GetLocalPlayerIndex() const
 void AMobaPlayerController::RequestBasicAttack(AActor* Target)
 {
 	AHero* Hero = GetHero();
-	if (!Hero || IsMatchOver())
+	if (!Hero || !IsMatchInProgress())
 	{
 		return;
 	}
@@ -121,7 +127,7 @@ void AMobaPlayerController::RequestBasicAttack(AActor* Target)
 void AMobaPlayerController::RequestAbility(int32 Slot)
 {
 	AHero* Hero = GetHero();
-	if (!Hero || !ControlScheme || IsMatchOver())
+	if (!Hero || !ControlScheme || !IsMatchInProgress())
 	{
 		return;
 	}
@@ -200,6 +206,41 @@ bool AMobaPlayerController::IsMatchOver() const
 {
 	const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>();
 	return MobaGameState && MobaGameState->IsMatchOver();
+}
+
+bool AMobaPlayerController::IsMatchInProgress() const
+{
+	const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>();
+	return !MobaGameState || MobaGameState->IsMatchInProgress();
+}
+
+bool AMobaPlayerController::IsHeroSelect() const
+{
+	const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>();
+	return MobaGameState && MobaGameState->IsHeroSelect();
+}
+
+// ---------------------------------------------------------------- Hero select
+
+void AMobaPlayerController::MoveHeroSelection(int32 Delta)
+{
+	if (!bHeroLockedIn)
+	{
+		SelectedHeroIndex = (SelectedHeroIndex + Delta + NumHeroChoices) % NumHeroChoices;
+	}
+}
+
+void AMobaPlayerController::OnConfirm()
+{
+	if (!IsHeroSelect() || bHeroLockedIn)
+	{
+		return;
+	}
+	if (AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>())
+	{
+		bHeroLockedIn = true; // set first: the game mode checks every player's flag
+		GameMode->LockInHero(this, static_cast<EHeroClass>(SelectedHeroIndex));
+	}
 }
 
 void AMobaPlayerController::SwitchControls()
@@ -368,6 +409,7 @@ void AMobaPlayerController::SetupShopInput()
 		ShopBuyAction    = MakeAction(TEXT("IA_ShopBuy"), EInputActionValueType::Boolean);
 		ShopSellAction   = MakeAction(TEXT("IA_ShopSell"), EInputActionValueType::Boolean);
 		ShopNumberAction = MakeAction(TEXT("IA_ShopNumber"), EInputActionValueType::Axis1D);
+		ConfirmAction    = MakeAction(TEXT("IA_Confirm"), EInputActionValueType::Boolean);
 
 		ShopMappingContext->MapKey(ShopToggleAction, EKeys::B);
 		ShopMappingContext->MapKey(ShopToggleAction, EKeys::Gamepad_Special_Left);
@@ -379,6 +421,9 @@ void AMobaPlayerController::SetupShopInput()
 		ShopMappingContext->MapKey(ShopBuyAction, EKeys::Gamepad_DPad_Right);
 		ShopMappingContext->MapKey(ShopSellAction, EKeys::BackSpace);
 		ShopMappingContext->MapKey(ShopSellAction, EKeys::Gamepad_DPad_Left);
+		ShopMappingContext->MapKey(ConfirmAction, EKeys::Enter);
+		ShopMappingContext->MapKey(ConfirmAction, EKeys::SpaceBar);
+		ShopMappingContext->MapKey(ConfirmAction, EKeys::Gamepad_FaceButton_Bottom);
 
 		// Number key N gives the value N (a key press is 1, scaled by N).
 		const TArray<FKey> NumberKeys = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
@@ -405,21 +450,22 @@ void AMobaPlayerController::SetupShopInput()
 	EnhancedInput->BindAction(ShopBuyAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopBuySelected);
 	EnhancedInput->BindAction(ShopSellAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopSellSelected);
 	EnhancedInput->BindAction(ShopNumberAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopNumberKey);
+	EnhancedInput->BindAction(ConfirmAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnConfirm);
 }
 
 void AMobaPlayerController::ToggleShop()
 {
-	bShopOpen = !bShopOpen && !IsMatchOver();
+	bShopOpen = !bShopOpen && IsMatchInProgress();
 }
 
 void AMobaPlayerController::OnShopUp()
 {
-	MoveShopSelection(-1);
+	IsHeroSelect() ? MoveHeroSelection(-1) : MoveShopSelection(-1);
 }
 
 void AMobaPlayerController::OnShopDown()
 {
-	MoveShopSelection(1);
+	IsHeroSelect() ? MoveHeroSelection(1) : MoveShopSelection(1);
 }
 
 void AMobaPlayerController::MoveShopSelection(int32 Delta)
@@ -449,6 +495,15 @@ void AMobaPlayerController::OnShopSellSelected()
 
 void AMobaPlayerController::OnShopNumberKey(const FInputActionValue& Value)
 {
+	if (IsHeroSelect())
+	{
+		const int32 HeroIndex = FMath::RoundToInt(Value.Get<float>()) - 1;
+		if (!bHeroLockedIn && HeroIndex >= 0 && HeroIndex < NumHeroChoices)
+		{
+			SelectedHeroIndex = HeroIndex;
+		}
+		return;
+	}
 	if (!bShopOpen)
 	{
 		return;

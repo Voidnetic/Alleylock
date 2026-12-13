@@ -18,6 +18,10 @@ struct FInputActionValue;
  * ability requests to the hero. It never checks which scheme it has; it just
  * calls the virtual methods.
  *
+ * Hero select (start of each match):
+ *     1-4 or Up/Down arrows, D-pad up/down   choose a hero
+ *     Enter / Space, gamepad A               lock in
+ *
  * Also owns the shop controls, which work the same in every scheme:
  *     Ctrl + ability key / LB + X/Y/B learn or upgrade that ability (one skill point per level)
  *     B / gamepad View (Back)        open or close the shop
@@ -77,6 +81,16 @@ public:
 
 	/** True once the match has a winner. Attacks, abilities and the shop stop working. */
 	bool IsMatchOver() const;
+
+	/** True while actually playing (not in hero select, not after the end). */
+	bool IsMatchInProgress() const;
+
+	// ---- Hero select ----
+
+	bool IsHeroLockedIn() const { return bHeroLockedIn; }
+
+	/** Card highlighted on the hero select screen (an EHeroClass value: 0 Tank, 1 Fighter, 2 Mage, 3 Assassin). */
+	int32 GetSelectedHeroIndex() const { return SelectedHeroIndex; }
 
 	// ---- Shop ----
 
@@ -147,6 +161,9 @@ private:
 	void OnShopBuySelected();
 	void OnShopSellSelected();
 	void OnShopNumberKey(const FInputActionValue& Value);
+	void OnConfirm();
+	void MoveHeroSelection(int32 Delta);
+	bool IsHeroSelect() const;
 	void MoveShopSelection(int32 Delta);
 	int32 GetNumShopItems() const;
 	/** Short on-screen message for this player. */
@@ -181,10 +198,18 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ShopSellAction;
 
+	/** Enter / Space / gamepad A: lock in on the hero select screen. */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ConfirmAction;
+
 	/** Keys 1-6 all trigger this one action; each key is scaled so the value says which number it was. */
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ShopNumberAction;
 
 	bool bShopOpen = false;
 	int32 SelectedShopItem = 0;
+
+	bool bHeroLockedIn = false;
+	int32 SelectedHeroIndex = 1; // Fighter
+	static constexpr int32 NumHeroChoices = 4;
 };

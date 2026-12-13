@@ -7,6 +7,7 @@
 AFighter::AFighter()
 {
 	HeroClass = EHeroClass::Fighter;
+	PassiveDescription = FText::FromString(TEXT("Bloodthirst: basic attacks heal 12% of damage"));
 
 	// Level 1 stats. First-pass numbers; balance them in week 5.
 	BaseStats.MaxHealth    = 600.f;

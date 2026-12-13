@@ -7,8 +7,28 @@ void AMobaGameState::BeginPlay()
 	MatchStartTime = GetWorld()->GetTimeSeconds();
 }
 
+void AMobaGameState::BeginHeroSelect()
+{
+	MatchPhase = EMatchPhase::HeroSelect;
+}
+
+void AMobaGameState::StartMatch()
+{
+	if (MatchPhase != EMatchPhase::HeroSelect)
+	{
+		return;
+	}
+	MatchPhase = EMatchPhase::InProgress;
+	MatchStartTime = GetWorld()->GetTimeSeconds();
+	OnMatchStarted.Broadcast();
+}
+
 float AMobaGameState::GetMatchTime() const
 {
+	if (IsHeroSelect())
+	{
+		return 0.f;
+	}
 	const double Now = IsMatchOver() ? MatchEndTime : GetWorld()->GetTimeSeconds();
 	return static_cast<float>(FMath::Max(0.0, Now - MatchStartTime));
 }

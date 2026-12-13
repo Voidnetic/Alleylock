@@ -6,6 +6,7 @@
 #include "Characters/Heroes/Tank.h"
 #include "EngineUtils.h"
 #include "Engine/GameInstance.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerStart.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -63,10 +64,119 @@ void AMobaGameMode::BeginPlay()
 		SpawnBotOpponent();
 	}
 
+	AMobaGameState* MobaGameState = GetGameState<AMobaGameState>();
+	if (bHeroSelect && MobaGameState)
+	{
+		MobaGameState->BeginHeroSelect();
+		// Next tick, so every player's hero has been spawned.
+		GetWorldTimerManager().SetTimerForNextTick(this, &AMobaGameMode::FreezeAllHeroes);
+	}
+	else
+	{
+		StartMatch();
+	}
+}
+
+// ---------------------------------------------------------------- Hero select
+
+bool AMobaGameMode::IsHeroSelect() const
+{
+	const AMobaGameState* MobaGameState = GetGameState<AMobaGameState>();
+	return MobaGameState && MobaGameState->IsHeroSelect();
+}
+
+bool AMobaGameMode::IsMatchInProgress() const
+{
+	const AMobaGameState* MobaGameState = GetGameState<AMobaGameState>();
+	return MobaGameState && MobaGameState->IsMatchInProgress();
+}
+
+void AMobaGameMode::SetHeroFrozen(AHero* Hero, bool bFrozen)
+{
+	if (!Hero)
+	{
+		return;
+	}
+	UCharacterMovementComponent* Movement = Hero->GetCharacterMovement();
+	if (bFrozen)
+	{
+		Hero->ClearAttackTarget();
+		Movement->StopMovementImmediately();
+		Movement->DisableMovement();
+	}
+	else
+	{
+		Movement->SetMovementMode(MOVE_Walking);
+	}
+}
+
+void AMobaGameMode::FreezeAllHeroes()
+{
+	for (TActorIterator<AHero> It(GetWorld()); It; ++It)
+	{
+		SetHeroFrozen(*It, true);
+	}
+}
+
+void AMobaGameMode::LockInHero(AMobaPlayerController* Player, EHeroClass HeroClass)
+{
+	if (!Player || !IsHeroSelect())
+	{
+		return;
+	}
+
+	// Only swap if they picked something other than what they already are.
+	const AHero* Current = Player->GetHero();
+	if (!Current || Current->GetHeroClass() != HeroClass)
+	{
+		SwapHero(Player, HeroClass);
+	}
+
+	// Start once every human player has locked in.
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const AMobaPlayerController* PC = Cast<AMobaPlayerController>(It->Get());
+		if (PC && !PC->IsHeroLockedIn())
+		{
+			return;
+		}
+	}
+	StartMatch();
+}
+
+void AMobaGameMode::StartMatch()
+{
+	if (AMobaGameState* MobaGameState = GetGameState<AMobaGameState>())
+	{
+		MobaGameState->StartMatch();
+	}
+
+	// The bot chooses now, so it isn't decided before the players.
+	if (bBotPicksRandomHero)
+	{
+		for (TActorIterator<AHeroBotController> It(GetWorld()); It; ++It)
+		{
+			SwapHero(*It, static_cast<EHeroClass>(FMath::RandRange(0, 3)));
+		}
+	}
+
+	for (TActorIterator<AHero> It(GetWorld()); It; ++It)
+	{
+		if (It->IsAlive())
+		{
+			SetHeroFrozen(*It, false);
+		}
+	}
+
 	GetWorldTimerManager().SetTimer(PassiveGoldTimer, this, &AMobaGameMode::GivePassiveGold, 1.f, true);
 
 	const float HealTickSeconds = 0.25f;
 	GetWorldTimerManager().SetTimer(BaseHealTimer, this, &AMobaGameMode::HealHeroesInBase, HealTickSeconds, true);
+
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor::Green, TEXT("Match started!"));
+	}
 }
 
 void AMobaGameMode::SpawnBotOpponent()
@@ -317,6 +427,10 @@ AHero* AMobaGameMode::SwapHero(AController* Player, EHeroClass NewClass)
 	}
 	NewHero->RestoreMana(NewHero->GetStats().MaxMana); // start full after the level-up raised max mana
 	Player->Possess(NewHero); // the controller re-applies controls and item stats on possess
+	if (IsHeroSelect())
+	{
+		SetHeroFrozen(NewHero, true);
+	}
 	return NewHero;
 }
 

@@ -10,12 +10,14 @@ class AHero;
 class AMobaCharacter;
 class AMobaPlayerState;
 class AHeroBotController;
+class AMobaPlayerController;
 
 /**
  * The match rules. Everything about "how a match works" lives here so that
  * online play could be added later without touching gameplay classes.
  *
- * Now:     spawn each player's hero, give them a team, put them on the
+ * Now:     run hero select (players lock in a hero, the bot picks one,
+ *          then the match starts); spawn each player's hero, give them a team, put them on the
  *          right Player Start, create Player 2 for split-screen; on every
  *          kill hand out gold and XP; respawn dead heroes after a timer that
  *          grows with their level; trickle passive gold; run the shop
@@ -61,7 +63,17 @@ public:
 	/** Seconds a hero stays dead: BaseRespawnTime + RespawnTimePerLevel * Level. */
 	float GetRespawnDelay(const AHero* Hero) const;
 
-	// ---- Win condition ----
+	// ---- Hero select ----
+
+	/** A player has chosen. Swaps their hero to HeroClass; starts the match once every player has locked in. */
+	void LockInHero(AMobaPlayerController* Player, EHeroClass HeroClass);
+
+	bool IsHeroSelect() const;
+
+	/** Playing: not in hero select and not over. Attacks, abilities, the shop and the bot only work now. */
+	bool IsMatchInProgress() const;
+
+		// ---- Win condition ----
 
 	/**
 	 * Call this when a team's core is destroyed (from ACore's death code).
@@ -113,7 +125,15 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Match")
 	TSubclassOf<AHero> Player2Hero;
 
-	/** With no second local player, spawn a computer-controlled Player 2 hero (Red) on the Red Player Start. */
+	/** Start each match with a hero select screen. Untick to jump straight into the match with Player 1 Hero / Player 2 Hero. */
+	UPROPERTY(EditAnywhere, Category = "Match|Hero Select")
+	bool bHeroSelect = true;
+
+	/** The bot picks a random hero when the match starts (otherwise it keeps Player 2 Hero). */
+	UPROPERTY(EditAnywhere, Category = "Match|Hero Select")
+	bool bBotPicksRandomHero = true;
+
+		/** With no second local player, spawn a computer-controlled Player 2 hero (Red) on the Red Player Start. */
 	UPROPERTY(EditAnywhere, Category = "Match|Bot")
 	bool bSpawnBotOpponent = true;
 
@@ -177,6 +197,13 @@ private:
 	void GivePassiveGold();
 	void HealHeroesInBase();
 	void SpawnBotOpponent();
+
+	/** Everyone locked in (or hero select is off): unfreeze heroes, start the clock, gold and healing. */
+	void StartMatch();
+	void FreezeAllHeroes();
+
+	/** Frozen heroes can't walk, dash or be pushed (used during hero select and after the match). */
+	static void SetHeroFrozen(AHero* Hero, bool bFrozen);
 
 	FTimerHandle PassiveGoldTimer;
 	FTimerHandle BaseHealTimer;

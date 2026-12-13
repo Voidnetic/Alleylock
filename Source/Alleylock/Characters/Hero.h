@@ -38,6 +38,12 @@ public:
 	static constexpr int32 MaxLevel = 18;
 
 	EHeroClass GetHeroClass() const { return HeroClass; }
+
+	// Read-only info for the hero select screen (works on the class default object too).
+	const FStatBlock& GetBaseStats() const { return BaseStats; }
+	const FStatBlock& GetGrowthPerLevel() const { return GrowthPerLevel; }
+	bool HasRangedBasicAttack() const { return bRangedBasicAttack; }
+	const FText& GetPassiveDescription() const { return PassiveDescription; }
 	int32 GetLevel() const { return Level; }
 
 	/** Sets the level (1..MaxLevel) and recalculates stats. */
@@ -139,6 +145,10 @@ protected:
 	/** Set in each subclass constructor. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hero")
 	EHeroClass HeroClass = EHeroClass::Fighter;
+
+	/** One line describing the passive, e.g. "Plated: takes 10% less damage". Shown on the hero select screen. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero")
+	FText PassiveDescription;
 
 	/** Stats at level 1. */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats")

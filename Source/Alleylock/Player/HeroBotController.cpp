@@ -65,7 +65,7 @@ void AHeroBotController::Think()
 	{
 		return;
 	}
-	if (GameMode->IsMatchOver())
+	if (!GameMode->IsMatchInProgress()) // hero select, or the match is over
 	{
 		StopMovement();
 		return;

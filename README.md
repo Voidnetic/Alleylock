@@ -40,9 +40,13 @@ The repo has no maps yet, so make a quick test level:
 | Learn / upgrade ability | Ctrl + Q/W/E/R | Ctrl + Q/E/R/F |
 | Gamepad (Player 2) | L-stick move, R-stick aim, A/RT attack, X/Y/B abilities, RB ultimate, LB + button learn | L-stick move, R-stick look, A/RT attack, X/Y/B abilities, RB ultimate, LB + button learn |
 
+### Hero select
+
+Every match starts with a **hero select screen**: four cards with each hero's health, stats, passive and abilities. Press **1-4** or **Up/Down** to choose and **Enter** or **Space** to lock in (gamepad: **D-pad up/down** and **A**). Nobody can move, the clock stays at 00:00 and no gold comes in until every player has locked in. The bot then picks a random hero and the match starts. To skip the screen while testing, untick **Hero Select** in a Blueprint child of `MobaGameMode`.
+
 ### Bot opponent
 
-Without split-screen, a **bot** plays Player 2: a Red hero (the game mode's **Player 2 Hero**, the Mage by default) that spawns on the Red Player Start. Its label shows what it's doing: `[bot: Pushing]` (walking toward your base), `Fighting` (attacking and casting abilities), `Retreating` (below 20% health it walks home to heal and shop) or `Dead` (shopping while it waits to respawn). It earns gold and XP and buys items like a player.
+Without split-screen, a **bot** plays Player 2: a Red hero that spawns on the Red Player Start and picks a random hero when the match starts (untick **Bot Picks Random Hero** to keep the game mode's **Player 2 Hero**). Its label shows what it's doing: `[bot: Pushing]` (walking toward your base), `Fighting` (attacking and casting abilities), `Retreating` (below 20% health it walks home to heal and shop) or `Dead` (shopping while it waits to respawn). It earns gold and XP and buys items like a player.
 
 - Change the bot's hero mid-game with `PickHeroP2 Tank` (or Fighter, Mage, Assassin).
 - To turn the bot off, untick **Spawn Bot Opponent** in a Blueprint child of `MobaGameMode`. With **Spawn Second Local Player** ticked there is no bot.

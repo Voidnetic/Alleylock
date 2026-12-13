@@ -6,6 +6,7 @@
 AMage::AMage()
 {
 	HeroClass = EHeroClass::Mage;
+	PassiveDescription = FText::FromString(TEXT("Siphon: +15 mana when an ability hits"));
 	bRangedBasicAttack = true;
 
 	// Level 1 stats. First-pass numbers; balance them in week 5.

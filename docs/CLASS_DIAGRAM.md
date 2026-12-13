@@ -290,6 +290,7 @@ classDiagram
         +CanUseShop(Hero) bool
         +TryBuyItem(Buyer, Index) EShopResult
         +TrySellItem(Seller, Index) EShopResult
+        +LockInHero(Player, HeroClass)
         +SwapHero(Player, HeroClass) AHero
         +IsInOwnBase(Hero) bool
         -SpawnBotOpponent()
@@ -302,10 +303,15 @@ classDiagram
     class AMobaGameState {
         -EMatchPhase MatchPhase
         -ETeam WinningTeam
+        +IsHeroSelect() bool
+        +IsMatchInProgress() bool
         +IsMatchOver() bool
         +GetWinningTeam() ETeam
         +GetMatchTime() float
+        -BeginHeroSelect()
+        -StartMatch()
         -EndMatch(Winner, RestartDelay)
+        +OnMatchStarted
         +OnMatchEnded
     }
 
@@ -409,6 +415,7 @@ classDiagram
     }
     class EMatchPhase {
         <<enumeration>>
+        HeroSelect
         InProgress
         Ended
     }
