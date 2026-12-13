@@ -100,7 +100,13 @@ With the shop open: **1-6** buys that item, **Up/Down** chooses one, **Enter** b
 - `DestroyCore Red` (or `Blue`): end the match as if that team's core died
 - `RestartMatch`: reload the level for a new match
 
-**Split-screen:** in the Content Browser right-click > Blueprint Class > `MobaGameMode` and name it `BP_MobaGameMode`. Open it, tick **Spawn Second Local Player**, and pick each player's hero class. Set it as the Default GameMode in **Maps & Modes**. Plug in a gamepad for Player 2. Without a gamepad Player 2 just stands there, but you can still check that the screen splits and both cameras work.
+**Split-screen:**
+1. Content Drawer > right-click > **Blueprint Class** > **All Classes** > `MobaGameMode` > **Select**, name it `BP_MobaGameMode`.
+2. Open it, click **Class Defaults**, tick **Spawn Second Local Player** (under **Match**), **Compile**, **Save**.
+3. **Window > World Settings > GameMode Override** = `BP_MobaGameMode`, then save the level.
+4. Plug in a gamepad for Player 2 (keyboard + mouse is always Player 1) and press Play. There is no bot in split-screen.
+
+Unreal only reads Xbox-style controllers. For a **PS4/PS5 controller**, run **DS4Windows** (Ryochan7 version, installs the ViGEmBus driver) or launch the editor through Steam with PlayStation Controller Support on. PS5 buttons: ✕ = A (attack / lock in), ■ ▲ ● = X Y B (abilities), R1 = ultimate, R2 = attack, hold L1 + ability button = learn, Create = shop, D-pad = shop / hero select.
 
 To change the default scheme, make a Blueprint child of `MobaPlayerController` and change **Default Control Scheme**, or change it in the constructor in `MobaPlayerController.cpp`.
 
