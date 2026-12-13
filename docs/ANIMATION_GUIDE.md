@@ -13,7 +13,7 @@ Our heroes are made with **Meshy AI** and exported **rigged to the UE5 mannequin
 |---|---|---|---|
 | Fighter | Cyber Ninja | `FBX Files/striker class models/` (`ninja dude model.fbx` + 4 textures) | made |
 | Assassin | Crimson Shadow Sentinel | `FBX Files/Assasin model anims/` (`assasin nga.fbx` + 4 textures) | made |
-| Mage | storm / tech caster (see section 6) | | to do |
+| Mage | Storm Technomancer (see section 6) | | to do |
 | Tank | | | to do |
 
 The `FBX Files/` folder keeps the original downloads. What the game uses are the imported copies under `Content/Heroes/<Class>/`.
@@ -81,15 +81,11 @@ The grey placeholder cylinder hides itself automatically once a skeletal mesh is
 
 ### Look
 
-The Mage's kit is electric: **Arc Bolt** (lightning skillshot), **Static Field** (delayed shock area + slow) and **Blink** (teleport). The other two heroes are a cyber ninja and a crimson shadow warrior, so a **cyber storm-caster** fits both. Options:
+**Decided: Storm Technomancer.** A long dark hooded coat with glowing cyan circuit lines and metal gauntlets crackling with electricity.
 
-| Idea | Look | Fits |
-|---|---|---|
-| **Storm Technomancer** (recommended) | long hooded coat, glowing blue/cyan circuit lines, metal gauntlets crackling with energy, small floating orb at the shoulder | the lightning kit and the Cyber Ninja |
-| Void Arcanist | dark robes, purple glow, floating rune rings | the Crimson Shadow Sentinel |
-| Ember Sage | red/orange robes, ash and fire details | strongest silhouette, but our spells are lightning |
+Why: the Mage's kit is electric (**Arc Bolt** lightning skillshot, **Static Field** delayed shock area, **Blink** teleport), and the cyber look matches the Fighter (Cyber Ninja). Cyan also stands apart from the Assassin's crimson, so the two are easy to tell apart from the top-down camera.
 
-Example Meshy prompt (text-to-image, then image-to-3D, as for the Fighter):
+Meshy prompt to use (text-to-image, then image-to-3D, as for the Fighter):
 
 > Full body stylized game character, cyberpunk storm mage, long dark hooded coat with glowing cyan circuit patterns, armored gauntlets with blue electric energy, slim build, T-pose, front view, plain background, no weapon
 
@@ -102,7 +98,9 @@ Tips:
 
 The Mage is the ranged hero: every attack is a cast, not a swing.
 
-| Slot | Ability | Look for (Meshy library > Fighting > Casting Spell) |
+**Decided:** use Meshy's own spell casts (same skeleton, no extra work). Add them in Meshy when exporting the rigged Mage, together with an idle, a run and a death.
+
+| Slot | Ability | Meshy animation (library > Fighting > Casting Spell) |
 |---|---|---|
 | Basic attack | ranged bolt | a short one-hand **Mage Spell Cast** (under 1 s) |
 | Q | Arc Bolt | a forward one-hand thrust cast (another **Mage Spell Cast** variant) |
@@ -111,7 +109,7 @@ The Mage is the ranged hero: every attack is a cast, not a swing.
 | Death | | any death from Meshy's library |
 | Idle / Jog | | Meshy's locomotion or the Third Person pack |
 
-If Meshy's casts aren't enough, these packs are made for the UE5 mannequin:
+Only if Meshy's casts look wrong, try these packs made for the UE5 mannequin:
 - **RapaMotion "Mage Samples"**: free on itch.io, about 10 mage/spell-casting animations, UE5 mannequin compatible.
 - **Rokoko free magic animations**: free spell-casting mocap with Unreal skeleton exports.
 - Paid, if we ever need more: "Spell/Magic Combat Animation V1" on Fab (227 UE5-mannequin spell animations).
