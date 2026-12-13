@@ -198,7 +198,17 @@ void AMobaPlayerController::GiveXP(float Amount)
 	}
 }
 
-void AMobaPlayerController::PickHero(const FString& HeroName, int32 PlayerNumber)
+void AMobaPlayerController::PickHero(const FString& HeroName)
+{
+	PickHeroForPlayer(HeroName, GetLocalPlayerIndex());
+}
+
+void AMobaPlayerController::PickHeroP2(const FString& HeroName)
+{
+	PickHeroForPlayer(HeroName, 1);
+}
+
+void AMobaPlayerController::PickHeroForPlayer(const FString& HeroName, int32 PlayerIndex)
 {
 	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
 	if (!GameMode)
@@ -219,26 +229,30 @@ void AMobaPlayerController::PickHero(const FString& HeroName, int32 PlayerNumber
 	}
 	if (FoundValue == INDEX_NONE)
 	{
-		UE_LOG(LogAlleylock, Warning, TEXT("PickHero: use Tank, Fighter, Mage or Assassin"));
+		ShowShopMessage(INVTEXT("PickHero: use Tank, Fighter, Mage or Assassin"), FColor::Orange);
 		return;
 	}
 
-	// Which player: this one, or the player with that number (1 or 2).
-	AMobaPlayerController* Target = this;
-	const int32 WantedIndex = FMath::Max(1, PlayerNumber) - 1;
+	// Find that player's controller.
+	AMobaPlayerController* Target = nullptr;
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		AMobaPlayerController* PC = Cast<AMobaPlayerController>(It->Get());
-		if (PC && PC->GetLocalPlayerIndex() == WantedIndex)
+		if (PC && PC->GetLocalPlayerIndex() == PlayerIndex)
 		{
 			Target = PC;
 			break;
 		}
 	}
 
+	if (!Target)
+	{
+		ShowShopMessage(INVTEXT("PickHero: that player isn't in the game (turn on split-screen for Player 2)"), FColor::Orange);
+		return;
+	}
 	if (!GameMode->SwapHero(Target, static_cast<EHeroClass>(FoundValue)))
 	{
-		UE_LOG(LogAlleylock, Warning, TEXT("PickHero: could not swap (no hero, or the match is over)"));
+		ShowShopMessage(INVTEXT("PickHero: could not swap (no hero, or the match is over)"), FColor::Orange);
 	}
 }
 

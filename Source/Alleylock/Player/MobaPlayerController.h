@@ -32,7 +32,8 @@ struct FInputActionValue;
  *     SetHeroLevel 10       test stat growth (skips XP)
  *     GiveGold 1000         add gold
  *     GiveXP 500            add experience (levels up normally)
- *     PickHero Tank         swap your hero (Tank/Fighter/Mage/Assassin); add 2 for Player 2
+ *     PickHero Tank         swap your hero (Tank/Fighter/Mage/Assassin)
+ *     PickHeroP2 Mage       swap Player 2's hero
  *     DestroyCore Red       pretend that team's core died (tests the win screen)
  *     RestartMatch          reload the level for a new match
  */
@@ -102,9 +103,13 @@ public:
 	UFUNCTION(Exec)
 	void GiveXP(float Amount);
 
-	/** Hero: Tank, Fighter, Mage or Assassin. PlayerNumber 2 swaps Player 2's hero (0 or 1 = Player 1). */
+	/** Hero: Tank, Fighter, Mage or Assassin. Swaps this player's hero. */
 	UFUNCTION(Exec)
-	void PickHero(const FString& HeroName, int32 PlayerNumber);
+	void PickHero(const FString& HeroName);
+
+	/** Same, for Player 2 (who has no keyboard to type it). */
+	UFUNCTION(Exec)
+	void PickHeroP2(const FString& HeroName);
 
 	/** Team name: Blue or Red. */
 	UFUNCTION(Exec)
@@ -141,6 +146,9 @@ private:
 	void MoveShopSelection(int32 Delta);
 	int32 GetNumShopItems() const;
 	void ShowShopMessage(const FText& Message, const FColor& Colour) const;
+
+	/** Shared by PickHero / PickHeroP2. PlayerIndex 0 = Player 1, 1 = Player 2. */
+	void PickHeroForPlayer(const FString& HeroName, int32 PlayerIndex);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UControlScheme> ControlScheme;
