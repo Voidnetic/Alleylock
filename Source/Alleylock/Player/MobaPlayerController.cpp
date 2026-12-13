@@ -198,6 +198,50 @@ void AMobaPlayerController::GiveXP(float Amount)
 	}
 }
 
+void AMobaPlayerController::PickHero(const FString& HeroName, int32 PlayerNumber)
+{
+	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	if (!GameMode)
+	{
+		return;
+	}
+
+	// Find the hero type by name (case doesn't matter).
+	const UEnum* HeroEnum = StaticEnum<EHeroClass>();
+	int64 FoundValue = INDEX_NONE;
+	for (int32 Index = 0; Index < HeroEnum->NumEnums() - 1; ++Index) // last entry is the hidden _MAX
+	{
+		if (HeroEnum->GetNameStringByIndex(Index).Equals(HeroName, ESearchCase::IgnoreCase))
+		{
+			FoundValue = HeroEnum->GetValueByIndex(Index);
+			break;
+		}
+	}
+	if (FoundValue == INDEX_NONE)
+	{
+		UE_LOG(LogAlleylock, Warning, TEXT("PickHero: use Tank, Fighter, Mage or Assassin"));
+		return;
+	}
+
+	// Which player: this one, or the player with that number (1 or 2).
+	AMobaPlayerController* Target = this;
+	const int32 WantedIndex = FMath::Max(1, PlayerNumber) - 1;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		AMobaPlayerController* PC = Cast<AMobaPlayerController>(It->Get());
+		if (PC && PC->GetLocalPlayerIndex() == WantedIndex)
+		{
+			Target = PC;
+			break;
+		}
+	}
+
+	if (!GameMode->SwapHero(Target, static_cast<EHeroClass>(FoundValue)))
+	{
+		UE_LOG(LogAlleylock, Warning, TEXT("PickHero: could not swap (no hero, or the match is over)"));
+	}
+}
+
 void AMobaPlayerController::DestroyCore(const FString& TeamName)
 {
 	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();

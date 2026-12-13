@@ -35,6 +35,16 @@ public:
 	virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform) override;
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 
+	/**
+	 * Replaces this player's hero with one of another class, on the same spot.
+	 * Team, level, gold and items are kept (they live on the player state).
+	 * Used by the PickHero console command to show every hero in a demo.
+	 */
+	AHero* SwapHero(AController* Player, EHeroClass NewClass);
+
+	/** The class spawned for a hero type (see HeroClasses). */
+	TSubclassOf<AHero> GetHeroClass(EHeroClass HeroClass) const;
+
 	/** Player 1 is Blue, Player 2 is Red. */
 	static ETeam GetTeamForPlayerIndex(int32 PlayerIndex);
 
@@ -88,6 +98,10 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Match")
 	TSubclassOf<AHero> Player2Hero;
+
+	/** Class used by PickHero for each hero type. Point these at the BP_ heroes once they have models. */
+	UPROPERTY(EditAnywhere, Category = "Match")
+	TMap<EHeroClass, TSubclassOf<AHero>> HeroClasses;
 
 	/** Turn on for split-screen. Player 2 uses the first gamepad. */
 	UPROPERTY(EditAnywhere, Category = "Match")

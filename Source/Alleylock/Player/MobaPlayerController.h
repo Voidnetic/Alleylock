@@ -32,6 +32,7 @@ struct FInputActionValue;
  *     SetHeroLevel 10       test stat growth (skips XP)
  *     GiveGold 1000         add gold
  *     GiveXP 500            add experience (levels up normally)
+ *     PickHero Tank         swap your hero (Tank/Fighter/Mage/Assassin); add 2 for Player 2
  *     DestroyCore Red       pretend that team's core died (tests the win screen)
  *     RestartMatch          reload the level for a new match
  */
@@ -100,6 +101,10 @@ public:
 
 	UFUNCTION(Exec)
 	void GiveXP(float Amount);
+
+	/** Hero: Tank, Fighter, Mage or Assassin. PlayerNumber 2 swaps Player 2's hero (0 or 1 = Player 1). */
+	UFUNCTION(Exec)
+	void PickHero(const FString& HeroName, int32 PlayerNumber);
 
 	/** Team name: Blue or Red. */
 	UFUNCTION(Exec)

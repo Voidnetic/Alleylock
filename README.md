@@ -78,6 +78,7 @@ With the shop open: **1-6** buys that item, **Up/Down** chooses one, **Enter** b
 - `DamageSelf 200`: test health and armor (at 0 HP the hero dies and disappears)
 - `SetHeroLevel 10`: test stat growth
 - `GiveGold 1000`, `GiveXP 500`: test the economy
+- `PickHero Tank` (or `Fighter`, `Mage`, `Assassin`): swap your hero on the spot, keeping level, gold and items. `PickHero Mage 2` swaps Player 2's hero. Handy for showing every hero in the demo. Once Rayyan's `BP_` heroes exist, set **Hero Classes** in the game mode Blueprint so PickHero spawns them.
 - `DestroyCore Red` (or `Blue`): end the match as if that team's core died
 - `RestartMatch`: reload the level for a new match
 
@@ -129,4 +130,4 @@ Minions and towers should stop attacking once the match is over: check `GetWorld
 
 Models and animations: see [docs/ANIMATION_GUIDE.md](docs/ANIMATION_GUIDE.md).
 
-See [docs/OOP_MAP.md](docs/OOP_MAP.md) for where each OOP concept is in the code.
+See [docs/OOP_MAP.md](docs/OOP_MAP.md) for where each OOP concept is in the code, and [docs/CLASS_DIAGRAM.md](docs/CLASS_DIAGRAM.md) for UML class diagrams (for the report).

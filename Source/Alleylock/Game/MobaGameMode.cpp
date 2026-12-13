@@ -1,7 +1,9 @@
 #include "Game/MobaGameMode.h"
 #include "Characters/Hero.h"
+#include "Characters/Heroes/Assassin.h"
 #include "Characters/Heroes/Fighter.h"
 #include "Characters/Heroes/Mage.h"
+#include "Characters/Heroes/Tank.h"
 #include "EngineUtils.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/PlayerStart.h"
@@ -26,6 +28,11 @@ AMobaGameMode::AMobaGameMode()
 
 	Player1Hero = AFighter::StaticClass();
 	Player2Hero = AMage::StaticClass();
+
+	HeroClasses.Add(EHeroClass::Tank, ATank::StaticClass());
+	HeroClasses.Add(EHeroClass::Fighter, AFighter::StaticClass());
+	HeroClasses.Add(EHeroClass::Mage, AMage::StaticClass());
+	HeroClasses.Add(EHeroClass::Assassin, AAssassin::StaticClass());
 
 	// The six items for sale. Each one adds a single stat.
 	ShopItems.Emplace_GetRef(TEXT("IronBlade"),   INVTEXT("Iron Blade"),    INVTEXT("+15 attack damage"),        350).Bonus.AttackDamage = 15.f;
@@ -203,6 +210,59 @@ void AMobaGameMode::RespawnHero(TWeakObjectPtr<AHero> WeakHero)
 		Rotation = Start->GetActorRotation();
 	}
 	Hero->Respawn(Location, Rotation);
+}
+
+// ---------------------------------------------------------------- Hero swap
+
+TSubclassOf<AHero> AMobaGameMode::GetHeroClass(EHeroClass HeroClass) const
+{
+	const TSubclassOf<AHero>* Found = HeroClasses.Find(HeroClass);
+	return Found ? *Found : nullptr;
+}
+
+AHero* AMobaGameMode::SwapHero(AController* Player, EHeroClass NewClass)
+{
+	const TSubclassOf<AHero> Class = GetHeroClass(NewClass);
+	AHero* OldHero = Player ? Cast<AHero>(Player->GetPawn()) : nullptr;
+	if (!Class || !OldHero || IsMatchOver())
+	{
+		return nullptr;
+	}
+
+	// A dead hero comes back at the base; a living one swaps where it stands.
+	FVector Location = OldHero->GetActorLocation();
+	FRotator Rotation = OldHero->GetActorRotation();
+	if (!OldHero->IsAlive())
+	{
+		if (const AActor* Start = FindPlayerStartForTeam(OldHero->GetTeam()))
+		{
+			Location = Start->GetActorLocation();
+			Rotation = Start->GetActorRotation();
+		}
+	}
+	const ETeam Team = OldHero->GetTeam();
+
+	// Remove the old hero first so the new one doesn't spawn inside it.
+	// (Its pending respawn timer, if any, holds a weak pointer and does nothing.)
+	Player->UnPossess();
+	OldHero->Destroy();
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	AHero* NewHero = GetWorld()->SpawnActor<AHero>(Class, Location, Rotation, Params);
+	if (!NewHero)
+	{
+		return nullptr;
+	}
+	NewHero->SetTeam(Team);
+
+	if (const AMobaPlayerState* MobaPlayerState = Player->GetPlayerState<AMobaPlayerState>())
+	{
+		NewHero->SetLevel(MobaPlayerState->GetHeroLevel());
+	}
+	NewHero->RestoreMana(NewHero->GetStats().MaxMana); // start full after the level-up raised max mana
+	Player->Possess(NewHero); // the controller re-applies controls and item stats on possess
+	return NewHero;
 }
 
 // ---------------------------------------------------------------- Win condition
