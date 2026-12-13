@@ -12,6 +12,8 @@
 #include "Engine/World.h"
 #include "Game/MobaGameMode.h"
 #include "Game/MobaGameState.h"
+#include "EngineUtils.h"
+#include "Player/HeroBotController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Player/MobaPlayerState.h"
 #include "EnhancedInputComponent.h"
@@ -234,7 +236,7 @@ void AMobaPlayerController::PickHeroForPlayer(const FString& HeroName, int32 Pla
 	}
 
 	// Find that player's controller.
-	AMobaPlayerController* Target = nullptr;
+	AController* Target = nullptr;
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		AMobaPlayerController* PC = Cast<AMobaPlayerController>(It->Get());
@@ -245,9 +247,15 @@ void AMobaPlayerController::PickHeroForPlayer(const FString& HeroName, int32 Pla
 		}
 	}
 
+	// No second person playing: Player 2 is the bot.
+	if (!Target && PlayerIndex == 1)
+	{
+		TActorIterator<AHeroBotController> Bot(GetWorld());
+		Target = Bot ? *Bot : nullptr;
+	}
 	if (!Target)
 	{
-		ShowShopMessage(INVTEXT("PickHero: that player isn't in the game (turn on split-screen for Player 2)"), FColor::Orange);
+		ShowShopMessage(INVTEXT("PickHero: there is no Player 2 or bot in this match"), FColor::Orange);
 		return;
 	}
 	if (!GameMode->SwapHero(Target, static_cast<EHeroClass>(FoundValue)))

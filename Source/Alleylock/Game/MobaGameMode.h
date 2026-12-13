@@ -9,6 +9,7 @@
 class AHero;
 class AMobaCharacter;
 class AMobaPlayerState;
+class AHeroBotController;
 
 /**
  * The match rules. Everything about "how a match works" lives here so that
@@ -19,7 +20,9 @@ class AMobaPlayerState;
  *          kill hand out gold and XP; respawn dead heroes after a timer that
  *          grows with their level; trickle passive gold; run the shop
  *          (what is for sale and who may buy); end the match when a core
- *          is destroyed, then restart the level after RestartDelay.
+ *          is destroyed, then restart the level after RestartDelay;
+ *          heal heroes standing in their own base; spawn a bot opponent
+ *          when there is no second player.
  *
  * Player Starts: tag one "Blue" and one "Red" (Details panel -> Player Start Tag).
  */
@@ -74,11 +77,22 @@ public:
 	/** Reloads the current level for a fresh match. */
 	void RestartMatch();
 
+	// ---- Bases ----
+
+	/** Where a team's base is (its tagged Player Start). False if the level has none. */
+	bool GetBaseLocation(ETeam Team, FVector& OutLocation) const;
+
+	/** Alive and within ShopRadius of its own base (also true if the level has no tagged Player Starts). */
+	bool IsInOwnBase(const AHero* Hero) const;
+
 	// ---- Shop ----
 
 	const TArray<FShopItem>& GetShopItems() const { return ShopItems; }
 
-	/** A hero can shop while dead, or while within ShopRadius of its team's Player Start. */
+	/** Index in GetShopItems() of the item with this Id, or INDEX_NONE. */
+	int32 FindShopItemIndex(FName ItemId) const;
+
+	/** A hero can shop while dead, or while in its own base. */
 	bool CanUseShop(const AHero* Hero) const;
 
 	/** Checks the rules, takes the gold and adds ShopItems[ItemIndex] to the buyer's inventory. */
@@ -98,6 +112,17 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Match")
 	TSubclassOf<AHero> Player2Hero;
+
+	/** With no second local player, spawn a computer-controlled Player 2 hero (Red) on the Red Player Start. */
+	UPROPERTY(EditAnywhere, Category = "Match|Bot")
+	bool bSpawnBotOpponent = true;
+
+	UPROPERTY(EditAnywhere, Category = "Match|Bot", meta = (EditCondition = "bSpawnBotOpponent"))
+	TSubclassOf<AHeroBotController> BotControllerClass;
+
+	/** Share of max health and mana healed per second while standing in your own base. */
+	UPROPERTY(EditAnywhere, Category = "Match|Base", meta = (ClampMin = "0", ClampMax = "1"))
+	float BaseHealPerSecond = 0.1f;
 
 	/** Class used by PickHero for each hero type. Point these at the BP_ heroes once they have models. */
 	UPROPERTY(EditAnywhere, Category = "Match")
@@ -146,7 +171,10 @@ private:
 	void StartRespawnTimer(AHero* Hero);
 	void RespawnHero(TWeakObjectPtr<AHero> WeakHero);
 	void GivePassiveGold();
+	void HealHeroesInBase();
+	void SpawnBotOpponent();
 
 	FTimerHandle PassiveGoldTimer;
+	FTimerHandle BaseHealTimer;
 	FTimerHandle RestartTimer;
 };

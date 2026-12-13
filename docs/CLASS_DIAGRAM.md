@@ -274,6 +274,9 @@ classDiagram
         +TryBuyItem(Buyer, Index) EShopResult
         +TrySellItem(Seller, Index) EShopResult
         +SwapHero(Player, HeroClass) AHero
+        +IsInOwnBase(Hero) bool
+        -SpawnBotOpponent()
+        -HealHeroesInBase()
         +OnCoreDestroyed(Team, DestroyedBy)
         +EndMatch(Winner)
         +GetTeamForPlayerIndex(Index)$ ETeam
@@ -289,11 +292,34 @@ classDiagram
         +OnMatchEnded
     }
 
+    class AAIController {
+        <<Unreal>>
+    }
+
+    class AHeroBotController {
+        #float AggroRange
+        #float MinTimeBetweenCasts
+        #float RetreatHealthRatio
+        #TArray~FName~ MageBuild
+        -EBotState BotState
+        +GetBotState() EBotState
+        #OnPossess(Pawn)
+        -Think()
+        -UpdatePushing(Hero, GameMode)
+        -UpdateFighting(Hero, Target)
+        -UpdateRetreating(Hero, GameMode)
+        -TryCastAbility(Hero, Target)
+        -TryBuyItems(Hero, GameMode)
+    }
+
     class AMobaPrototypeHUD {
         +DrawHUD()
     }
 
     APlayerController <|-- AMobaPlayerController
+    AAIController <|-- AHeroBotController
+    AHeroBotController ..> AHero : drives like a player
+    AHeroBotController ..> AMobaGameMode : bases, shop
     APlayerState <|-- AMobaPlayerState
     AGameModeBase <|-- AMobaGameMode
     AGameStateBase <|-- AMobaGameState
@@ -355,6 +381,13 @@ classDiagram
         NotEnoughGold
         InventoryFull
         NotOwned
+    }
+    class EBotState {
+        <<enumeration>>
+        Pushing
+        Fighting
+        Retreating
+        Dead
     }
     class EMatchPhase {
         <<enumeration>>

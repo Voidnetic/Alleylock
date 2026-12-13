@@ -10,6 +10,7 @@
 #include "Engine/Font.h"
 #include "Game/MobaGameMode.h"
 #include "Game/MobaGameState.h"
+#include "Player/HeroBotController.h"
 #include "Player/MobaPlayerController.h"
 #include "Player/MobaPlayerState.h"
 #include "Shop/InventoryComponent.h"
@@ -121,6 +122,10 @@ void AMobaPrototypeHUD::DrawHUD()
 		if (Unit->IsStunned())
 		{
 			Label += TEXT("  STUNNED");
+		}
+		if (const AHeroBotController* Bot = Cast<AHeroBotController>(Unit->GetController()))
+		{
+			Label += FString::Printf(TEXT("  [bot: %s]"), *UEnum::GetDisplayValueAsText(Bot->GetBotState()).ToString());
 		}
 		DrawText(Label, Colour, Screen.X - 60.f, Screen.Y);
 	}

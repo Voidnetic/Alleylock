@@ -13,6 +13,8 @@
 #include "TimerManager.h"
 #include "GameFramework/GameStateBase.h"
 #include "Game/MobaGameState.h"
+#include "Combat/HealthComponent.h"
+#include "Player/HeroBotController.h"
 #include "Player/MobaPlayerController.h"
 #include "Player/MobaPlayerState.h"
 #include "Shop/InventoryComponent.h"
@@ -28,6 +30,8 @@ AMobaGameMode::AMobaGameMode()
 
 	Player1Hero = AFighter::StaticClass();
 	Player2Hero = AMage::StaticClass();
+
+	BotControllerClass = AHeroBotController::StaticClass();
 
 	HeroClasses.Add(EHeroClass::Tank, ATank::StaticClass());
 	HeroClasses.Add(EHeroClass::Fighter, AFighter::StaticClass());
@@ -54,7 +58,57 @@ void AMobaGameMode::BeginPlay()
 		UGameplayStatics::CreatePlayer(this, -1, /*bSpawnPlayerController=*/true);
 	}
 
+	else if (bSpawnBotOpponent && GameInstance && GameInstance->GetNumLocalPlayers() < 2)
+	{
+		SpawnBotOpponent();
+	}
+
 	GetWorldTimerManager().SetTimer(PassiveGoldTimer, this, &AMobaGameMode::GivePassiveGold, 1.f, true);
+
+	const float HealTickSeconds = 0.25f;
+	GetWorldTimerManager().SetTimer(BaseHealTimer, this, &AMobaGameMode::HealHeroesInBase, HealTickSeconds, true);
+}
+
+void AMobaGameMode::SpawnBotOpponent()
+{
+	FVector Location;
+	if (!GetBaseLocation(ETeam::Red, Location))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("No Player Start tagged Red: no bot opponent spawned."));
+		return;
+	}
+	const AActor* RedStart = FindPlayerStartForTeam(ETeam::Red);
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	const TSubclassOf<AHero> HeroClass = Player2Hero ? Player2Hero : TSubclassOf<AHero>(AMage::StaticClass());
+	AHero* BotHero = GetWorld()->SpawnActor<AHero>(HeroClass, Location, RedStart->GetActorRotation(), Params);
+	AHeroBotController* Bot = BotControllerClass ? GetWorld()->SpawnActor<AHeroBotController>(BotControllerClass) : nullptr;
+	if (!BotHero || !Bot)
+	{
+		return;
+	}
+	BotHero->SetTeam(ETeam::Red);
+	Bot->Possess(BotHero);
+}
+
+void AMobaGameMode::HealHeroesInBase()
+{
+	if (IsMatchOver())
+	{
+		return;
+	}
+	const float TickSeconds = GetWorldTimerManager().GetTimerRate(BaseHealTimer);
+	for (TActorIterator<AHero> It(GetWorld()); It; ++It)
+	{
+		AHero* Hero = *It;
+		if (IsInOwnBase(Hero) && FindPlayerStartForTeam(Hero->GetTeam()))
+		{
+			UHealthComponent* Health = Hero->GetHealthComponent();
+			Health->Heal(Health->GetMaxHealth() * BaseHealPerSecond * TickSeconds);
+			Hero->RestoreMana(Hero->GetStats().MaxMana * BaseHealPerSecond * TickSeconds);
+		}
+	}
 }
 
 void AMobaGameMode::GivePassiveGold()
@@ -323,23 +377,42 @@ void AMobaGameMode::RestartMatch()
 
 // ---------------------------------------------------------------- Shop
 
+bool AMobaGameMode::GetBaseLocation(ETeam Team, FVector& OutLocation) const
+{
+	if (const AActor* Start = FindPlayerStartForTeam(Team))
+	{
+		OutLocation = Start->GetActorLocation();
+		return true;
+	}
+	return false;
+}
+
+bool AMobaGameMode::IsInOwnBase(const AHero* Hero) const
+{
+	if (!Hero || !Hero->IsAlive())
+	{
+		return false;
+	}
+	FVector Base;
+	if (!GetBaseLocation(Hero->GetTeam(), Base))
+	{
+		return true; // no tagged Player Start in this level: everywhere counts as base for shopping
+	}
+	return FVector::Dist2D(Hero->GetActorLocation(), Base) <= ShopRadius;
+}
+
+int32 AMobaGameMode::FindShopItemIndex(FName ItemId) const
+{
+	return ShopItems.IndexOfByPredicate([ItemId](const FShopItem& Item) { return Item.Id == ItemId; });
+}
+
 bool AMobaGameMode::CanUseShop(const AHero* Hero) const
 {
 	if (!Hero)
 	{
 		return false;
 	}
-	if (!Hero->IsAlive())
-	{
-		return true; // dead players can always shop
-	}
-
-	const AActor* Base = FindPlayerStartForTeam(Hero->GetTeam());
-	if (!Base)
-	{
-		return true; // no tagged Player Start in this level: allow shopping anywhere
-	}
-	return FVector::Dist2D(Hero->GetActorLocation(), Base->GetActorLocation()) <= ShopRadius;
+	return !Hero->IsAlive() || IsInOwnBase(Hero); // dead players can always shop
 }
 
 EShopResult AMobaGameMode::TryBuyItem(AMobaPlayerState* Buyer, int32 ItemIndex)

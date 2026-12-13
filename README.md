@@ -38,6 +38,16 @@ The repo has no maps yet, so make a quick test level:
 | Abilities | Q W E (aim at cursor) | Q E R (aim at crosshair) |
 | Gamepad (Player 2) | L-stick move, R-stick aim, A/RT attack, X/Y/B abilities | L-stick move, R-stick look, A/RT attack, X/Y/B abilities |
 
+### Bot opponent
+
+Without split-screen, a **bot** plays Player 2: a Red hero (the game mode's **Player 2 Hero**, the Mage by default) that spawns on the Red Player Start. Its label shows what it's doing: `[bot: Pushing]` (walking toward your base), `Fighting` (attacking and casting abilities), `Retreating` (below 25% health it walks home to heal and shop) or `Dead` (shopping while it waits to respawn). It earns gold and XP and buys items like a player.
+
+- Change the bot's hero mid-game with `PickHeroP2 Tank` (or Fighter, Mage, Assassin).
+- To turn the bot off, untick **Spawn Bot Opponent** in a Blueprint child of `MobaGameMode`. With **Spawn Second Local Player** ticked there is no bot.
+- To make it easier or harder, make a Blueprint child of `HeroBotController` and change **Min Time Between Casts**, **Aggro Range** or **Retreat Health Ratio**, then set it as **Bot Controller Class** in the game mode Blueprint.
+
+**Bases heal:** standing near your own Player Start (12 m) heals 10% of max health and mana per second.
+
 ### Testing abilities against a dummy
 
 You need an enemy to hit. Either:
@@ -98,7 +108,7 @@ Source/Alleylock/
     Minions/     (Rayyan) AMinion, AMeleeMinion, ARangedMinion
   Structures/    (Rayyan) AStructure, ATower, ACore
   Controls/      ControlScheme (abstract), TopDownControls, ThirdPersonControls
-  Player/        MobaPlayerController (also shop keys), MobaPlayerState (gold, XP, level, K/D, inventory)
+  Player/        MobaPlayerController (also shop keys), MobaPlayerState (gold, XP, level, K/D, inventory), HeroBotController (bot opponent)
   Shop/          ShopItem (FShopItem, EShopResult), InventoryComponent (up to 6 owned items)
   Game/          MobaGameMode (rules), MobaGameState (match phase, winner, clock)
   UI/            MobaPrototypeHUD (temporary, replaced by Rayyan's widgets)
