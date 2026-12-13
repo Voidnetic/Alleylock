@@ -71,6 +71,8 @@ void AHeroBotController::Think()
 		return;
 	}
 
+	SpendSkillPoints(Hero);
+
 	// ---- Pick a state ----
 	if (!Hero->IsAlive())
 	{
@@ -182,7 +184,7 @@ void AHeroBotController::TryCastAbility(AHero* Hero, AActor* Target)
 	for (int32 Slot = 0; Slot < Hero->GetNumAbilities(); ++Slot)
 	{
 		const UAbility* Ability = Hero->GetAbility(Slot);
-		if (!Ability || !Ability->IsReady() || Hero->GetMana() < Ability->ManaCost || Distance > Ability->Range)
+		if (!Ability || !Ability->IsLearned() || !Ability->IsReady() || Hero->GetMana() < Ability->ManaCost || Distance > Ability->Range)
 		{
 			continue;
 		}
@@ -217,6 +219,27 @@ void AHeroBotController::TryBuyItems(AHero* Hero, AMobaGameMode* GameMode)
 			return; // not enough gold, inventory full, or not in base
 		}
 		++NextBuildIndex;
+	}
+}
+
+void AHeroBotController::SpendSkillPoints(AHero* Hero)
+{
+	while (Hero->GetSkillPoints() > 0)
+	{
+		int32 BestSlot = INDEX_NONE;
+		for (int32 Slot = 0; Slot < Hero->GetNumAbilities(); ++Slot)
+		{
+			const UAbility* Ability = Hero->GetAbility(Slot);
+			if (Ability && Ability->CanRankUp(Hero->GetLevel())
+				&& (BestSlot == INDEX_NONE || Ability->GetRank() < Hero->GetAbility(BestSlot)->GetRank()))
+			{
+				BestSlot = Slot;
+			}
+		}
+		if (BestSlot == INDEX_NONE || !Hero->TryRankUpAbility(BestSlot))
+		{
+			return; // every ability is at its limit for this level
+		}
 	}
 }
 

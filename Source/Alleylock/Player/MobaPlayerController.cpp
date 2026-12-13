@@ -1,4 +1,5 @@
 #include "Player/MobaPlayerController.h"
+#include "Abilities/Ability.h"
 #include "Alleylock.h"
 #include "Characters/Hero.h"
 #include "Combat/HealthComponent.h"
@@ -125,11 +126,59 @@ void AMobaPlayerController::RequestAbility(int32 Slot)
 		return;
 	}
 
+	if (IsLevelUpModifierHeld())
+	{
+		RequestRankUp(Slot);
+		return;
+	}
+
+	const UAbility* Ability = Hero->GetAbility(Slot);
+	if (Ability && !Ability->IsLearned())
+	{
+		ShowMessage(FText::Format(INVTEXT("{0} not learned yet: hold Ctrl (gamepad: LB) and press the key to learn it"),
+			Ability->AbilityName), FColor::Orange);
+		return;
+	}
 	if (!Hero->TryActivateAbility(Slot, ControlScheme->GetAimTarget()) && GEngine)
 	{
 		// Quick feedback until the HUD shows cooldowns properly.
 		GEngine->AddOnScreenDebugMessage(-1, 1.f, FColor::Silver,
 			FString::Printf(TEXT("P%d: ability %d not ready"), GetLocalPlayerIndex() + 1, Slot + 1));
+	}
+}
+
+bool AMobaPlayerController::IsLevelUpModifierHeld() const
+{
+	return IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl)
+		|| IsInputKeyDown(EKeys::Gamepad_LeftShoulder);
+}
+
+void AMobaPlayerController::RequestRankUp(int32 Slot)
+{
+	AHero* Hero = GetHero();
+	UAbility* Ability = Hero ? Hero->GetAbility(Slot) : nullptr;
+	if (!Ability)
+	{
+		return;
+	}
+
+	if (Hero->TryRankUpAbility(Slot))
+	{
+		ShowMessage(FText::Format(INVTEXT("{0} is now rank {1}"), Ability->AbilityName, Ability->GetRank()), FColor::Cyan);
+	}
+	else if (Ability->GetRank() >= Ability->GetMaxRank())
+	{
+		ShowMessage(FText::Format(INVTEXT("{0} is already max rank"), Ability->AbilityName), FColor::Orange);
+	}
+	else if (Hero->GetSkillPoints() <= 0)
+	{
+		ShowMessage(INVTEXT("No skill points - level up first"), FColor::Orange);
+	}
+	else
+	{
+		// Rank N needs hero level 2N - 1.
+		ShowMessage(FText::Format(INVTEXT("{0} rank {1} needs hero level {2}"),
+			Ability->AbilityName, Ability->GetRank() + 1, 2 * (Ability->GetRank() + 1) - 1), FColor::Orange);
 	}
 }
 
@@ -231,7 +280,7 @@ void AMobaPlayerController::PickHeroForPlayer(const FString& HeroName, int32 Pla
 	}
 	if (FoundValue == INDEX_NONE)
 	{
-		ShowShopMessage(INVTEXT("PickHero: use Tank, Fighter, Mage or Assassin"), FColor::Orange);
+		ShowMessage(INVTEXT("PickHero: use Tank, Fighter, Mage or Assassin"), FColor::Orange);
 		return;
 	}
 
@@ -255,12 +304,12 @@ void AMobaPlayerController::PickHeroForPlayer(const FString& HeroName, int32 Pla
 	}
 	if (!Target)
 	{
-		ShowShopMessage(INVTEXT("PickHero: there is no Player 2 or bot in this match"), FColor::Orange);
+		ShowMessage(INVTEXT("PickHero: there is no Player 2 or bot in this match"), FColor::Orange);
 		return;
 	}
 	if (!GameMode->SwapHero(Target, static_cast<EHeroClass>(FoundValue)))
 	{
-		ShowShopMessage(INVTEXT("PickHero: could not swap (no hero, or the match is over)"), FColor::Orange);
+		ShowMessage(INVTEXT("PickHero: could not swap (no hero, or the match is over)"), FColor::Orange);
 	}
 }
 
@@ -430,11 +479,11 @@ void AMobaPlayerController::BuyItem(int32 ItemIndex)
 	const EShopResult Result = GameMode->TryBuyItem(GetPlayerState<AMobaPlayerState>(), ItemIndex);
 	if (Result == EShopResult::Success)
 	{
-		ShowShopMessage(FText::Format(INVTEXT("Bought {0}"), GameMode->GetShopItems()[ItemIndex].DisplayName), FColor::Green);
+		ShowMessage(FText::Format(INVTEXT("Bought {0}"), GameMode->GetShopItems()[ItemIndex].DisplayName), FColor::Green);
 	}
 	else
 	{
-		ShowShopMessage(GetShopResultText(Result), FColor::Orange);
+		ShowMessage(GetShopResultText(Result), FColor::Orange);
 	}
 }
 
@@ -450,15 +499,15 @@ void AMobaPlayerController::SellItem(int32 ItemIndex)
 	if (Result == EShopResult::Success)
 	{
 		const FShopItem& Item = GameMode->GetShopItems()[ItemIndex];
-		ShowShopMessage(FText::Format(INVTEXT("Sold {0} for {1} gold"), Item.DisplayName, GameMode->GetSellPrice(Item)), FColor::Green);
+		ShowMessage(FText::Format(INVTEXT("Sold {0} for {1} gold"), Item.DisplayName, GameMode->GetSellPrice(Item)), FColor::Green);
 	}
 	else
 	{
-		ShowShopMessage(GetShopResultText(Result), FColor::Orange);
+		ShowMessage(GetShopResultText(Result), FColor::Orange);
 	}
 }
 
-void AMobaPlayerController::ShowShopMessage(const FText& Message, const FColor& Colour) const
+void AMobaPlayerController::ShowMessage(const FText& Message, const FColor& Colour) const
 {
 	if (GEngine)
 	{

@@ -140,12 +140,26 @@ void AMobaPrototypeHUD::DrawHUD()
 			{
 				continue;
 			}
+			const float LineY = 45.f + 20.f * Slot;
+			const FString Upgrade = Ability->CanRankUp(Hero->GetLevel()) && Hero->GetSkillPoints() > 0 ? TEXT("  [+]") : TEXT("");
+			if (!Ability->IsLearned())
+			{
+				DrawText(FString::Printf(TEXT("[%d] %s  not learned%s"), Slot + 1, *Ability->AbilityName.ToString(), *Upgrade),
+					FLinearColor(0.5f, 0.5f, 0.5f), 20.f, LineY);
+				continue;
+			}
 			const bool bReady = Ability->IsReady();
-			const FString Line = FString::Printf(TEXT("[%d] %s  %s  (%.0f mana)"), Slot + 1,
-				*Ability->AbilityName.ToString(),
+			const FString Line = FString::Printf(TEXT("[%d] %s  rank %d/%d  %s  (%.0f mana)%s"), Slot + 1,
+				*Ability->AbilityName.ToString(), Ability->GetRank(), Ability->GetMaxRank(),
 				bReady ? TEXT("ready") : *FString::Printf(TEXT("%.1fs"), Ability->GetCooldownRemaining()),
-				Ability->ManaCost);
-			DrawText(Line, bReady ? FLinearColor::Green : FLinearColor::Gray, 20.f, 45.f + 20.f * Slot);
+				Ability->ManaCost, *Upgrade);
+			DrawText(Line, bReady ? FLinearColor::Green : FLinearColor::Gray, 20.f, LineY);
+		}
+
+		if (Hero->GetSkillPoints() > 0)
+		{
+			DrawText(FString::Printf(TEXT("Skill points: %d   hold Ctrl (gamepad: LB) + ability key to learn/upgrade"),
+				Hero->GetSkillPoints()), FLinearColor(0.3f, 0.9f, 1.f), 20.f, 160.f);
 		}
 	}
 

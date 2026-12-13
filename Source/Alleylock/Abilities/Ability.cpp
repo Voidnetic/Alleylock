@@ -5,7 +5,7 @@
 bool UAbility::TryActivate(const FVector& AimTarget)
 {
 	AHero* Hero = GetOwnerHero();
-	if (!Hero || !Hero->CanAct() || !IsReady() || Hero->GetMana() < ManaCost)
+	if (!Hero || !IsLearned() || !Hero->CanAct() || !IsReady() || Hero->GetMana() < ManaCost)
 	{
 		return false;
 	}
@@ -16,7 +16,7 @@ bool UAbility::TryActivate(const FVector& AimTarget)
 	}
 
 	Hero->TrySpendMana(ManaCost);
-	CooldownEndTime = GetWorld()->GetTimeSeconds() + Cooldown;
+	CooldownEndTime = GetWorld()->GetTimeSeconds() + GetCurrentCooldown();
 	return true;
 }
 
@@ -28,7 +28,51 @@ float UAbility::GetCooldownRemaining() const
 
 float UAbility::GetCooldownPercent() const
 {
-	return Cooldown > 0.f ? GetCooldownRemaining() / Cooldown : 0.f;
+	const float CurrentCooldown = GetCurrentCooldown();
+	return CurrentCooldown > 0.f ? GetCooldownRemaining() / CurrentCooldown : 0.f;
+}
+
+int32 UAbility::GetRankLimitForLevel(int32 HeroLevel) const
+{
+	return FMath::Clamp((HeroLevel + 1) / 2, 1, MaxRank);
+}
+
+bool UAbility::CanRankUp(int32 HeroLevel) const
+{
+	return Rank < MaxRank && Rank < GetRankLimitForLevel(HeroLevel);
+}
+
+bool UAbility::RankUp(int32 HeroLevel)
+{
+	if (!CanRankUp(HeroLevel))
+	{
+		return false;
+	}
+	++Rank;
+	return true;
+}
+
+float UAbility::GetCurrentCooldown() const
+{
+	return Cooldown * FMath::Max(0.2f, 1.f - CooldownReductionPerRank * GetBonusRanks());
+}
+
+FStatusEffect UAbility::GetScaledStatus() const
+{
+	FStatusEffect Scaled = Status;
+	if (Scaled.Type == EStatusType::Stun)
+	{
+		Scaled.Duration += StunDurationPerRank * GetBonusRanks();
+	}
+	else
+	{
+		Scaled.Magnitude *= 1.f + StatusGrowthPerRank * GetBonusRanks();
+		if (Scaled.Type == EStatusType::Slow)
+		{
+			Scaled.Magnitude = FMath::Min(Scaled.Magnitude, 0.8f); // never a near-root
+		}
+	}
+	return Scaled;
 }
 
 AHero* UAbility::GetOwnerHero() const
@@ -54,9 +98,10 @@ float UAbility::CalculateDamage() const
 	{
 		return 0.f;
 	}
-	return BaseDamage
+	const float RankOneDamage = BaseDamage
 		+ Hero->GetAttackDamage() * AttackDamageRatio
 		+ Hero->GetStats().AbilityPower * AbilityPowerRatio;
+	return RankOneDamage * (1.f + DamageGrowthPerRank * GetBonusRanks());
 }
 
 void UAbility::HitTarget(AActor* Target) const
@@ -77,7 +122,7 @@ void UAbility::HitTarget(AActor* Target) const
 	{
 		if (AMobaCharacter* Character = Cast<AMobaCharacter>(Target))
 		{
-			Character->ApplyStatus(Status, Hero);
+			Character->ApplyStatus(GetScaledStatus(), Hero);
 		}
 	}
 }

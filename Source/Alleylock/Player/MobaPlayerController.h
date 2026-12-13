@@ -19,6 +19,7 @@ struct FInputActionValue;
  * calls the virtual methods.
  *
  * Also owns the shop controls, which work the same in every scheme:
+ *     Ctrl + ability key / LB + X/Y/B learn or upgrade that ability (one skill point per level)
  *     B / gamepad View (Back)        open or close the shop
  *     1-6                            buy that item
  *     Up/Down arrows, D-pad up/down  choose an item
@@ -65,7 +66,10 @@ public:
 	 */
 	void RequestBasicAttack(AActor* Target);
 
-	/** Slot 0/1/2 = Q/W/E. Fires the hero's ability toward the scheme's aim point. */
+	/**
+	 * Slot 0/1/2 = Q/W/E. Fires the hero's ability toward the scheme's aim point.
+	 * With Ctrl (keyboard) or LB (gamepad) held, spends a skill point on it instead.
+	 */
 	void RequestAbility(int32 Slot);
 
 	/** Called by the game mode when a core falls: closes the shop and freezes the hero. */
@@ -145,7 +149,13 @@ private:
 	void OnShopNumberKey(const FInputActionValue& Value);
 	void MoveShopSelection(int32 Delta);
 	int32 GetNumShopItems() const;
-	void ShowShopMessage(const FText& Message, const FColor& Colour) const;
+	/** Short on-screen message for this player. */
+	void ShowMessage(const FText& Message, const FColor& Colour) const;
+
+	/** True while Ctrl or the gamepad's LB is held: ability keys learn/upgrade instead of cast. */
+	bool IsLevelUpModifierHeld() const;
+
+	void RequestRankUp(int32 Slot);
 
 	/** Shared by PickHero / PickHeroP2. PlayerIndex 0 = Player 1, 1 = Player 2. */
 	void PickHeroForPlayer(const FString& HeroName, int32 PlayerIndex);

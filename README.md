@@ -36,7 +36,8 @@ The repo has no maps yet, so make a quick test level:
 | Look | fixed camera | Mouse |
 | Basic attack | Right-click an enemy | Left mouse |
 | Abilities | Q W E (aim at cursor) | Q E R (aim at crosshair) |
-| Gamepad (Player 2) | L-stick move, R-stick aim, A/RT attack, X/Y/B abilities | L-stick move, R-stick look, A/RT attack, X/Y/B abilities |
+| Learn / upgrade ability | Ctrl + Q/W/E | Ctrl + Q/E/R |
+| Gamepad (Player 2) | L-stick move, R-stick aim, A/RT attack, X/Y/B abilities, LB + X/Y/B learn | L-stick move, R-stick look, A/RT attack, X/Y/B abilities, LB + X/Y/B learn |
 
 ### Bot opponent
 
@@ -64,6 +65,8 @@ To play a different hero, make a Blueprint child of `MobaGameMode` and change **
 | Fighter | basic attacks heal 12% | Lunge: dash + hit on landing | Cleave: area around self | Battle Cry: +30 attack damage |
 | Mage (ranged) | +15 mana per ability hit | Arc Bolt: skillshot | Static Field: delayed area + slow | Blink: teleport |
 | Assassin | +25% damage to targets under 40% HP | Shadow Strike: dash + hit | Venom: poison nearest enemy | Smoke Veil: +40% move speed |
+
+**Learning abilities:** every ability starts **locked**. You get **1 skill point per level** (18 in total). Hold **Ctrl** and press an ability key (gamepad: hold **LB** and press X/Y/B) to learn it or raise its rank. Each ability has **5 ranks**; every rank above 1 adds 20% damage, makes its effect 15% stronger (shield, slow, buffs, poison; stuns last 0.1 s longer) and cuts the cooldown by 8%. A rank can't go above (level + 1) / 2: rank 2 needs level 3, rank 3 level 5, rank 4 level 7, rank 5 level 9. The HUD shows each ability's rank, `[+]` where a point can go, and your unspent points. The bot spends its points by itself. Tip: at the start you have 1 point, so learn your first ability before fighting (`SetHeroLevel 9` gives enough points to try everything).
 
 **Gold and XP:** you start with 500 gold and earn 3 per second. Killing a unit gives its gold to whoever landed the last hit, and its XP to every hero on that team within 16 m. A hero kill is worth 300 gold and 100 + 30 x level XP. Levels go up to 18; level 2 needs 200 XP, and each level after costs 100 more. The yellow line on the HUD shows gold, XP and kills/deaths.
 

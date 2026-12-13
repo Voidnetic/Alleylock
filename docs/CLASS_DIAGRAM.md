@@ -56,6 +56,8 @@ classDiagram
         +SetItemStats(Stats)
         +TrySpendMana(Cost) bool
         +TryActivateAbility(Slot, Aim) bool
+        +GetSkillPoints() int
+        +TryRankUpAbility(Slot) bool
         +SetAttackTarget(Target)
         +Respawn(Location, Rotation)
         #ModifyOutgoingDamage(Amount, Target, Kind) float*
@@ -107,9 +109,18 @@ classDiagram
         +float ManaCost
         +float Range
         +float BaseDamage
+        +int MaxRank = 5
+        +float DamageGrowthPerRank
+        +float CooldownReductionPerRank
         -double CooldownEndTime
+        -int Rank
         +TryActivate(Aim) bool
         +IsReady() bool
+        +IsLearned() bool
+        +CanRankUp(HeroLevel) bool
+        +RankUp(HeroLevel) bool
+        +GetCurrentCooldown() float
+        +GetScaledStatus() FStatusEffect
         +GetOwnerHero() AHero
         #Activate(Aim) bool*
         #CalculateDamage() float
@@ -310,6 +321,7 @@ classDiagram
         -UpdateRetreating(Hero, GameMode)
         -TryCastAbility(Hero, Target)
         -TryBuyItems(Hero, GameMode)
+        -SpendSkillPoints(Hero)
     }
 
     class AMobaPrototypeHUD {

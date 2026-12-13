@@ -20,13 +20,20 @@ class AHero;
  * A concrete ability (e.g. the Mage's "Arc Bolt") is just one of these
  * objects with its own settings, made in the hero's constructor.
  *
- * OOP: TEMPLATE METHOD. TryActivate() does the shared checks (alive, not
- * stunned, off cooldown, enough mana), calls the virtual Activate(), then
- * spends mana and starts the cooldown only if Activate() succeeded.
+ * OOP: TEMPLATE METHOD. TryActivate() does the shared checks (learned,
+ * alive, not stunned, off cooldown, enough mana), calls the virtual
+ * Activate(), then spends mana and starts the cooldown only if Activate()
+ * succeeded.
  *
- * OOP: ENCAPSULATION. The cooldown timer is private; read it with
- * GetCooldownRemaining(). The tuning values below are public settings,
- * like a Blueprint's Details panel.
+ * Ranks: every ability starts at rank 0 (locked). The hero spends skill
+ * points (one per level) to raise it, up to MaxRank. Each rank above 1 adds
+ * damage and status strength and shortens the cooldown. A rank can't be
+ * more than (hero level + 1) / 2, so one ability can't be maxed early.
+ *
+ * OOP: ENCAPSULATION. The cooldown timer and the rank are private. The rank
+ * only goes up through RankUp(), which refuses past MaxRank or the level
+ * limit. The tuning values below are public settings, like a Blueprint's
+ * Details panel.
  *
  * Note: in Unreal a UObject class can't have a true "= 0" pure virtual
  * method, so Activate() uses PURE_VIRTUAL, which does the same job.
@@ -44,6 +51,27 @@ public:
 	float GetCooldownRemaining() const;
 	/** 1 = just used, 0 = ready (for cooldown overlays on the HUD). */
 	float GetCooldownPercent() const;
+
+	// ---- Ranks ----
+
+	/** 0 = not learned yet (can't be cast). */
+	int32 GetRank() const { return Rank; }
+	int32 GetMaxRank() const { return MaxRank; }
+	bool IsLearned() const { return Rank > 0; }
+
+	/** Highest rank allowed at this hero level: (Level + 1) / 2, so rank 2 at level 3, rank 5 at level 9. */
+	int32 GetRankLimitForLevel(int32 HeroLevel) const;
+
+	bool CanRankUp(int32 HeroLevel) const;
+
+	/** Raises the rank by one if CanRankUp(). The hero checks skill points before calling this. */
+	bool RankUp(int32 HeroLevel);
+
+	/** Cooldown at the current rank (shorter at higher ranks). */
+	float GetCurrentCooldown() const;
+
+	/** Status at the current rank (stronger at higher ranks). */
+	FStatusEffect GetScaledStatus() const;
 
 	/** The hero that owns this ability (its Outer object). */
 	AHero* GetOwnerHero() const;
@@ -83,6 +111,27 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Status", meta = (EditCondition = "bApplyStatus"))
 	FStatusEffect Status;
 
+	// ---- Rank scaling (rank 1 uses the values above) ----
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Ranks", meta = (ClampMin = "1"))
+	int32 MaxRank = 5;
+
+	/** Extra damage per rank above 1, as a share of rank-1 damage (0.2 = +20% per rank). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Ranks", meta = (ClampMin = "0"))
+	float DamageGrowthPerRank = 0.2f;
+
+	/** Extra status strength per rank above 1 (shield, slow, buffs, poison damage). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Ranks", meta = (ClampMin = "0"))
+	float StatusGrowthPerRank = 0.15f;
+
+	/** Extra stun seconds per rank above 1 (stuns have no strength, only a duration). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Ranks", meta = (ClampMin = "0"))
+	float StunDurationPerRank = 0.1f;
+
+	/** Cooldown shortened by this share per rank above 1 (0.08 = 8% shorter per rank). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Ranks", meta = (ClampMin = "0", ClampMax = "0.2"))
+	float CooldownReductionPerRank = 0.08f;
+
 protected:
 	/** The ability itself. Return false if it couldn't go off (no mana or cooldown is used). */
 	virtual bool Activate(const FVector& AimTarget) PURE_VIRTUAL(UAbility::Activate, return false;);
@@ -100,5 +149,11 @@ protected:
 	FVector ClampToRange(const FVector& AimTarget) const;
 
 private:
+	/** Ranks above 1 (0 for ranks 0 and 1). */
+	int32 GetBonusRanks() const { return FMath::Max(0, Rank - 1); }
+
 	double CooldownEndTime = 0.0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "Ability|Ranks")
+	int32 Rank = 0;
 };

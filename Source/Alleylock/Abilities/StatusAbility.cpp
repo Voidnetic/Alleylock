@@ -20,7 +20,7 @@ bool UStatusAbility::Activate(const FVector& AimTarget)
 
 	if (bTargetSelf)
 	{
-		Hero->ApplyStatus(Status, Hero);
+		Hero->ApplyStatus(GetScaledStatus(), Hero);
 		DrawDebugCylinder(GetWorld(), Hero->GetActorLocation() - FVector(0, 0, 90), Hero->GetActorLocation() + FVector(0, 0, 90),
 			60.f, 16, FColor::Green, false, 0.5f);
 		return true;

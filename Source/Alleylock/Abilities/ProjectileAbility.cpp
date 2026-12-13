@@ -41,7 +41,7 @@ bool UProjectileAbility::Activate(const FVector& AimTarget)
 	Params.Damage = CalculateDamage();
 	Params.Kind = EDamageKind::Ability;
 	Params.bApplyStatus = bApplyStatus;
-	Params.Status = Status;
+	Params.Status = GetScaledStatus();
 	Projectile->Launch(Params);
 	return true;
 }

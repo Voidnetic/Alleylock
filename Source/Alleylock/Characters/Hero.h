@@ -61,6 +61,12 @@ public:
 	UAbility* GetAbility(int32 Slot) const;
 	int32 GetNumAbilities() const { return Abilities.Num(); }
 
+	/** One skill point per level, minus the ranks already learned. */
+	int32 GetSkillPoints() const;
+
+	/** Spends a skill point to learn / upgrade the ability in this slot. False if no point or the rank limit is reached. */
+	bool TryRankUpAbility(int32 Slot);
+
 	// ---- Basic attack ----
 
 	/** Walk into range of Target and keep basic-attacking it. */

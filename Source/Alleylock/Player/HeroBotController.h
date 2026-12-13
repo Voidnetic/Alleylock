@@ -99,6 +99,9 @@ private:
 
 	const TArray<FName>& GetBuild(const AHero* Hero) const;
 
+	/** Spends all skill points, always raising the lowest-rank ability it can (Q first on ties). */
+	void SpendSkillPoints(AHero* Hero);
+
 	/** Walks to Location unless already walking there. */
 	void MoveToward(const FVector& Location);
 
