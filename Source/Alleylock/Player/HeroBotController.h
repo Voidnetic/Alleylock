@@ -62,7 +62,7 @@ protected:
 
 	/** Goes home below this share of max health. */
 	UPROPERTY(EditDefaultsOnly, Category = "Bot", meta = (ClampMin = "0", ClampMax = "1"))
-	float RetreatHealthRatio = 0.25f;
+	float RetreatHealthRatio = 0.2f;
 
 	/** Comes back out once healed to this share. */
 	UPROPERTY(EditDefaultsOnly, Category = "Bot", meta = (ClampMin = "0", ClampMax = "1"))

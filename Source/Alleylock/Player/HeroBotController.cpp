@@ -132,11 +132,20 @@ void AHeroBotController::UpdateFighting(AHero* Hero, AActor* Target)
 
 void AHeroBotController::UpdateRetreating(AHero* Hero, AMobaGameMode* GameMode)
 {
-	Hero->ClearAttackTarget();
-
 	// Home: heal up (the game mode heals heroes in their base) and shop.
 	if (GameMode->IsInOwnBase(Hero))
 	{
+		// Chased into base: fight back instead of standing still.
+		if (Hero->GetTimeSinceLastDamaged() < 2.f)
+		{
+			if (AActor* Chaser = MobaQuery::FindNearestEnemy<AActor>(Hero, Hero->GetActorLocation(), AggroRange))
+			{
+				UpdateFighting(Hero, Chaser);
+				return;
+			}
+		}
+
+		Hero->ClearAttackTarget();
 		StopMovement();
 		CurrentMoveGoal = FVector(FLT_MAX);
 		TryBuyItems(Hero, GameMode);
@@ -149,6 +158,7 @@ void AHeroBotController::UpdateRetreating(AHero* Hero, AMobaGameMode* GameMode)
 		return;
 	}
 
+	Hero->ClearAttackTarget();
 	FVector HomeBase;
 	if (GameMode->GetBaseLocation(Hero->GetTeam(), HomeBase))
 	{

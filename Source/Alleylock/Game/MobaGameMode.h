@@ -124,6 +124,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Match|Base", meta = (ClampMin = "0", ClampMax = "1"))
 	float BaseHealPerSecond = 0.1f;
 
+	/** No base healing until this many seconds after the hero last took damage (no healing mid-fight). */
+	UPROPERTY(EditAnywhere, Category = "Match|Base", meta = (ClampMin = "0"))
+	float BaseHealCombatDelay = 5.f;
+
 	/** Class used by PickHero for each hero type. Point these at the BP_ heroes once they have models. */
 	UPROPERTY(EditAnywhere, Category = "Match")
 	TMap<EHeroClass, TSubclassOf<AHero>> HeroClasses;

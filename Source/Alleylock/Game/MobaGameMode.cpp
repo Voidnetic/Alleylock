@@ -102,7 +102,8 @@ void AMobaGameMode::HealHeroesInBase()
 	for (TActorIterator<AHero> It(GetWorld()); It; ++It)
 	{
 		AHero* Hero = *It;
-		if (IsInOwnBase(Hero) && FindPlayerStartForTeam(Hero->GetTeam()))
+		const bool bInCombat = Hero->GetTimeSinceLastDamaged() < BaseHealCombatDelay;
+		if (!bInCombat && IsInOwnBase(Hero) && FindPlayerStartForTeam(Hero->GetTeam()))
 		{
 			UHealthComponent* Health = Hero->GetHealthComponent();
 			Health->Heal(Health->GetMaxHealth() * BaseHealPerSecond * TickSeconds);
