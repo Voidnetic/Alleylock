@@ -21,6 +21,7 @@ void UTopDownControls::CreateMappings()
 	MapKey(AbilityActions[0], EKeys::Q);
 	MapKey(AbilityActions[1], EKeys::W);
 	MapKey(AbilityActions[2], EKeys::E);
+	MapKey(AbilityActions[3], EKeys::R);
 
 	// Player 2: gamepad
 	MapStick(StickMoveAction, EKeys::Gamepad_Left2D);
@@ -30,6 +31,7 @@ void UTopDownControls::CreateMappings()
 	MapKey(AbilityActions[0], EKeys::Gamepad_FaceButton_Left);
 	MapKey(AbilityActions[1], EKeys::Gamepad_FaceButton_Top);
 	MapKey(AbilityActions[2], EKeys::Gamepad_FaceButton_Right);
+	MapKey(AbilityActions[3], EKeys::Gamepad_RightShoulder);
 }
 
 void UTopDownControls::BindActions()

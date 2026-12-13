@@ -40,7 +40,7 @@ The `FBX Files/` folder keeps the original downloads. What the game uses are the
 |---|---|---|
 | Idle / Jog | Blend Space 1D on `Speed` | walking around |
 | Basic attack | Anim **Montage** | `BasicAttackMontage` |
-| Q, W, E | 3 Anim **Montages** | `AbilityMontages[0..2]` |
+| Q, W, E, R (ultimate) | 4 Anim **Montages** | `AbilityMontages[0..3]` |
 | Death | Anim **Montage** (optional) | `DeathMontage`: body stays down until respawn |
 | Stunned | loop (optional) | when `IsStunned()` |
 
@@ -72,7 +72,7 @@ If all heroes share `SK_Mannequin`, one Animation Blueprint can be reused; only 
 1. Content Browser > right-click > **Blueprint Class** > pick `Fighter` (etc.). Name it `BP_Fighter`.
 2. Select the **Mesh** component: set the Skeletal Mesh and the Anim Class (the hero's Animation Blueprint).
    The mesh is already offset -96 down and rotated -90 to fit the capsule (right for UE5-mannequin rigs). If a Meshy model floats, sinks or faces sideways, fix **Location Z** / **Rotation Z** on the Mesh component in the Blueprint.
-3. In Class Defaults, under **Hero > Animation**, set `BasicAttackMontage`, add 3 entries to `AbilityMontages`, and optionally `DeathMontage`.
+3. In Class Defaults, under **Hero > Animation**, set `BasicAttackMontage`, add 4 entries to `AbilityMontages` (Q, W, E, R), and optionally `DeathMontage`.
 4. In the game mode Blueprint, set **Player 1 Hero / Player 2 Hero** to the `BP_` classes.
 
 The grey placeholder cylinder hides itself automatically once a skeletal mesh is set.
@@ -106,6 +106,7 @@ The Mage is the ranged hero: every attack is a cast, not a swing.
 | Q | Arc Bolt | a forward one-hand thrust cast (another **Mage Spell Cast** variant) |
 | W | Static Field | **Charged Spell Cast**: a two-hand charge-up fits the 0.6 s delay before the field hits |
 | E | Blink | a very short gesture, or no montage at all (the teleport is instant) |
+| R | Thunderstorm (ultimate) | the biggest cast: both arms raised, about 1 s (the strike lands after 1 s) |
 | Death | | any death from Meshy's library |
 | Idle / Jog | | Meshy's locomotion or the Third Person pack |
 

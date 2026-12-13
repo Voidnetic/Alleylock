@@ -55,7 +55,7 @@ public:
 
 	// ---- Abilities ----
 
-	/** Slot 0/1/2 = Q/W/E. Returns true if the ability went off. */
+	/** Slot 0/1/2/3 = Q/W/E/R. Returns true if the ability went off. */
 	bool TryActivateAbility(int32 Slot, const FVector& AimTarget);
 
 	UAbility* GetAbility(int32 Slot) const;
@@ -121,6 +121,21 @@ protected:
 		return Ability;
 	}
 
+	/**
+	 * Same, for the ultimate (R, the 4th slot): unlocks at level 6, 3 ranks (levels 6, 11, 16).
+	 * With 5 + 5 + 5 + 3 ranks, the 18 skill points of levels 1-18 max everything exactly.
+	 */
+	template <typename T>
+	T* AddUltimate(FName Name)
+	{
+		T* Ability = AddAbility<T>(Name);
+		Ability->bIsUltimate = true;
+		Ability->MaxRank = 3;
+		Ability->FirstRankLevel = 6;
+		Ability->LevelsPerRank = 5;
+		return Ability;
+	}
+
 	/** Set in each subclass constructor. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Hero")
 	EHeroClass HeroClass = EHeroClass::Fighter;
@@ -136,7 +151,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats")
 	float ManaRegenPerSecond = 6.f;
 
-	/** Q, W, E. Created in each subclass constructor; tweakable in a Blueprint child. */
+	/** Q, W, E, R (ultimate). Created in each subclass constructor; tweakable in a Blueprint child. */
 	UPROPERTY(EditDefaultsOnly, Instanced, Category = "Hero|Abilities")
 	TArray<TObjectPtr<UAbility>> Abilities;
 

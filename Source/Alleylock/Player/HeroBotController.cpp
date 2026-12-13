@@ -184,7 +184,7 @@ void AHeroBotController::TryCastAbility(AHero* Hero, AActor* Target)
 	for (int32 Slot = 0; Slot < Hero->GetNumAbilities(); ++Slot)
 	{
 		const UAbility* Ability = Hero->GetAbility(Slot);
-		if (!Ability || !Ability->IsLearned() || !Ability->IsReady() || Hero->GetMana() < Ability->ManaCost || Distance > Ability->Range)
+		if (!Ability || !Ability->IsLearned() || !Ability->IsReady() || Hero->GetMana() < Ability->ManaCost || Distance > Ability->GetEffectiveRange())
 		{
 			continue;
 		}

@@ -8,9 +8,9 @@
  * Option B: Deadlock style.
  *   Camera  - over the shoulder, turned with the mouse / right stick.
  *   Player 1 (keyboard + mouse): WASD = move, mouse = look,
- *                                left click = attack, Q/E/R = abilities.
+ *                                left click = attack, Q/E/R = abilities, F = ultimate.
  *   Player 2 (gamepad): left stick = move, right stick = look,
- *                       A or RT = attack, X/Y/B = abilities.
+ *                       A or RT = attack, X/Y/B = abilities, RB = ultimate.
  *   Everything aims at the crosshair in the centre of the screen.
  */
 UCLASS()

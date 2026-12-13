@@ -64,7 +64,7 @@ void AMobaPrototypeHUD::DrawHUD()
 			MobaPlayerState->GetGold(),
 			MobaPlayerState->GetXPIntoLevel(), MobaPlayerState->GetXPNeededForNextLevel(),
 			MobaPlayerState->GetKills(), MobaPlayerState->GetDeaths());
-		DrawText(Economy, FLinearColor::Yellow, 20.f, 110.f);
+		DrawText(Economy, FLinearColor::Yellow, 20.f, 130.f);
 
 		const UInventoryComponent* Inventory = MobaPlayerState->GetInventory();
 		FString ItemsLine = FString::Printf(TEXT("Items %d/%d: "), Inventory->GetItems().Num(), Inventory->GetMaxSlots());
@@ -76,7 +76,7 @@ void AMobaPrototypeHUD::DrawHUD()
 		{
 			ItemsLine += (Index > 0 ? TEXT(", ") : TEXT("")) + Inventory->GetItems()[Index].DisplayName.ToString();
 		}
-		DrawText(ItemsLine, FLinearColor(1.f, 0.85f, 0.4f), 20.f, 135.f);
+		DrawText(ItemsLine, FLinearColor(1.f, 0.85f, 0.4f), 20.f, 155.f);
 
 		if (PC->IsShopOpen())
 		{
@@ -142,15 +142,18 @@ void AMobaPrototypeHUD::DrawHUD()
 			}
 			const float LineY = 45.f + 20.f * Slot;
 			const FString Upgrade = Ability->CanRankUp(Hero->GetLevel()) && Hero->GetSkillPoints() > 0 ? TEXT("  [+]") : TEXT("");
+			const FString Name = Ability->bIsUltimate ? Ability->AbilityName.ToString() + TEXT(" (ULT)") : Ability->AbilityName.ToString();
 			if (!Ability->IsLearned())
 			{
-				DrawText(FString::Printf(TEXT("[%d] %s  not learned%s"), Slot + 1, *Ability->AbilityName.ToString(), *Upgrade),
+				const FString Unlock = Ability->CanRankUp(Hero->GetLevel()) ? FString()
+					: FString::Printf(TEXT(" (unlocks at level %d)"), Ability->GetLevelRequiredForRank(1));
+				DrawText(FString::Printf(TEXT("[%d] %s  not learned%s%s"), Slot + 1, *Name, *Unlock, *Upgrade),
 					FLinearColor(0.5f, 0.5f, 0.5f), 20.f, LineY);
 				continue;
 			}
 			const bool bReady = Ability->IsReady();
 			const FString Line = FString::Printf(TEXT("[%d] %s  rank %d/%d  %s  (%.0f mana)%s"), Slot + 1,
-				*Ability->AbilityName.ToString(), Ability->GetRank(), Ability->GetMaxRank(),
+				*Name, Ability->GetRank(), Ability->GetMaxRank(),
 				bReady ? TEXT("ready") : *FString::Printf(TEXT("%.1fs"), Ability->GetCooldownRemaining()),
 				Ability->ManaCost, *Upgrade);
 			DrawText(Line, bReady ? FLinearColor::Green : FLinearColor::Gray, 20.f, LineY);
@@ -159,7 +162,7 @@ void AMobaPrototypeHUD::DrawHUD()
 		if (Hero->GetSkillPoints() > 0)
 		{
 			DrawText(FString::Printf(TEXT("Skill points: %d   hold Ctrl (gamepad: LB) + ability key to learn/upgrade"),
-				Hero->GetSkillPoints()), FLinearColor(0.3f, 0.9f, 1.f), 20.f, 160.f);
+				Hero->GetSkillPoints()), FLinearColor(0.3f, 0.9f, 1.f), 20.f, 180.f);
 		}
 	}
 
@@ -181,7 +184,7 @@ void AMobaPrototypeHUD::DrawShopPanel(const AMobaPlayerController* PC, const AMo
 	const float LineHeight = 22.f;
 	const float Width = 520.f;
 	const float X = Canvas->ClipX - Width - 20.f;
-	float Y = 160.f;
+	float Y = 180.f;
 
 	// Dark background behind the list.
 	const float Height = LineHeight * (Items.Num() + (bCanShop ? 5 : 6));

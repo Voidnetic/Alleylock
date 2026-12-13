@@ -34,7 +34,16 @@ float UAbility::GetCooldownPercent() const
 
 int32 UAbility::GetRankLimitForLevel(int32 HeroLevel) const
 {
-	return FMath::Clamp((HeroLevel + 1) / 2, 1, MaxRank);
+	if (HeroLevel < FirstRankLevel)
+	{
+		return 0;
+	}
+	return FMath::Clamp(1 + (HeroLevel - FirstRankLevel) / FMath::Max(1, LevelsPerRank), 1, MaxRank);
+}
+
+int32 UAbility::GetLevelRequiredForRank(int32 InRank) const
+{
+	return FirstRankLevel + (FMath::Max(1, InRank) - 1) * LevelsPerRank;
 }
 
 bool UAbility::CanRankUp(int32 HeroLevel) const

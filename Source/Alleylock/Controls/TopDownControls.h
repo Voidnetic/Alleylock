@@ -8,9 +8,9 @@
  * Option A: League of Legends style.
  *   Camera  - high above, angled down, follows the hero.
  *   Player 1 (mouse): right-click ground = walk there (pathfinding),
- *                     right-click enemy = attack, Q/W/E = abilities at cursor.
+ *                     right-click enemy = attack, Q/W/E = abilities at cursor, R = ultimate.
  *   Player 2 (gamepad): left stick = move, right stick = aim,
- *                       A or RT = attack, X/Y/B = abilities.
+ *                       A or RT = attack, X/Y/B = abilities, RB = ultimate.
  *
  * Click-to-move needs a Nav Mesh Bounds Volume covering the floor.
  */

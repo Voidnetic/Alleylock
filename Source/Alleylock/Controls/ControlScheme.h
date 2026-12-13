@@ -97,13 +97,14 @@ protected:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UInputAction>> AbilityActions;
 
-	static constexpr int32 NumAbilitySlots = 3;
+	static constexpr int32 NumAbilitySlots = 4; // Q, W, E + ultimate
 
 private:
 	void OnBasicAttackPressed();
 	void OnAbility1Pressed();
 	void OnAbility2Pressed();
 	void OnAbility3Pressed();
+	void OnAbility4Pressed();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> MappingContext;

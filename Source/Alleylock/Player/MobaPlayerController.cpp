@@ -176,9 +176,8 @@ void AMobaPlayerController::RequestRankUp(int32 Slot)
 	}
 	else
 	{
-		// Rank N needs hero level 2N - 1.
 		ShowMessage(FText::Format(INVTEXT("{0} rank {1} needs hero level {2}"),
-			Ability->AbilityName, Ability->GetRank() + 1, 2 * (Ability->GetRank() + 1) - 1), FColor::Orange);
+			Ability->AbilityName, Ability->GetRank() + 1, Ability->GetLevelRequiredForRank(Ability->GetRank() + 1)), FColor::Orange);
 	}
 }
 

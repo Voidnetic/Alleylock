@@ -36,8 +36,9 @@ The repo has no maps yet, so make a quick test level:
 | Look | fixed camera | Mouse |
 | Basic attack | Right-click an enemy | Left mouse |
 | Abilities | Q W E (aim at cursor) | Q E R (aim at crosshair) |
-| Learn / upgrade ability | Ctrl + Q/W/E | Ctrl + Q/E/R |
-| Gamepad (Player 2) | L-stick move, R-stick aim, A/RT attack, X/Y/B abilities, LB + X/Y/B learn | L-stick move, R-stick look, A/RT attack, X/Y/B abilities, LB + X/Y/B learn |
+| Ultimate | R | F |
+| Learn / upgrade ability | Ctrl + Q/W/E/R | Ctrl + Q/E/R/F |
+| Gamepad (Player 2) | L-stick move, R-stick aim, A/RT attack, X/Y/B abilities, RB ultimate, LB + button learn | L-stick move, R-stick look, A/RT attack, X/Y/B abilities, RB ultimate, LB + button learn |
 
 ### Bot opponent
 
@@ -55,18 +56,18 @@ You need an enemy to hit. Either:
 - **Dummy:** in the Content Browser open **C++ Classes > Alleylock > Characters > Heroes**, drag **Mage** (or any hero) into the level, and in Details set **Team** to `Red`. It stands still and can be attacked, stunned and killed, and it respawns.
 - **Second player:** turn on split-screen (below). Player 2 is a Red Mage.
 
-Right-click the enemy to walk up and basic-attack it. Q/W/E cast abilities toward the cursor. The top-left of the screen shows health, mana, shield and each ability's cooldown. Area and dash hits are drawn as coloured circles (placeholders for Rayyan's effects). Dead heroes respawn at their team's Player Start after `4 + 1.5 x level` seconds.
+Right-click the enemy to walk up and basic-attack it. Q/W/E cast abilities toward the cursor, R the ultimate. The top-left of the screen shows health, mana, shield and each ability's cooldown. Area and dash hits are drawn as coloured circles (placeholders for Rayyan's effects). Dead heroes respawn at their team's Player Start after `4 + 1.5 x level` seconds.
 
 To play a different hero, make a Blueprint child of `MobaGameMode` and change **Player 1 Hero** / **Player 2 Hero**.
 
-| Hero | Passive | Q | W | E |
-|---|---|---|---|---|
-| Tank | takes 10% less damage | Seismic Slam: area around self + slow | Iron Skin: shield | Grapple Bolt: skillshot + 1s stun |
-| Fighter | basic attacks heal 12% | Lunge: dash + hit on landing | Cleave: area around self | Battle Cry: +30 attack damage |
-| Mage (ranged) | +15 mana per ability hit | Arc Bolt: skillshot | Static Field: delayed area + slow | Blink: teleport |
-| Assassin | +25% damage to targets under 40% HP | Shadow Strike: dash + hit | Venom: poison nearest enemy | Smoke Veil: +40% move speed |
+| Hero | HP (level 1, +per level) | Passive | Q | W | E | R (ultimate) |
+|---|---|---|---|---|---|---|
+| Tank | 700 (+150) | takes 10% less damage | Seismic Slam: area around self + slow | Iron Skin: shield | Grapple Bolt: skillshot + 1s stun | Earthshatter: big slam around self, 1.25s stun |
+| Fighter | 600 (+140) | basic attacks heal 12% | Lunge: dash + hit on landing | Cleave: area around self | Battle Cry: +30 attack damage | Decimate: long leap, heavy hit + slow on landing |
+| Mage (ranged) | 420 (+95) | +15 mana per ability hit | Arc Bolt: skillshot | Static Field: delayed area + slow | Blink: teleport | Thunderstorm: huge delayed strike at the cursor + slow |
+| Assassin | 450 (+105) | +25% damage to targets under 40% HP | Shadow Strike: dash + hit | Venom: poison nearest enemy | Smoke Veil: +40% move speed | Death Mark: big hit + heavy poison on one enemy |
 
-**Learning abilities:** every ability starts **locked**. You get **1 skill point per level** (18 in total). Hold **Ctrl** and press an ability key (gamepad: hold **LB** and press X/Y/B) to learn it or raise its rank. Each ability has **5 ranks**; every rank above 1 adds 20% damage, makes its effect 15% stronger (shield, slow, buffs, poison; stuns last 0.1 s longer) and cuts the cooldown by 8%. A rank can't go above (level + 1) / 2: rank 2 needs level 3, rank 3 level 5, rank 4 level 7, rank 5 level 9. The HUD shows each ability's rank, `[+]` where a point can go, and your unspent points. The bot spends its points by itself. Tip: at the start you have 1 point, so learn your first ability before fighting (`SetHeroLevel 9` gives enough points to try everything).
+**Learning abilities:** every ability starts **locked**. You get **1 skill point per level** (18 in total). Hold **Ctrl** and press an ability key (gamepad: hold **LB** and press X/Y/B) to learn it or raise its rank. Q, W and E have **5 ranks** (rank N needs level 1, 3, 5, 7, 9). The **ultimate (R)** unlocks at **level 6** and has **3 ranks** (levels 6, 11, 16). That's 5 + 5 + 5 + 3 = 18 points, exactly one per level. Every rank above 1 adds 20% damage, makes its effect 15% stronger (shield, slow, buffs, poison; stuns last 0.1 s longer) and cuts the cooldown by 8%. The HUD shows each ability's rank, `[+]` where a point can go, and your unspent points. The bot spends its points by itself. Tip: at the start you have 1 point, so learn your first ability before fighting (`SetHeroLevel 18` gives enough points to try everything, ultimate included).
 
 **Gold and XP:** you start with 500 gold and earn 3 per second. Killing a unit gives its gold to whoever landed the last hit, and its XP to every hero on that team within 16 m. A hero kill is worth 300 gold and 100 + 30 x level XP. Levels go up to 18; level 2 needs 200 XP, and each level after costs 100 more. The yellow line on the HUD shows gold, XP and kills/deaths.
 

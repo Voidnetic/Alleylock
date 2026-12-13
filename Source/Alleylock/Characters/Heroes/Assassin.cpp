@@ -8,7 +8,7 @@ AAssassin::AAssassin()
 	HeroClass = EHeroClass::Assassin;
 
 	// Level 1 stats. First-pass numbers; balance them in week 5.
-	BaseStats.MaxHealth    = 600.f;
+	BaseStats.MaxHealth    = 450.f;
 	BaseStats.MaxMana      = 300.f;
 	BaseStats.AttackDamage = 70.f;
 	BaseStats.AbilityPower = 0.f;
@@ -18,7 +18,7 @@ AAssassin::AAssassin()
 	BaseStats.MoveSpeed    = 540.f;
 
 	// Added per level.
-	GrowthPerLevel.MaxHealth    = 90.f;
+	GrowthPerLevel.MaxHealth    = 105.f;
 	GrowthPerLevel.MaxMana      = 35.f;
 	GrowthPerLevel.AttackDamage = 4.5f;
 	GrowthPerLevel.AbilityPower = 0.f;
@@ -53,6 +53,17 @@ AAssassin::AAssassin()
 	Smoke->ManaCost = 40.f;
 	Smoke->bTargetSelf = true;
 	Smoke->Status = FStatusEffect(EStatusType::SpeedBuff, 0.4f, 2.5f);
+
+	// R (ultimate): Death Mark
+	UStatusAbility* Mark = AddUltimate<UStatusAbility>(TEXT("DeathMark"));
+	Mark->AbilityName = FText::FromString(TEXT("Death Mark"));
+	Mark->Cooldown = 45.f;
+	Mark->ManaCost = 90.f;
+	Mark->Range = 450.f;
+	Mark->bTargetSelf = false;
+	Mark->BaseDamage = 150.f;
+	Mark->AttackDamageRatio = 1.2f;
+	Mark->Status = FStatusEffect(EStatusType::DamageOverTime, 50.f, 5.f);
 }
 
 float AAssassin::ModifyOutgoingDamage(float Amount, AActor* Target, EDamageKind Kind)

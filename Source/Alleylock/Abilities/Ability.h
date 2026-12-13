@@ -27,8 +27,9 @@ class AHero;
  *
  * Ranks: every ability starts at rank 0 (locked). The hero spends skill
  * points (one per level) to raise it, up to MaxRank. Each rank above 1 adds
- * damage and status strength and shortens the cooldown. A rank can't be
- * more than (hero level + 1) / 2, so one ability can't be maxed early.
+ * damage and status strength and shortens the cooldown. Rank N needs hero
+ * level FirstRankLevel + (N - 1) * LevelsPerRank: basic abilities 1/3/5/7/9,
+ * ultimates (see AHero::AddUltimate) 6/11/16.
  *
  * OOP: ENCAPSULATION. The cooldown timer and the rank are private. The rank
  * only goes up through RankUp(), which refuses past MaxRank or the level
@@ -59,8 +60,11 @@ public:
 	int32 GetMaxRank() const { return MaxRank; }
 	bool IsLearned() const { return Rank > 0; }
 
-	/** Highest rank allowed at this hero level: (Level + 1) / 2, so rank 2 at level 3, rank 5 at level 9. */
+	/** Highest rank allowed at this hero level (0 = not unlockable yet). */
 	int32 GetRankLimitForLevel(int32 HeroLevel) const;
+
+	/** Hero level needed to reach this rank. */
+	int32 GetLevelRequiredForRank(int32 InRank) const;
 
 	bool CanRankUp(int32 HeroLevel) const;
 
@@ -72,6 +76,9 @@ public:
 
 	/** Status at the current rank (stronger at higher ranks). */
 	FStatusEffect GetScaledStatus() const;
+
+	/** How close an enemy must be for this ability to hit it (the bot uses this). Area abilities override it. */
+	virtual float GetEffectiveRange() const { return Range; }
 
 	/** The hero that owns this ability (its Outer object). */
 	AHero* GetOwnerHero() const;
@@ -115,6 +122,18 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Ranks", meta = (ClampMin = "1"))
 	int32 MaxRank = 5;
+
+	/** Hero level needed for rank 1. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Ranks", meta = (ClampMin = "1"))
+	int32 FirstRankLevel = 1;
+
+	/** Hero levels between one rank and the next. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Ranks", meta = (ClampMin = "1"))
+	int32 LevelsPerRank = 2;
+
+	/** The R ability: shown as ULT on the HUD, unlocks later and has fewer ranks. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Ranks")
+	bool bIsUltimate = false;
 
 	/** Extra damage per rank above 1, as a share of rank-1 damage (0.2 = +20% per rank). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Ranks", meta = (ClampMin = "0"))

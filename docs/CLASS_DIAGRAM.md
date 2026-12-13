@@ -65,6 +65,7 @@ classDiagram
         #OnAbilityHit(Target, Damage)*
         #PerformBasicAttack(Target)*
         #AddAbility~T~(Name) T
+        #AddUltimate~T~(Name) T
         #RecalculateStats()
     }
 
@@ -110,6 +111,9 @@ classDiagram
         +float Range
         +float BaseDamage
         +int MaxRank = 5
+        +int FirstRankLevel = 1
+        +int LevelsPerRank = 2
+        +bool bIsUltimate
         +float DamageGrowthPerRank
         +float CooldownReductionPerRank
         -double CooldownEndTime
@@ -121,6 +125,7 @@ classDiagram
         +RankUp(HeroLevel) bool
         +GetCurrentCooldown() float
         +GetScaledStatus() FStatusEffect
+        +GetEffectiveRange() float*
         +GetOwnerHero() AHero
         #Activate(Aim) bool*
         #CalculateDamage() float
@@ -136,6 +141,7 @@ classDiagram
     class UAreaAbility {
         +float Radius
         +float Delay
+        +GetEffectiveRange() float
         #Activate(Aim) bool
     }
     class UStatusAbility {
@@ -180,7 +186,7 @@ classDiagram
     AMobaCharacter *-- UHealthComponent
     AMobaCharacter *-- UStatusComponent
     AMobaCharacter *-- FStatBlock
-    AHero *-- "3" UAbility
+    AHero *-- "4" UAbility
 
     UAbility <|-- UProjectileAbility
     UAbility <|-- UDashAbility
