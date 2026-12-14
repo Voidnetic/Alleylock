@@ -10,6 +10,14 @@
 #include "InputCoreTypes.h"
 #include "Player/MobaPlayerController.h"
 
+UTopDownControls::UTopDownControls()
+{
+	// Mouse-wheel zoom range for the overhead camera.
+	MinZoomDistance = 800.f;
+	MaxZoomDistance = 2500.f;
+	ZoomStep = 150.f;
+}
+
 void UTopDownControls::CreateMappings()
 {
 	RightClickAction = MakeAction(TEXT("IA_TopDown_RightClick"), EInputActionValueType::Boolean);
@@ -77,7 +85,7 @@ void UTopDownControls::ConfigureHero(AHero* Hero)
 	USpringArmComponent* Boom = Hero->GetCameraBoom();
 	Boom->SetUsingAbsoluteRotation(true);
 	Boom->SetWorldRotation(FRotator(CameraPitch, CameraYaw, 0.f));
-	Boom->TargetArmLength = CameraDistance;
+	Boom->TargetArmLength = GetZoomedDistance(CameraDistance); // keeps the player's mouse-wheel zoom
 	Boom->SocketOffset = FVector::ZeroVector;
 	Boom->bUsePawnControlRotation = false;
 	Boom->bDoCollisionTest = false;

@@ -25,6 +25,9 @@ class UInputMappingContext;
  * calls the virtual CreateMappings() / BindActions() / ApplyInputMode()
  * that each subclass fills in.
  *
+ * Every scheme gets mouse-wheel zoom from this base class; each subclass
+ * only sets its own zoom range in its constructor (OOP: INHERITANCE).
+ *
  * Input actions are created in code (not as editor assets), so there are no
  * binary files to merge and you can read every key binding right here.
  */
@@ -90,6 +93,21 @@ protected:
 	AHero* GetHero() const;
 	bool UsesGamepad() const;
 
+	/** Camera distance to use when (re)configuring a hero: the player's last zoom, or Default if they haven't zoomed. */
+	float GetZoomedDistance(float Default) const;
+
+	/** Closest the mouse wheel can bring the camera (spring arm length). */
+	UPROPERTY(EditAnywhere, Category = "Camera|Zoom")
+	float MinZoomDistance = 200.f;
+
+	/** Furthest the mouse wheel can push the camera back. */
+	UPROPERTY(EditAnywhere, Category = "Camera|Zoom")
+	float MaxZoomDistance = 2500.f;
+
+	/** How much one wheel notch changes the camera distance. */
+	UPROPERTY(EditAnywhere, Category = "Camera|Zoom")
+	float ZoomStep = 100.f;
+
 	/** Actions every scheme has; subclasses decide which keys trigger them. */
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> BasicAttackAction;
@@ -105,6 +123,13 @@ private:
 	void OnAbility2Pressed();
 	void OnAbility3Pressed();
 	void OnAbility4Pressed();
+	void OnZoom(const FInputActionValue& Value);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ZoomAction;
+
+	/** Distance the player zoomed to, kept so respawning doesn't reset it. Negative = not zoomed yet. */
+	float CurrentZoomDistance = -1.f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> MappingContext;

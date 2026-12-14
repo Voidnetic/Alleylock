@@ -34,11 +34,14 @@ The repo has no maps yet, so make a quick test level:
 |---|---|---|
 | Move | Right-click / hold right mouse | W A S D |
 | Look | fixed camera | Mouse |
+| Zoom camera in / out | Mouse wheel | Mouse wheel |
 | Basic attack | Right-click an enemy | Left mouse |
 | Abilities | Q W E (aim at cursor) | Q E R (aim at crosshair) |
 | Ultimate | R | F |
 | Learn / upgrade ability | Ctrl + Q/W/E/R | Ctrl + Q/E/R/F |
 | Gamepad (Player 2) | L-stick move, R-stick aim, A/RT attack, X/Y/B abilities, RB ultimate, LB + button learn | L-stick move, R-stick look, A/RT attack, X/Y/B abilities, RB ultimate, LB + button learn |
+
+Zoom keeps its level after the hero respawns. To change how close or far it can go, make a Blueprint child of `TopDownControls` / `ThirdPersonControls` and change **Camera > Zoom > Min Zoom Distance**, **Max Zoom Distance** or **Zoom Step** (defaults: top-down 800-2500, third-person 150-800).
 
 ### Hero select
 

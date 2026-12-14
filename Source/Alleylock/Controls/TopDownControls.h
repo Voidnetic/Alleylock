@@ -20,6 +20,8 @@ class ALLEYLOCK_API UTopDownControls : public UControlScheme
 	GENERATED_BODY()
 
 public:
+	UTopDownControls();
+
 	virtual void ConfigureHero(AHero* Hero) override;
 	virtual FVector GetAimTarget() const override;
 	virtual void HandleMove(const FInputActionValue& Value) override;

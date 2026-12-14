@@ -2,7 +2,9 @@
 #include "Characters/Hero.h"
 #include "Engine/LocalPlayer.h"
 #include "EnhancedInputSubsystems.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "InputAction.h"
+#include "InputCoreTypes.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "Player/MobaPlayerController.h"
@@ -23,6 +25,10 @@ void UControlScheme::Activate(AMobaPlayerController* InController, UEnhancedInpu
 			AbilityActions.Add(MakeAction(*FString::Printf(TEXT("IA_Ability%d"), Slot + 1), EInputActionValueType::Boolean));
 		}
 
+		// Mouse-wheel zoom (only Player 1 has a mouse, so the gamepad player is unaffected).
+		ZoomAction = MakeAction(TEXT("IA_Zoom"), EInputActionValueType::Axis1D);
+		MapKey(ZoomAction, EKeys::MouseWheelAxis);
+
 		CreateMappings(); // virtual: subclass maps its keys
 	}
 
@@ -40,6 +46,7 @@ void UControlScheme::Activate(AMobaPlayerController* InController, UEnhancedInpu
 	BindInput(AbilityActions[1], ETriggerEvent::Started, this, &UControlScheme::OnAbility2Pressed);
 	BindInput(AbilityActions[2], ETriggerEvent::Started, this, &UControlScheme::OnAbility3Pressed);
 	BindInput(AbilityActions[3], ETriggerEvent::Started, this, &UControlScheme::OnAbility4Pressed);
+	BindInput(ZoomAction, ETriggerEvent::Triggered, this, &UControlScheme::OnZoom);
 
 	BindActions();    // virtual: subclass binds its own actions
 	ApplyInputMode(); // virtual: cursor / capture rules
@@ -127,3 +134,23 @@ void UControlScheme::OnAbility1Pressed() { if (AMobaPlayerController* PC = Contr
 void UControlScheme::OnAbility2Pressed() { if (AMobaPlayerController* PC = Controller.Get()) { PC->RequestAbility(1); } }
 void UControlScheme::OnAbility3Pressed() { if (AMobaPlayerController* PC = Controller.Get()) { PC->RequestAbility(2); } }
 void UControlScheme::OnAbility4Pressed() { if (AMobaPlayerController* PC = Controller.Get()) { PC->RequestAbility(3); } }
+
+float UControlScheme::GetZoomedDistance(float Default) const
+{
+	return CurrentZoomDistance > 0.f ? CurrentZoomDistance : Default;
+}
+
+void UControlScheme::OnZoom(const FInputActionValue& Value)
+{
+	AHero* Hero = GetHero();
+	USpringArmComponent* Boom = Hero ? Hero->GetCameraBoom() : nullptr;
+	if (!Boom)
+	{
+		return;
+	}
+
+	// Wheel up gives +1 per notch: move the camera closer. Wheel down: further away.
+	const float Notches = Value.Get<float>();
+	CurrentZoomDistance = FMath::Clamp(Boom->TargetArmLength - Notches * ZoomStep, MinZoomDistance, MaxZoomDistance);
+	Boom->TargetArmLength = CurrentZoomDistance;
+}

@@ -7,6 +7,14 @@
 #include "InputCoreTypes.h"
 #include "Player/MobaPlayerController.h"
 
+UThirdPersonControls::UThirdPersonControls()
+{
+	// Mouse-wheel zoom range for the over-the-shoulder camera.
+	MinZoomDistance = 150.f;
+	MaxZoomDistance = 800.f;
+	ZoomStep = 50.f;
+}
+
 void UThirdPersonControls::CreateMappings()
 {
 	MoveAction      = MakeAction(TEXT("IA_ThirdPerson_Move"), EInputActionValueType::Axis2D);
@@ -70,7 +78,7 @@ void UThirdPersonControls::ConfigureHero(AHero* Hero)
 	USpringArmComponent* Boom = Hero->GetCameraBoom();
 	Boom->SetUsingAbsoluteRotation(false);
 	Boom->SetRelativeRotation(FRotator::ZeroRotator);
-	Boom->TargetArmLength = CameraDistance;
+	Boom->TargetArmLength = GetZoomedDistance(CameraDistance); // keeps the player's mouse-wheel zoom
 	Boom->SocketOffset = ShoulderOffset;
 	Boom->bUsePawnControlRotation = true;
 	Boom->bDoCollisionTest = true; // pull the camera in front of walls

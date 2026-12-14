@@ -19,6 +19,8 @@ class ALLEYLOCK_API UThirdPersonControls : public UControlScheme
 	GENERATED_BODY()
 
 public:
+	UThirdPersonControls();
+
 	virtual void ConfigureHero(AHero* Hero) override;
 	virtual FVector GetAimTarget() const override;
 	virtual void HandleMove(const FInputActionValue& Value) override;
