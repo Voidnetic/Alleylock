@@ -11,18 +11,18 @@ Our heroes are made with **Meshy AI** and exported **rigged to the UE5 mannequin
 
 | Our class | Model | Source files in the repo | Status |
 |---|---|---|---|
-| Fighter | Cyber Ninja | `FBX Files/striker class models/` (`ninja dude model.fbx` + 4 textures) | made |
-| Assassin | Crimson Shadow Sentinel | `FBX Files/Assasin model anims/` (`assasin nga.fbx` + 4 textures) | made |
+| Fighter | Cyber Ninja, with a katana | `Assets/fighter/model/` (`cyber_ninja.fbx` + 4 textures), `Assets/fighter/katana/` (`Katana D.fbx` + 4 textures) | made |
+| Assassin | | | to do |
 | Mage | Storm Technomancer (see section 6) | | to do |
 | Tank | | | to do |
 
-The `FBX Files/` folder keeps the original downloads. What the game uses are the imported copies under `Content/Heroes/<Class>/`.
+The `Assets/<class>/` folders keep the original downloads (models, animations, weapons). What the game uses are the imported copies under `Content/Heroes/<Class>/`.
 
 ## 2. Import a model into Unreal (you do this in the editor)
 
 1. **Get the UE5 mannequin skeleton** if the project doesn't have it yet: Content Browser > **+ Add** > **Add Feature or Content Pack** > **Third Person** > **Add to Project**. This adds `SK_Mannequin` plus walk/run animations we can reuse.
 2. In the Content Browser make a folder `Content/Heroes/Fighter` (or `Assassin`, ...).
-3. Drag the hero's `.fbx` from `FBX Files/...` into that folder. In the import dialog:
+3. Drag the hero's `.fbx` from `Assets/<class>/...` into that folder. In the import dialog:
    - **Skeleton**: pick `SK_Mannequin`. This lets the hero share animations with the other heroes.
    - Tick **Import Animations** so the animations Meshy baked into the FBX come in too.
    - Click **Import All**.
