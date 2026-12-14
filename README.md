@@ -21,14 +21,18 @@ OOP final project by Syed Hassan Abbas and Rayyan Waqas Aman.
 
 ## Week 1: trying the two camera prototypes
 
-The repo has no maps yet, so make a quick test level:
+The main map is `Content/Maps/Alley` (editor startup map and game default map). It's a grey-box ("white block") lane, Blue base at -X and Red base at +X:
 
-1. **File > New Level > Basic**, then save it as `Content/Maps/Prototype`.
-2. Scale the floor up (e.g. 20 x 4 x 1) so it looks like an alley. Add a few cubes as walls and cover.
-3. **Place Actors > Nav Mesh Bounds Volume**: drag it over the whole floor. Press **P** to check that the floor turns green (needed for click-to-move).
-4. Place 2 **Player Starts** at opposite ends. In Details set **Player Start Tag** to `Blue` on one and `Red` on the other.
-5. **Edit > Project Settings > Maps & Modes**: set Editor Startup Map and Game Default Map to `Prototype`. The default Game Mode is already `MobaGameMode`.
-6. Press **Play**.
+| What | X position (cm) | Notes |
+|---|---|---|
+| Spawn / fountain (Player Start `Blue` / `Red`) | ±9100 | inside the base, 3600 cm wide |
+| Core spot | ±8400 | big flat cylinder |
+| Final tower spot | ±7000 | guards the base entrance |
+| Inner tower spot | ±4400 | in the lane |
+| Outer tower spot | ±2200 | in the lane |
+| Mid lane | 0 | lane is 1800 cm wide, walls 400 cm high |
+
+The coloured cylinders (Outliner folder `Blockout/TowerSpots`) are only placeholders: when `ATower` / `ACore` exist, drop them on the same spots and delete the cylinders. Blockout materials live in `Content/Maps/Blockout`. The older `Content/Maps/protoype` test map is still there. Press **P** in the viewport to check the nav mesh (floor turns green), then **Play**.
 
 | | Top-down (default) | Third-person |
 |---|---|---|
