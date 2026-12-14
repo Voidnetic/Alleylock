@@ -11,7 +11,7 @@ Our heroes are made with **Meshy AI** and exported **rigged to the UE5 mannequin
 
 | Our class | Model | Source files in the repo | Status |
 |---|---|---|---|
-| Fighter | Cyber Ninja, with a katana | `Assets/fighter/model/` (`cyber_ninja.fbx` + 4 textures), `Assets/fighter/katana/` (`Katana D.fbx` + 4 textures) | made |
+| Fighter | Cyber Ninja, with a katana | `Assets/fighter/model/` (`cyber_ninja.fbx` + 4 textures), `Assets/fighter/katana/` (`Katana D.fbx` + 4 textures) | **done**: imported and animated (see section 7). Katana not attached yet |
 | Assassin | | | to do |
 | Mage | Storm Technomancer (see section 6) | | to do |
 | Tank | | | to do |
@@ -54,7 +54,7 @@ Animation sources, best first:
 
 ## 4. The C++ animation base class (`UHeroAnimInstance`, yours)
 
-Create it as a C++ class deriving from `UAnimInstance` in `Source/Alleylock/Animation/`. In `NativeUpdateAnimation` read from the hero:
+**Done:** `Source/Alleylock/Animation/HeroAnimInstance.h/.cpp`. Each frame, `NativeUpdateAnimation` reads from the hero:
 
 ```cpp
 const AHero* Hero = Cast<AHero>(TryGetPawnOwner());
@@ -63,7 +63,7 @@ bIsDead    = !Hero->IsAlive();
 bIsStunned = Hero->IsStunned();
 ```
 
-Expose `Speed`, `bIsDead`, `bIsStunned` as `UPROPERTY(BlueprintReadOnly)`. Then each hero's Animation Blueprint uses `UHeroAnimInstance` as its parent class. Its AnimGraph is: State machine (Idle/Jog blend space) -> **Slot 'DefaultSlot'** -> Output Pose. The Slot node is what lets montages play.
+It exposes `Speed`, `bIsMoving`, `bIsDead`, `bIsStunned` as `BlueprintReadOnly`. Each hero's Animation Blueprint uses `HeroAnimInstance` as its parent class. Its AnimGraph is: Idle/Walk/Run blend space (on `Speed`) -> **Slot 'DefaultSlot'** -> Output Pose. The Slot node is what lets montages play.
 
 If all heroes share `SK_Mannequin`, one Animation Blueprint can be reused; only the montages differ per hero.
 
@@ -114,6 +114,32 @@ Only if Meshy's casts look wrong, try these packs made for the UE5 mannequin:
 - **RapaMotion "Mage Samples"**: free on itch.io, about 10 mage/spell-casting animations, UE5 mannequin compatible.
 - **Rokoko free magic animations**: free spell-casting mocap with Unreal skeleton exports.
 - Paid, if we ever need more: "Spell/Magic Combat Animation V1" on Fab (227 UE5-mannequin spell animations).
+
+## 7. The Fighter (done, use it as the template)
+
+Everything is in `Content/Heros/Fighter/` (note the folder is spelled `Heros`).
+
+| Asset | What it is |
+|---|---|
+| `cyber_ninja` | skeletal mesh, own skeleton `cyber_ninja_Skeleton` (not `SK_Mannequin`) |
+| `BS_Fighter_Move` | Blend Space 1D on `Speed` (0-500): `Idle_8` at 0, `Walking` at 200, `Lean_Forward_Sprint_inplace` at 500. 500 = Fighter MoveSpeed |
+| `ABP_Fighter` | parent `HeroAnimInstance`. AnimGraph: `Speed` -> Blendspace Player `BS_Fighter_Move` -> Slot 'DefaultSlot' -> Output Pose |
+| `BP_Fighter` | child of `Fighter`; Mesh = `cyber_ninja`, Anim Class = `ABP_Fighter` |
+
+Montages (all on DefaultSlot, set in `BP_Fighter` > Class Defaults > Hero > Animation):
+
+| Slot | Ability | Montage | Animation | Play rate |
+|---|---|---|---|---|
+| Basic attack | | `AM_Fighter_Attack` | Left_Slash | 2.5x |
+| Q | Lunge | `AM_Fighter_Q` | Left_Slash | 2.5x |
+| W | Cleave | `AM_Fighter_W` | Sweeping_Kick | 2x |
+| E | Battle Cry | `AM_Fighter_E` | Idle_03 | 2x |
+| R | Decimate | `AM_Fighter_R` | Basic_Jump | 4x |
+| Death | | `AM_Fighter_Death` | Dead | 1x, **Enable Auto Blend Out** off so the body stays down |
+
+`BP_MobaGameMode` uses `BP_Fighter` for Fighter (Hero Classes) and as Player 1 Hero. The game mode is only used on maps that pick it in **World Settings > GameMode Override** (`protoype` does). On a new or untitled level the plain C++ Fighter spawns with no model.
+
+For the next hero: copy this setup. With a different skeleton you need its own blend space and ABP. The ABP is quick to rebuild: open it, right-click the AnimGraph, add the Blendspace Player, the `Speed` getter and **Slot 'DefaultSlot'**, and connect them to Output Pose.
 
 ## Notes
 
