@@ -63,7 +63,7 @@ bIsDead    = !Hero->IsAlive();
 bIsStunned = Hero->IsStunned();
 ```
 
-It exposes `Speed`, `bIsMoving`, `bIsDead`, `bIsStunned` as `BlueprintReadOnly`. Each hero's Animation Blueprint uses `HeroAnimInstance` as its parent class. Its AnimGraph is: Idle/Walk/Run blend space (on `Speed`) -> **Slot 'DefaultSlot'** -> Output Pose. The Slot node is what lets montages play.
+It exposes `Speed`, `bIsMoving`, `bIsDead`, `bIsStunned` as `BlueprintReadOnly`. Each hero's Animation Blueprint uses `HeroAnimInstance` as its parent class. Its AnimGraph is: idle/run locomotion (see section 7) -> **Slot 'DefaultSlot'** -> Output Pose. The Slot node is what lets montages play.
 
 If all heroes share `SK_Mannequin`, one Animation Blueprint can be reused; only the montages differ per hero.
 
@@ -122,8 +122,8 @@ Everything is in `Content/Heros/Fighter/` (note the folder is spelled `Heros`).
 | Asset | What it is |
 |---|---|
 | `cyber_ninja` | skeletal mesh, own skeleton `cyber_ninja_Skeleton` (not `SK_Mannequin`) |
-| `BS_Fighter_Move` | Blend Space 1D on `Speed` (0-500): `Idle_8` at 0, `Walking` at 200, `Lean_Forward_Sprint_inplace` at 500. 500 = Fighter MoveSpeed |
-| `ABP_Fighter` | parent `HeroAnimInstance`. AnimGraph: `Speed` -> Blendspace Player `BS_Fighter_Move` -> Slot 'DefaultSlot' -> Output Pose |
+| `BS_Fighter_Move` | Blend Space 1D on `Speed` (idle / walk / sprint). **Not used**: in game it gave a T-pose (see below) |
+| `ABP_Fighter` | parent `HeroAnimInstance`. AnimGraph: **Blend Poses by bool** on `Is Moving` (True = Play `Lean_Forward_Sprint_inplace`, False = Play `Idle_8`, both looping, 0.2 s blend) -> Slot 'DefaultSlot' -> Output Pose |
 | `BP_Fighter` | child of `Fighter`; Mesh = `cyber_ninja`, Anim Class = `ABP_Fighter` |
 
 Montages (all on DefaultSlot, set in `BP_Fighter` > Class Defaults > Hero > Animation):
@@ -139,7 +139,9 @@ Montages (all on DefaultSlot, set in `BP_Fighter` > Class Defaults > Hero > Anim
 
 `BP_MobaGameMode` uses `BP_Fighter` for Fighter (Hero Classes) and as Player 1 Hero. The game mode is only used on maps that pick it in **World Settings > GameMode Override** (`protoype` does). On a new or untitled level the plain C++ Fighter spawns with no model.
 
-For the next hero: copy this setup. With a different skeleton you need its own blend space and ABP. The ABP is quick to rebuild: open it, right-click the AnimGraph, add the Blendspace Player, the `Speed` getter and **Slot 'DefaultSlot'**, and connect them to Output Pose.
+For the next hero: copy this setup. With a different skeleton you need its own blend space and ABP. The ABP is quick to rebuild: open it, right-click the AnimGraph, add **Blend Poses by bool**, a Play node for the idle and one for the run, a **Get Is Moving** and **Slot 'DefaultSlot'**, and connect them to Output Pose. Use in-place run animations (`_inplace`), or the hero slides.
+
+Why no blend space: the Fighter T-posed while idle and moving even though each clip played fine on its own, which means `BS_Fighter_Move` was outputting the reference pose. If you want walk/run blending later, make a fresh Blend Space 1D in the editor (right-click > Animation > Blend Space 1D), drag the clips onto it by hand, and check its preview animates before using it.
 
 ## Notes
 
