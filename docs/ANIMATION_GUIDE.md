@@ -125,7 +125,7 @@ Everything is in `Content/Heros/Fighter/` (note the folder is spelled `Heros`).
 |---|---|
 | `cyber_ninja` | skeletal mesh, own skeleton `cyber_ninja_Skeleton` (not `SK_Mannequin`) |
 | `BS_Fighter_Move` | Blend Space 1D on `Speed` (idle / walk / sprint). **Not used**: in game it gave a T-pose (see below) |
-| `ABP_Fighter` | parent `HeroAnimInstance`. AnimGraph: **Blend Poses by bool** on `Is Moving` (True = Play `Lean_Forward_Sprint_inplace`, False = Play `Idle_8`, both looping, 0.2 s blend) -> Slot 'DefaultSlot' -> Output Pose |
+| `ABP_Fighter` | parent `HeroAnimInstance`. AnimGraph: **Blend Poses by bool** on `Is Moving` (True = Play `Run/Run_Forward_Fighter`, False = Play `Idle_8`, both looping, 0.2 s blend) -> Slot 'DefaultSlot' -> Output Pose |
 | `BP_Fighter` | child of `Fighter`; Mesh = `cyber_ninja`, Anim Class = `ABP_Fighter` |
 
 Montages (all on DefaultSlot, set in `BP_Fighter` > Class Defaults > Hero > Animation):
@@ -148,7 +148,9 @@ Use a retargeted copy instead. `Content/Heros/Fighter/Retarget/` has IK Rigs for
 1. Right-click the anim > **Retarget Animations**.
 2. Pick `RTG_Mannequin_to_Fighter` and export into `Dash/`.
 3. The retargeter still writes the mannequin's pelvis offset and scale, and the thigh offsets, into the copy. Open the new anim and reset the translation and scale tracks of `pelvis`, `spine_01`, `thigh_l` and `thigh_r` to the bind pose. `Dash_Forward_Fighter` was fixed this way with a Python script: every bone's translation and scale set to `cyber_ninja_Skeleton`'s reference pose, rotations kept.
-4. Right-click the anim > **Create > Create AnimMontage**.
+4. Right-click the anim > **Create > Create AnimMontage** (only for abilities; a looping run goes straight into the ABP's Play node).
+
+Run: `Content/Heros/Fighter/Run/` has `MM_Run_Fwd` (Epic's mannequin run, copied from MoverExamples) and `Run_Forward_Fighter`, its retargeted and fixed copy, made the same way as the dash. `ABP_Fighter` plays it while moving, in place of Meshy's `Lean_Forward_Sprint_inplace` (still in the folder if you want it back: open `ABP_Fighter`, click the run Play node, change **Sequence**). Because the bone translations are reset, the run is in place and has no pelvis bob. If the feet look like they slide, change the Play node's **Play Rate**.
 
 `BP_MobaGameMode` uses `BP_Fighter` for Fighter (Hero Classes) and as Player 1 Hero. The game mode is only used on maps that pick it in **World Settings > GameMode Override** (`protoype` does). On a new or untitled level the plain C++ Fighter spawns with no model.
 
