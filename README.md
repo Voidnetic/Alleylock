@@ -59,7 +59,7 @@ Without split-screen, a **bot** plays Player 2: a Red hero that spawns on the Re
 - **The bot is currently OFF**: **Spawn Bot Opponent** is unticked in `Content/Game/BP_MobaGameMode` (Class Defaults > Match > Bot). Tick it again to bring the bot back. With **Spawn Second Local Player** ticked there is no bot either.
 - To make it easier or harder, make a Blueprint child of `HeroBotController` and change **Min Time Between Casts**, **Aggro Range** or **Retreat Health Ratio**, then set it as **Bot Controller Class** in the game mode Blueprint.
 
-**Bases heal:** standing near your own Player Start (12 m) heals 10% of max health and mana per second, but only once you haven't taken damage for 5 seconds (no healing mid-fight). If you chase the bot into its base it fights back.
+**Bases heal:** standing near your own Player Start (12 m) heals 10% of max health and mana per second, but only once you haven't taken damage for 8 seconds (no healing mid-fight). If you chase the bot into its base it fights back.
 
 ### Testing abilities against a dummy
 

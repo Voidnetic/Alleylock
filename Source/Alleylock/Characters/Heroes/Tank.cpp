@@ -14,7 +14,7 @@ ATank::ATank()
 	BaseStats.AttackDamage = 55.f;
 	BaseStats.AbilityPower = 0.f;
 	BaseStats.Armor        = 45.f;
-	BaseStats.AttackSpeed  = 0.65f;
+	BaseStats.AttackSpeed  = 0.8f;
 	BaseStats.AttackRange  = 175.f;
 	BaseStats.MoveSpeed    = 480.f;
 

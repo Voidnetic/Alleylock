@@ -175,6 +175,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (EditCondition = "bRangedBasicAttack"))
 	TSubclassOf<AProjectile> BasicAttackProjectileClass;
 
+	/** When chasing a target, walk until it is this far inside attack range (so a small step back doesn't break range). */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (ClampMin = "0"))
+	float ChaseStopInset = 30.f;
+
+	/** Once in range, keep swinging while the target is at most this far past attack range (no stop-start stutter). */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (ClampMin = "0"))
+	float AttackRangeLeeway = 30.f;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Rewards", meta = (ClampMin = "0"))
 	int32 HeroGoldBounty = 300;
 
@@ -231,4 +239,5 @@ private:
 	TWeakObjectPtr<AActor> AttackTarget;
 	double NextAttackTime = 0.0;
 	double LastChaseTime = -1.0;
+	bool bChasingAttackTarget = false;
 };

@@ -15,7 +15,7 @@ AFighter::AFighter()
 	BaseStats.AttackDamage = 65.f;
 	BaseStats.AbilityPower = 0.f;
 	BaseStats.Armor        = 35.f;
-	BaseStats.AttackSpeed  = 0.7f;
+	BaseStats.AttackSpeed  = 0.9f;
 	BaseStats.AttackRange  = 175.f;
 	BaseStats.MoveSpeed    = 500.f;
 

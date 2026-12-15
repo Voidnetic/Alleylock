@@ -15,7 +15,7 @@ AMage::AMage()
 	BaseStats.AttackDamage = 50.f;
 	BaseStats.AbilityPower = 50.f;
 	BaseStats.Armor        = 20.f;
-	BaseStats.AttackSpeed  = 0.65f;
+	BaseStats.AttackSpeed  = 0.85f;
 	BaseStats.AttackRange  = 600.f;
 	BaseStats.MoveSpeed    = 490.f;
 

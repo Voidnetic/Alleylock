@@ -146,7 +146,7 @@ protected:
 
 	/** No base healing until this many seconds after the hero last took damage (no healing mid-fight). */
 	UPROPERTY(EditAnywhere, Category = "Match|Base", meta = (ClampMin = "0"))
-	float BaseHealCombatDelay = 5.f;
+	float BaseHealCombatDelay = 8.f;
 
 	/** Class used by PickHero for each hero type. Point these at the BP_ heroes once they have models. */
 	UPROPERTY(EditAnywhere, Category = "Match")

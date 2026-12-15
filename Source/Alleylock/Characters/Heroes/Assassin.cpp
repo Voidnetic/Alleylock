@@ -14,7 +14,7 @@ AAssassin::AAssassin()
 	BaseStats.AttackDamage = 70.f;
 	BaseStats.AbilityPower = 0.f;
 	BaseStats.Armor        = 25.f;
-	BaseStats.AttackSpeed  = 0.75f;
+	BaseStats.AttackSpeed  = 1.0f;
 	BaseStats.AttackRange  = 175.f;
 	BaseStats.MoveSpeed    = 540.f;
 

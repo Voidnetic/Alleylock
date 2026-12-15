@@ -193,12 +193,14 @@ void AHero::SetAttackTarget(AActor* Target)
 	{
 		AttackTarget = Target;
 		LastChaseTime = -1.0; // start chasing straight away
+		bChasingAttackTarget = true;
 	}
 }
 
 void AHero::ClearAttackTarget()
 {
 	AttackTarget.Reset();
+	bChasingAttackTarget = false;
 }
 
 void AHero::UpdateBasicAttack()
@@ -227,9 +229,16 @@ void AHero::UpdateBasicAttack()
 		- GetCapsuleComponent()->GetScaledCapsuleRadius()
 		- Target->GetSimpleCollisionRadius();
 
-	if (EdgeDistance > Stats.AttackRange)
+	// Two thresholds so the hero doesn't stop-start at the range edge: while chasing it closes
+	// in a little past the edge; once swinging it keeps going until the target is clearly out.
+	const float Reach = bChasingAttackTarget
+		? FMath::Max(0.f, Stats.AttackRange - ChaseStopInset)
+		: Stats.AttackRange + AttackRangeLeeway;
+
+	if (EdgeDistance > Reach)
 	{
 		// Out of range: walk toward it, re-pathing a few times a second as it moves.
+		bChasingAttackTarget = true;
 		if (MyController && Now - LastChaseTime > 0.25)
 		{
 			UAIBlueprintHelperLibrary::SimpleMoveToActor(MyController, Target);
@@ -238,10 +247,14 @@ void AHero::UpdateBasicAttack()
 		return;
 	}
 
-	// In range: stop, face it, and swing when the attack timer allows.
-	if (MyController)
+	// In range: stop (once, when the chase ends), face it, and swing when the attack timer allows.
+	if (bChasingAttackTarget)
 	{
-		MyController->StopMovement();
+		bChasingAttackTarget = false;
+		if (MyController)
+		{
+			MyController->StopMovement();
+		}
 	}
 	SetActorRotation((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D().Rotation());
 
