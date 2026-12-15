@@ -95,10 +95,10 @@ The game passes each effect two user parameters: `User.Colour` (the Effect Colou
 |---|---|---|---|
 | Q Lunge | `NS_Fighter_DashTrail` (glowing ribbon with a hot core, shedding spark streaks) | `NS_Fighter_SlashBurst` (flash, spark streaks and a ring sized to the hit area) | deep blue |
 | W Cleave | | `NS_Fighter_Cleave` (three blade arcs that swing a full circle at the hit radius, plus a flash and sparks) | deep blue |
-| E Battle Cry | `NS_Fighter_BattleCry` (flash, ember streaks and a shockwave ring) | | orange |
-| R Decimate (ult) | `NS_Fighter_UltTrail` (charge-up flash and ring, wide trail, two spiralling ribbons, sparks) | `NS_Fighter_UltImpact` (two flashes, a pillar of light, two shockwave rings, a spark storm, lingering embers) | violet |
+| E Battle Cry | `NS_Fighter_BattleCry` (flash, ember streaks and a shockwave ring) | | deep blue |
+| R Decimate (ult) | `NS_Fighter_UltTrail` (charge-up flash and ring, wide trail, two spiralling ribbons, sparks) | `NS_Fighter_UltImpact` (two flashes, a pillar of light, two shockwave rings, a spark storm, lingering embers) | deep blue |
 
-All the effects use two glow materials in the same folder: `M_VFX_GlowSprite` and `M_VFX_GlowRibbon`. They are unlit and translucent, with a deep-coloured edge and a bright core. To make an effect brighter or paler, raise the number in the **Color** line of an emitter's **Initialize Particle**. To make it deeper, lower that number.
+All the Fighter effects are blue with a red outline, like the Assassin's green with purple. They use `M_VFX_FighterSprite` and `M_VFX_FighterRibbon` (same folder): unlit and translucent, a bright blue core fading to a red edge. To change the outline colour, open one of them and change the **OutlineColour** parameter. The white-hot centre ribbons (the **Core** and **Inner** emitters) keep the plain glow materials `M_VFX_GlowSprite` / `M_VFX_GlowRibbon`, which the sword wave and some Assassin effects also use. To make an effect brighter or paler, raise the number in the **Color** line of an emitter's **Initialize Particle**. To make it deeper, lower that number.
 
 **Assassin effects** (all in `/Game/Heros/Assassin/VFX/`, poison green with a purple outline):
 
