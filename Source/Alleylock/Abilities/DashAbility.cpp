@@ -87,3 +87,12 @@ void UDashAbility::FinishDash()
 	}
 	DrawDebugCircle(GetWorld(), Center, ArrivalRadius, 32, FColor::Orange, false, 0.4f, 0, 3.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
 }
+
+FAbilityAimPreview UDashAbility::GetAimPreview(const FVector& AimTarget) const
+{
+	// Range and path from the base class, plus the circle hit on landing.
+	FAbilityAimPreview Preview = Super::GetAimPreview(AimTarget);
+	Preview.TargetCentre = Preview.AimLineEnd;
+	Preview.TargetRadius = ArrivalRadius;
+	return Preview;
+}

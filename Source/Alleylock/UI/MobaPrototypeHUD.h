@@ -44,7 +44,32 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar")
 	FLinearColor RankDiamondColour = FLinearColor(1.f, 0.8f, 0.25f);
 
+	/** Range circle drawn around the hero while an ability key is held. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Aim Preview")
+	FLinearColor AimRangeColour = FLinearColor(1.f, 1.f, 1.f, 0.6f);
+
+	/** Aim line and hit area while the ability can be cast. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Aim Preview")
+	FLinearColor AimTargetColour = FLinearColor(0.3f, 0.9f, 1.f, 0.9f);
+
+	/** Aim line and hit area while the ability is on cooldown or you lack the mana. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Aim Preview")
+	FLinearColor AimBlockedColour = FLinearColor(1.f, 0.25f, 0.2f, 0.8f);
+
+	/** Line thickness of the preview (pixels). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Aim Preview", meta = (ClampMin = "1"))
+	float AimLineThickness = 2.5f;
+
 private:
+	/** While an ability key is held: its range, aim line and hit area, drawn on the ground. */
+	void DrawAimPreview(const class AMobaPlayerController* PC, const class AHero* Hero);
+
+	/** A circle lying flat on the ground (at height GroundZ), projected onto this player's screen. */
+	void DrawGroundCircle(const FVector& Centre, float Radius, float GroundZ, const FLinearColor& Colour, float Thickness);
+
+	/** A line between two ground points, projected onto this player's screen. */
+	void DrawGroundLine(const FVector& Start, const FVector& End, float GroundZ, const FLinearColor& Colour, float Thickness);
+
 	/** Q/W/E/R icons centred at the bottom of this player's screen. */
 	void DrawAbilityBar(const class AHero* Hero);
 

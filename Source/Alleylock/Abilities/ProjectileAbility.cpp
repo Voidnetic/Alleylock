@@ -45,3 +45,13 @@ bool UProjectileAbility::Activate(const FVector& AimTarget)
 	Projectile->Launch(Params);
 	return true;
 }
+
+FAbilityAimPreview UProjectileAbility::GetAimPreview(const FVector& AimTarget) const
+{
+	FAbilityAimPreview Preview = Super::GetAimPreview(AimTarget);
+	if (const AHero* Hero = GetOwnerHero())
+	{
+		Preview.AimLineEnd = Hero->GetActorLocation() + GetAimDirection(AimTarget) * Range;
+	}
+	return Preview;
+}

@@ -28,6 +28,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Area", meta = (ClampMin = "0"))
 	float Delay = 0.f;
 
+	/** The circle that gets hit: around the hero, or at the aim point inside the range. */
+	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const override;
+
 protected:
 	virtual bool Activate(const FVector& AimTarget) override;
 

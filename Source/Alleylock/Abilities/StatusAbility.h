@@ -21,6 +21,12 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Status")
 	bool bTargetSelf = true;
 
+	/** Self-buffs: a ring around the hero. Otherwise the range and where it looks for an enemy. */
+	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const override;
+
+	/** How far from the aim point it looks for an enemy before falling back to the nearest one in range. */
+	static constexpr float AimSnapRadius = 300.f;
+
 protected:
 	virtual bool Activate(const FVector& AimTarget) override;
 };

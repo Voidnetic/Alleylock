@@ -124,7 +124,7 @@ void AMobaPlayerController::RequestBasicAttack(AActor* Target)
 	}
 }
 
-void AMobaPlayerController::RequestAbility(int32 Slot)
+void AMobaPlayerController::PressAbility(int32 Slot)
 {
 	AHero* Hero = GetHero();
 	if (!Hero || !ControlScheme || !IsMatchInProgress())
@@ -139,10 +139,36 @@ void AMobaPlayerController::RequestAbility(int32 Slot)
 	}
 
 	const UAbility* Ability = Hero->GetAbility(Slot);
-	if (Ability && !Ability->IsLearned())
+	if (!Ability)
+	{
+		return;
+	}
+	if (!Ability->IsLearned())
 	{
 		ShowMessage(FText::Format(INVTEXT("{0} not learned yet: hold Ctrl (gamepad: LB) and press the key to learn it"),
 			Ability->AbilityName), FColor::Orange);
+		return;
+	}
+
+	// Aim until the key comes back up (pressing another ability key switches to that one).
+	AimingSlot = Slot;
+}
+
+void AMobaPlayerController::ReleaseAbility(int32 Slot)
+{
+	if (AimingSlot != Slot)
+	{
+		return; // this key wasn't aiming (not learned, used to rank up, or another key took over)
+	}
+	AimingSlot = INDEX_NONE;
+	CastAbility(Slot);
+}
+
+void AMobaPlayerController::CastAbility(int32 Slot)
+{
+	AHero* Hero = GetHero();
+	if (!Hero || !ControlScheme || !IsMatchInProgress())
+	{
 		return;
 	}
 	if (!Hero->TryActivateAbility(Slot, ControlScheme->GetAimTarget()) && GEngine)

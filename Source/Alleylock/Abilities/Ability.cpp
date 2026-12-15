@@ -158,3 +158,13 @@ FVector UAbility::ClampToRange(const FVector& AimTarget) const
 	const float Distance = FMath::Min(FVector::Dist2D(Origin, AimTarget), Range);
 	return Origin + GetAimDirection(AimTarget) * Distance;
 }
+
+FAbilityAimPreview UAbility::GetAimPreview(const FVector& AimTarget) const
+{
+	// Default: the range, and a line to where the ability would be aimed.
+	FAbilityAimPreview Preview;
+	Preview.RangeRadius = Range;
+	Preview.bShowAimLine = true;
+	Preview.AimLineEnd = ClampToRange(AimTarget);
+	return Preview;
+}

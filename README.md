@@ -40,7 +40,7 @@ The coloured cylinders (Outliner folder `Blockout/TowerSpots`) are only placehol
 | Look | fixed camera | Mouse |
 | Zoom camera in / out | Mouse wheel | Mouse wheel |
 | Basic attack | Right-click an enemy | Left mouse |
-| Abilities | Q W E (aim at cursor) | Q E R (aim at crosshair) |
+| Abilities | hold Q W E to aim at cursor, release to cast | hold Q E R to aim at crosshair, release to cast |
 | Ultimate | R | F |
 | Learn / upgrade ability | Ctrl + Q/W/E/R | Ctrl + Q/E/R/F |
 | Gamepad (Player 2) | L-stick move, R-stick aim, A/RT attack, X/Y/B abilities, RB ultimate, LB + button learn | L-stick move, R-stick look, A/RT attack, X/Y/B abilities, RB ultimate, LB + button learn |
@@ -67,7 +67,7 @@ You need an enemy to hit. Either:
 - **Dummy:** in the Content Browser open **C++ Classes > Alleylock > Characters > Heroes**, drag **Mage** (or any hero) into the level, and in Details set **Team** to `Red`. It stands still and can be attacked, stunned and killed, and it respawns.
 - **Second player:** turn on split-screen (below). Player 2 is a Red Mage.
 
-Right-click the enemy to walk up and basic-attack it. Q/W/E cast abilities toward the cursor, R the ultimate. The top-left of the screen shows health, mana and shield. The ability bar at the bottom shows Q/W/E/R: the icon is grey until the ability is learned and blue-ish when you lack the mana. While on cooldown a dark shade drains downward with the seconds left on top. A cyan **+** means a skill point can go into it, and the diamonds underneath show its rank (one bright diamond per rank, faint ones for ranks still to learn).
+Right-click the enemy to walk up and basic-attack it. Abilities are hold-to-aim: **hold** Q/W/E (or R for the ultimate) to see where it will go, and **release** to cast toward the cursor. While held, a white circle on the ground shows the ability's range and a cyan line/circle shows where it will land (dash: line + arrival circle; projectile: line to full range; ground area: the area circle; self-centred area or self-buff: a ring around the hero; target buff/debuff: the snap circle it picks a target from). The preview turns red when the ability is on cooldown or you don't have the mana. Each ability type draws its own shape by overriding `UAbility::GetAimPreview`. The top-left of the screen shows health, mana and shield. The ability bar at the bottom shows Q/W/E/R: the icon is grey until the ability is learned and blue-ish when you lack the mana. While on cooldown a dark shade drains downward with the seconds left on top. A cyan **+** means a skill point can go into it, and the diamonds underneath show its rank (one bright diamond per rank, faint ones for ranks still to learn).
 
 Ability icons: import the PNG into `Content/Heros/<Class>/Icons/` (Fighter's are there, imported from `Assets/fighter/ability/`), set **Compression Settings** = `UserInterface2D` and **Texture Group** = `UI`, then open the hero Blueprint (e.g. `BP_Fighter`) > **Class Defaults** > **Hero > Abilities**, expand each entry and set its **Icon**. An ability without an icon shows its name in a plain box. Area and dash hits are drawn as coloured circles (placeholders for Rayyan's effects). Dead heroes respawn at their team's Player Start after `4 + 1.5 x level` seconds.
 

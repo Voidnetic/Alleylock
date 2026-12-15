@@ -48,3 +48,23 @@ void UAreaAbility::Detonate(FVector Center)
 	}
 	DrawDebugCircle(GetWorld(), Center, Radius, 32, FColor::Red, false, 0.4f, 0, 4.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
 }
+
+FAbilityAimPreview UAreaAbility::GetAimPreview(const FVector& AimTarget) const
+{
+	FAbilityAimPreview Preview;
+	if (bCenteredOnSelf)
+	{
+		// Hits around the hero: only that circle matters.
+		if (const AHero* Hero = GetOwnerHero())
+		{
+			Preview.TargetCentre = Hero->GetActorLocation();
+			Preview.TargetRadius = Radius;
+		}
+		return Preview;
+	}
+
+	Preview = Super::GetAimPreview(AimTarget);
+	Preview.TargetCentre = Preview.AimLineEnd;
+	Preview.TargetRadius = Radius;
+	return Preview;
+}

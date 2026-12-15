@@ -9,6 +9,24 @@ class AHero;
 class UTexture2D;
 
 /**
+ * What the HUD draws on the ground while an ability key is held (before release casts it).
+ * All points are in world space; a radius of 0 means "don't draw that circle".
+ */
+struct FAbilityAimPreview
+{
+	/** Circle around the hero showing how far the ability reaches. */
+	float RangeRadius = 0.f;
+
+	/** Line from the hero to AimLineEnd (where it lands or how far it flies). */
+	bool bShowAimLine = false;
+	FVector AimLineEnd = FVector::ZeroVector;
+
+	/** Circle showing the area that gets hit. */
+	FVector TargetCentre = FVector::ZeroVector;
+	float TargetRadius = 0.f;
+};
+
+/**
  * Abstract base for every hero ability.
  *
  * OOP: ABSTRACTION + POLYMORPHISM. The hero holds TArray<UAbility*> and calls
@@ -80,6 +98,14 @@ public:
 
 	/** How close an enemy must be for this ability to hit it (the bot uses this). Area abilities override it. */
 	virtual float GetEffectiveRange() const { return Range; }
+
+	/**
+	 * Shapes the HUD draws while the player holds this ability's key and aims at AimTarget.
+	 * OOP: POLYMORPHISM. The base shows the range and a line to the (clamped) aim point;
+	 * each ability type overrides it to show its own shape (dash landing circle,
+	 * projectile path, area circle, self-buff ring). The HUD never checks the type.
+	 */
+	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const;
 
 	/** The hero that owns this ability (its Outer object). */
 	AHero* GetOwnerHero() const;

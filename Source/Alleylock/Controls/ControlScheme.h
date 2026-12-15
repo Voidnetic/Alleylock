@@ -123,6 +123,10 @@ private:
 	void OnAbility2Pressed();
 	void OnAbility3Pressed();
 	void OnAbility4Pressed();
+	void OnAbility1Released();
+	void OnAbility2Released();
+	void OnAbility3Released();
+	void OnAbility4Released();
 	void OnZoom(const FInputActionValue& Value);
 
 	UPROPERTY(Transient)

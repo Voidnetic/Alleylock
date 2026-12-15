@@ -22,6 +22,8 @@ struct FInputActionValue;
  *     1-4 or Up/Down arrows, D-pad up/down   choose a hero
  *     Enter / Space, gamepad A               lock in
  *
+ * Abilities: hold the key to see the range and where it will land, release to cast.
+ *
  * Also owns the shop controls, which work the same in every scheme:
  *     Ctrl + ability key / LB + X/Y/B learn or upgrade that ability (one skill point per level)
  *     B / gamepad View (Back)        open or close the shop
@@ -71,10 +73,17 @@ public:
 	void RequestBasicAttack(AActor* Target);
 
 	/**
-	 * Slot 0/1/2 = Q/W/E. Fires the hero's ability toward the scheme's aim point.
+	 * Ability key pressed. Slot 0/1/2/3 = Q/W/E/R. Starts aiming: the HUD shows the
+	 * ability's range and target while the key is held, and releasing it casts.
 	 * With Ctrl (keyboard) or LB (gamepad) held, spends a skill point on it instead.
 	 */
-	void RequestAbility(int32 Slot);
+	void PressAbility(int32 Slot);
+
+	/** Ability key released: casts toward the scheme's aim point if this slot was being aimed. */
+	void ReleaseAbility(int32 Slot);
+
+	/** Slot whose key is held down (aim preview shown), or INDEX_NONE. */
+	int32 GetAimingSlot() const { return AimingSlot; }
 
 	/** Called by the game mode when a core falls: closes the shop and freezes the hero. */
 	void OnMatchEnded(ETeam WinningTeam);
@@ -173,6 +182,12 @@ private:
 	bool IsLevelUpModifierHeld() const;
 
 	void RequestRankUp(int32 Slot);
+
+	/** Fires the ability toward the scheme's aim point. */
+	void CastAbility(int32 Slot);
+
+	/** See GetAimingSlot(). */
+	int32 AimingSlot = INDEX_NONE;
 
 	/** Shared by PickHero / PickHeroP2. PlayerIndex 0 = Player 1, 1 = Player 2. */
 	void PickHeroForPlayer(const FString& HeroName, int32 PlayerIndex);

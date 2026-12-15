@@ -22,6 +22,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Projectile")
 	TSubclassOf<AProjectile> ProjectileClass;
 
+	/** The projectile always flies its full range, so the line goes all the way out. */
+	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const override;
+
 protected:
 	virtual bool Activate(const FVector& AimTarget) override;
 };

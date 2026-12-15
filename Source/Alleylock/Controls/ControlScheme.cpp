@@ -46,6 +46,11 @@ void UControlScheme::Activate(AMobaPlayerController* InController, UEnhancedInpu
 	BindInput(AbilityActions[1], ETriggerEvent::Started, this, &UControlScheme::OnAbility2Pressed);
 	BindInput(AbilityActions[2], ETriggerEvent::Started, this, &UControlScheme::OnAbility3Pressed);
 	BindInput(AbilityActions[3], ETriggerEvent::Started, this, &UControlScheme::OnAbility4Pressed);
+	// Holding an ability key aims (the HUD shows its range); releasing it casts.
+	BindInput(AbilityActions[0], ETriggerEvent::Completed, this, &UControlScheme::OnAbility1Released);
+	BindInput(AbilityActions[1], ETriggerEvent::Completed, this, &UControlScheme::OnAbility2Released);
+	BindInput(AbilityActions[2], ETriggerEvent::Completed, this, &UControlScheme::OnAbility3Released);
+	BindInput(AbilityActions[3], ETriggerEvent::Completed, this, &UControlScheme::OnAbility4Released);
 	BindInput(ZoomAction, ETriggerEvent::Triggered, this, &UControlScheme::OnZoom);
 
 	BindActions();    // virtual: subclass binds its own actions
@@ -130,10 +135,14 @@ void UControlScheme::OnBasicAttackPressed()
 	}
 }
 
-void UControlScheme::OnAbility1Pressed() { if (AMobaPlayerController* PC = Controller.Get()) { PC->RequestAbility(0); } }
-void UControlScheme::OnAbility2Pressed() { if (AMobaPlayerController* PC = Controller.Get()) { PC->RequestAbility(1); } }
-void UControlScheme::OnAbility3Pressed() { if (AMobaPlayerController* PC = Controller.Get()) { PC->RequestAbility(2); } }
-void UControlScheme::OnAbility4Pressed() { if (AMobaPlayerController* PC = Controller.Get()) { PC->RequestAbility(3); } }
+void UControlScheme::OnAbility1Pressed() { if (AMobaPlayerController* PC = Controller.Get()) { PC->PressAbility(0); } }
+void UControlScheme::OnAbility2Pressed() { if (AMobaPlayerController* PC = Controller.Get()) { PC->PressAbility(1); } }
+void UControlScheme::OnAbility3Pressed() { if (AMobaPlayerController* PC = Controller.Get()) { PC->PressAbility(2); } }
+void UControlScheme::OnAbility4Pressed() { if (AMobaPlayerController* PC = Controller.Get()) { PC->PressAbility(3); } }
+void UControlScheme::OnAbility1Released() { if (AMobaPlayerController* PC = Controller.Get()) { PC->ReleaseAbility(0); } }
+void UControlScheme::OnAbility2Released() { if (AMobaPlayerController* PC = Controller.Get()) { PC->ReleaseAbility(1); } }
+void UControlScheme::OnAbility3Released() { if (AMobaPlayerController* PC = Controller.Get()) { PC->ReleaseAbility(2); } }
+void UControlScheme::OnAbility4Released() { if (AMobaPlayerController* PC = Controller.Get()) { PC->ReleaseAbility(3); } }
 
 float UControlScheme::GetZoomedDistance(float Default) const
 {

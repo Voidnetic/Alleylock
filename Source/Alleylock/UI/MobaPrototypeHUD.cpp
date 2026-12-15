@@ -5,6 +5,7 @@
 #include "Combat/StatusComponent.h"
 #include "Controls/ControlScheme.h"
 #include "CanvasItem.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "EngineUtils.h"
@@ -140,6 +141,7 @@ void AMobaPrototypeHUD::DrawHUD()
 
 	if (const AHero* Hero = PC->GetHero())
 	{
+		DrawAimPreview(PC, Hero);
 		DrawAbilityBar(Hero);
 
 		if (Hero->GetSkillPoints() > 0)
@@ -150,6 +152,63 @@ void AMobaPrototypeHUD::DrawHUD()
 	}
 
 	DrawMatchStatus(PC);
+}
+
+void AMobaPrototypeHUD::DrawAimPreview(const AMobaPlayerController* PC, const AHero* Hero)
+{
+	const UControlScheme* Scheme = PC->GetControlScheme();
+	const UAbility* Ability = Hero->GetAbility(PC->GetAimingSlot());
+	if (!Scheme || !Ability || !Hero->IsAlive())
+	{
+		return;
+	}
+
+	// Each ability type says what to show (virtual GetAimPreview); the HUD just draws it.
+	const FAbilityAimPreview Preview = Ability->GetAimPreview(Scheme->GetAimTarget());
+	const FVector HeroLocation = Hero->GetActorLocation();
+	const float GroundZ = HeroLocation.Z - Hero->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f;
+	const bool bCanCast = Ability->IsReady() && Hero->GetMana() >= Ability->ManaCost;
+	const FLinearColor TargetColour = bCanCast ? AimTargetColour : AimBlockedColour;
+
+	if (Preview.RangeRadius > 0.f)
+	{
+		DrawGroundCircle(HeroLocation, Preview.RangeRadius, GroundZ, AimRangeColour, AimLineThickness);
+	}
+	if (Preview.bShowAimLine)
+	{
+		DrawGroundLine(HeroLocation, Preview.AimLineEnd, GroundZ, TargetColour, AimLineThickness + 1.f);
+	}
+	if (Preview.TargetRadius > 0.f)
+	{
+		DrawGroundCircle(Preview.TargetCentre, Preview.TargetRadius, GroundZ, TargetColour, AimLineThickness);
+	}
+}
+
+void AMobaPrototypeHUD::DrawGroundCircle(const FVector& Centre, float Radius, float GroundZ, const FLinearColor& Colour, float Thickness)
+{
+	constexpr int32 NumSegments = 48;
+	FVector Previous;
+	for (int32 Index = 0; Index <= NumSegments; ++Index)
+	{
+		const float Angle = 2.f * PI * Index / NumSegments;
+		const FVector Point(Centre.X + Radius * FMath::Cos(Angle), Centre.Y + Radius * FMath::Sin(Angle), GroundZ);
+		if (Index > 0)
+		{
+			DrawGroundLine(Previous, Point, GroundZ, Colour, Thickness);
+		}
+		Previous = Point;
+	}
+}
+
+void AMobaPrototypeHUD::DrawGroundLine(const FVector& Start, const FVector& End, float GroundZ, const FLinearColor& Colour, float Thickness)
+{
+	const FVector ScreenStart = Project(FVector(Start.X, Start.Y, GroundZ), true);
+	const FVector ScreenEnd = Project(FVector(End.X, End.Y, GroundZ), true);
+	if (ScreenStart.Z <= 0.f || ScreenEnd.Z <= 0.f)
+	{
+		return; // behind the camera
+	}
+	DrawLine(ScreenStart.X, ScreenStart.Y, ScreenEnd.X, ScreenEnd.Y, Colour, Thickness);
 }
 
 void AMobaPrototypeHUD::DrawAbilityBar(const AHero* Hero)

@@ -136,10 +136,19 @@ Montages (all on DefaultSlot, set in `BP_Fighter` > Class Defaults > Hero > Anim
 | Q | Lunge | `AM_Fighter_Q` | Left_Slash | 2.5x |
 | W | Cleave | `AM_Fighter_W` | Sweeping_Kick | 2x |
 | E | Battle Cry | `AM_Fighter_E` | Idle_03 | 2x |
-| R | Decimate | `AM_Fighter_R` | Basic_Jump | 4x |
+| R | Decimate | `AM_Fighter_Dash` | `Dash_Forward_Fighter` (Epic's dash, retargeted) | 2.5x |
 | Death | | `AM_Fighter_Death` | Dead | 1x, **Enable Auto Blend Out** off so the body stays down |
 
-Dashes (not wired to an ability yet): `Content/Heros/Fighter/Dash/` has `MM_Dash_Forward/Backward/Left/Right` and a `_Montage` for each, copied from Epic's **MoverExamples** engine plugin (enabled in `Alleylock.uproject`; it also turns on Mover, ChaosMover and CableComponent). They stay on the plugin's `SK_Mannequin` skeleton. They play on the Fighter because `cyber_ninja_Skeleton` lists `SK_Mannequin` under **Compatible Skeletons**. Don't disable the plugin or these break. Use them for a dash or flash ability by setting the montage in `AbilityMontages`.
+(`AM_Fighter_R`, the old Basic_Jump version of R, is still in the folder if you want it back.)
+
+Dashes: `Content/Heros/Fighter/Dash/` has `MM_Dash_Forward/Backward/Left/Right` and a `_Montage` for each, copied from Epic's **MoverExamples** engine plugin (enabled in `Alleylock.uproject`; it also turns on Mover, ChaosMover and CableComponent). They stay on the plugin's `SK_Mannequin` skeleton. **Don't play these `MM_` montages on the Fighter directly.** `cyber_ninja_Skeleton` lists `SK_Mannequin` under **Compatible Skeletons**, but the Meshy rig is built differently: its pelvis is scaled x100, bone offsets are in metres, and the bone axes differ. That makes the mesh stretch into a huge blade mid-animation.
+
+Use a retargeted copy instead. `Content/Heros/Fighter/Retarget/` has IK Rigs for the mannequin (`IK_Mannequin`, from `SKM_Manny_Simple`) and the Fighter (`IK_Fighter`), plus the retargeter `RTG_Mannequin_to_Fighter`. To bring over another mannequin anim:
+
+1. Right-click the anim > **Retarget Animations**.
+2. Pick `RTG_Mannequin_to_Fighter` and export into `Dash/`.
+3. The retargeter still writes the mannequin's pelvis offset and scale, and the thigh offsets, into the copy. Open the new anim and reset the translation and scale tracks of `pelvis`, `spine_01`, `thigh_l` and `thigh_r` to the bind pose. `Dash_Forward_Fighter` was fixed this way with a Python script: every bone's translation and scale set to `cyber_ninja_Skeleton`'s reference pose, rotations kept.
+4. Right-click the anim > **Create > Create AnimMontage**.
 
 `BP_MobaGameMode` uses `BP_Fighter` for Fighter (Hero Classes) and as Player 1 Hero. The game mode is only used on maps that pick it in **World Settings > GameMode Override** (`protoype` does). On a new or untitled level the plain C++ Fighter spawns with no model.
 

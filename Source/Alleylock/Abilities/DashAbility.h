@@ -26,6 +26,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Dash")
 	float ArrivalRadius = 0.f;
 
+	/** Range, the dash path, and the circle hit on landing. */
+	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const override;
+
 protected:
 	virtual bool Activate(const FVector& AimTarget) override;
 
