@@ -115,6 +115,8 @@ All the Fighter effects are blue with a red outline, like the Assassin's green w
 
 An ability with no effect set still draws the old debug circles and lines. The first cast after opening the project can show nothing while "Preparing Shaders" is on screen; after that the effects appear. Dead heroes respawn at their team's Player Start after `4 + 1.5 x level` seconds.
 
+**Swords:** the Fighter holds the cyberblade (`BP_Fighter` > `CyberBlade` component, mesh `Content/Heros/Fighter/CyberBlade/SM_CyberBlade`, on the `weapon_r` socket). The Assassin holds the Fighter's old katana (`BP_Assassin` > `Katana`, a **Held Weapon** component, `Source/Alleylock/Animation/HeldWeaponComponent`). To give any hero a weapon: open its Blueprint, **Add** > **Held Weapon**, set its **Static Mesh** and **Hand Socket** (a bone such as `hand_r`), then move/turn it in the viewport so the grip sits in the hand. It attaches itself to that bone, so it follows every animation.
+
 To play a different hero, make a Blueprint child of `MobaGameMode` and change **Player 1 Hero** / **Player 2 Hero**.
 
 | Hero | HP (level 1, +per level) | Passive | Q | W | E | R (ultimate) |

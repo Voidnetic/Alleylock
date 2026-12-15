@@ -11,7 +11,7 @@ Our heroes are made with **Meshy AI** and exported **rigged to the UE5 mannequin
 
 | Our class | Model | Source files in the repo | Status |
 |---|---|---|---|
-| Fighter | Cyber Ninja, with a katana | `Assets/fighter/model/` (`cyber_ninja.fbx` + 4 textures), `Assets/fighter/katana/` (`Katana D.fbx` + 4 textures) | **done**: imported and animated (see section 7). Katana not attached yet |
+| Fighter | Cyber Ninja, with a cyberblade | `Assets/fighter/model/` (`cyber_ninja.fbx` + 4 textures), `Assets/fighter/cyberblade/` (Sketchfab FBX, imported to `Content/Heros/Fighter/CyberBlade/`) | **done**: imported and animated (see section 7). Holds the cyberblade (`CyberBlade` component on the `weapon_r` socket) |
 | Assassin | | | to do |
 | Mage | Storm Technomancer (see section 6) | | to do |
 | Tank | | | to do |
