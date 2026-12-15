@@ -18,6 +18,7 @@ public class Alleylock : ModuleRules
 			"EnhancedInput",     // input actions / mapping contexts
 			"AIModule",          // SimpleMoveToLocation (top-down click-to-move)
 			"NavigationSystem",  // nav mesh pathfinding
+			"Niagara",           // ability visual effects
 			"UMG",               // HUD widgets (Rayyan)
 			"Slate",
 			"SlateCore"

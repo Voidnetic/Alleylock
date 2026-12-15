@@ -21,8 +21,11 @@ bool UStatusAbility::Activate(const FVector& AimTarget)
 	if (bTargetSelf)
 	{
 		Hero->ApplyStatus(GetScaledStatus(), Hero);
-		DrawDebugCylinder(GetWorld(), Hero->GetActorLocation() - FVector(0, 0, 90), Hero->GetActorLocation() + FVector(0, 0, 90),
-			60.f, 16, FColor::Green, false, 0.5f);
+		if (!CastEffect) // the cast effect (an aura) replaces this placeholder
+		{
+			DrawDebugCylinder(GetWorld(), Hero->GetActorLocation() - FVector(0, 0, 90), Hero->GetActorLocation() + FVector(0, 0, 90),
+				60.f, 16, FColor::Green, false, 0.5f);
+		}
 		return true;
 	}
 
@@ -40,7 +43,14 @@ bool UStatusAbility::Activate(const FVector& AimTarget)
 
 	Hero->SetActorRotation((Target->GetActorLocation() - Hero->GetActorLocation()).GetSafeNormal2D().Rotation());
 	HitTarget(Target);
-	DrawDebugLine(GetWorld(), Hero->GetActorLocation(), Target->GetActorLocation(), FColor::Purple, false, 0.5f, 0, 3.f);
+	if (ImpactEffect)
+	{
+		SpawnImpactEffect(Target->GetActorLocation(), 80.f);
+	}
+	else
+	{
+		DrawDebugLine(GetWorld(), Hero->GetActorLocation(), Target->GetActorLocation(), FColor::Purple, false, 0.5f, 0, 3.f);
+	}
 	return true;
 }
 

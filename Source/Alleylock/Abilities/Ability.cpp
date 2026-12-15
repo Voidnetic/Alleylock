@@ -1,6 +1,9 @@
 #include "Abilities/Ability.h"
 #include "Characters/Hero.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
 
 bool UAbility::TryActivate(const FVector& AimTarget)
 {
@@ -17,7 +20,45 @@ bool UAbility::TryActivate(const FVector& AimTarget)
 
 	Hero->TrySpendMana(ManaCost);
 	CooldownEndTime = GetWorld()->GetTimeSeconds() + GetCurrentCooldown();
+	SpawnCastEffect();
 	return true;
+}
+
+void UAbility::SpawnCastEffect() const
+{
+	AHero* Hero = GetOwnerHero();
+	if (!CastEffect || !Hero)
+	{
+		return;
+	}
+
+	// Attached to the capsule, moved down to the feet, so trails and auras follow the hero.
+	const float HalfHeight = Hero->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	UNiagaraComponent* Effect = UNiagaraFunctionLibrary::SpawnSystemAttached(CastEffect, Hero->GetRootComponent(), NAME_None,
+		FVector(0.f, 0.f, -HalfHeight), FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, /*bAutoDestroy=*/true);
+	ConfigureEffect(Effect, GetEffectiveRange());
+}
+
+void UAbility::SpawnImpactEffect(const FVector& Location, float EffectRadius) const
+{
+	AHero* Hero = GetOwnerHero();
+	if (!ImpactEffect || !Hero)
+	{
+		return;
+	}
+
+	const FVector Ground = Location - FVector(0.f, 0.f, Hero->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	UNiagaraComponent* Effect = UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), ImpactEffect, Ground, Hero->GetActorRotation());
+	ConfigureEffect(Effect, EffectRadius);
+}
+
+void UAbility::ConfigureEffect(UNiagaraComponent* Effect, float EffectRadius) const
+{
+	if (Effect)
+	{
+		Effect->SetVariableLinearColor(TEXT("Colour"), EffectColour);
+		Effect->SetVariableFloat(TEXT("Radius"), EffectRadius);
+	}
 }
 
 float UAbility::GetCooldownRemaining() const

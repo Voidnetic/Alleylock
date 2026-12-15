@@ -46,7 +46,15 @@ void UAreaAbility::Detonate(FVector Center)
 	{
 		HitTarget(Enemy);
 	}
-	DrawDebugCircle(GetWorld(), Center, Radius, 32, FColor::Red, false, 0.4f, 0, 4.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
+	if (ImpactEffect)
+	{
+		SpawnImpactEffect(Center, Radius);
+	}
+	else
+	{
+		// No effect set (heroes still on placeholders): show the hit area.
+		DrawDebugCircle(GetWorld(), Center, Radius, 32, FColor::Red, false, 0.4f, 0, 4.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
+	}
 }
 
 FAbilityAimPreview UAreaAbility::GetAimPreview(const FVector& AimTarget) const

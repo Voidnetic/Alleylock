@@ -69,7 +69,23 @@ You need an enemy to hit. Either:
 
 Right-click the enemy to walk up and basic-attack it. Abilities are hold-to-aim: **hold** Q/W/E (or R for the ultimate) to see where it will go, and **release** to cast toward the cursor. While held, a white circle on the ground shows the ability's range and a cyan line/circle shows where it will land (dash: line + arrival circle; projectile: line to full range; ground area: the area circle; self-centred area or self-buff: a ring around the hero; target buff/debuff: the snap circle it picks a target from). The preview turns red when the ability is on cooldown or you don't have the mana. Each ability type draws its own shape by overriding `UAbility::GetAimPreview`. The top-left of the screen shows health, mana and shield. The ability bar at the bottom shows Q/W/E/R: the icon is grey until the ability is learned and blue-ish when you lack the mana. While on cooldown a dark shade drains downward with the seconds left on top. A cyan **+** means a skill point can go into it, and the diamonds underneath show its rank (one bright diamond per rank, faint ones for ranks still to learn).
 
-Ability icons: import the PNG into `Content/Heros/<Class>/Icons/` (Fighter's are there, imported from `Assets/fighter/ability/`), set **Compression Settings** = `UserInterface2D` and **Texture Group** = `UI`, then open the hero Blueprint (e.g. `BP_Fighter`) > **Class Defaults** > **Hero > Abilities**, expand each entry and set its **Icon**. An ability without an icon shows its name in a plain box. Area and dash hits are drawn as coloured circles (placeholders for Rayyan's effects). Dead heroes respawn at their team's Player Start after `4 + 1.5 x level` seconds.
+Ability icons: import the PNG into `Content/Heros/<Class>/Icons/` (Fighter's are there, imported from `Assets/fighter/ability/`), set **Compression Settings** = `UserInterface2D` and **Texture Group** = `UI`, then open the hero Blueprint (e.g. `BP_Fighter`) > **Class Defaults** > **Hero > Abilities**, expand each entry and set its **Icon**. An ability without an icon shows its name in a plain box.
+
+Ability effects (Niagara): every ability has three settings under **Hero > Abilities > (ability) > Ability|Effects**:
+- **Cast Effect**: plays at the hero's feet when the ability goes off and follows the hero (a dash trail or an aura).
+- **Impact Effect**: plays where the ability lands (dash arrival, area centre, status target).
+- **Effect Colour**: handed to both effects.
+
+The game passes each effect two user parameters: `User.Colour` (the Effect Colour) and `User.Radius` (the ability's hit radius). That way one effect asset can be reused at different sizes and colours. The Fighter's effects are in `Content/Heros/Fighter/VFX/`:
+
+| Ability | Cast Effect | Impact Effect | Effect Colour |
+|---|---|---|---|
+| Q Lunge | `NS_Fighter_DashTrail` (ribbon trail) | `NS_Fighter_SlashBurst` (sparks and a ring sized to the hit area) | blue |
+| W Cleave | | `NS_Fighter_Cleave` (a ribbon that swings a full circle at the hit radius, plus sparks) | blue |
+| E Battle Cry | `NS_Fighter_BattleCry` (embers rising and a shockwave ring) | | orange |
+| R Decimate | `NS_Fighter_DashTrail` | `NS_Fighter_SlashBurst` | violet-blue |
+
+An ability with no effect set still draws the old debug circles and lines. The first cast after opening the project can show nothing while "Preparing Shaders" is on screen; after that the effects appear. Dead heroes respawn at their team's Player Start after `4 + 1.5 x level` seconds.
 
 To play a different hero, make a Blueprint child of `MobaGameMode` and change **Player 1 Hero** / **Player 2 Hero**.
 

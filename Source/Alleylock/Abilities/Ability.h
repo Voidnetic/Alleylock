@@ -7,6 +7,7 @@
 
 class AHero;
 class UTexture2D;
+class UNiagaraSystem;
 
 /**
  * What the HUD draws on the ground while an ability key is held (before release casts it).
@@ -142,6 +143,23 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Damage")
 	float AbilityPowerRatio = 0.f;
 
+	// ---- Effects (Niagara systems, set in the hero Blueprint: Class Defaults > Hero > Abilities) ----
+
+	/**
+	 * Played on the hero's feet when the ability goes off and follows the hero
+	 * (dash trail, weapon swing, aura). Leave empty for none.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Effects")
+	TObjectPtr<UNiagaraSystem> CastEffect;
+
+	/** Played where the ability lands (dash arrival, area centre, status target). Leave empty for none. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Effects")
+	TObjectPtr<UNiagaraSystem> ImpactEffect;
+
+	/** Passed to both effects as the user parameter User.Colour. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Effects")
+	FLinearColor EffectColour = FLinearColor(0.1f, 0.5f, 1.f);
+
 	/** Status put on every unit this ability hits (or on yourself for self-buffs). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Status")
 	bool bApplyStatus = false;
@@ -192,6 +210,12 @@ protected:
 	/** Damage + status on one target. Shared by all ability types. */
 	void HitTarget(AActor* Target) const;
 
+	/**
+	 * Plays ImpactEffect at Location (on the ground under it). EffectRadius is
+	 * passed as User.Radius so the effect matches the area that was hit.
+	 */
+	void SpawnImpactEffect(const FVector& Location, float EffectRadius) const;
+
 	/** Flat direction from the hero toward the aim point. */
 	FVector GetAimDirection(const FVector& AimTarget) const;
 
@@ -201,6 +225,12 @@ protected:
 private:
 	/** Ranks above 1 (0 for ranks 0 and 1). */
 	int32 GetBonusRanks() const { return FMath::Max(0, Rank - 1); }
+
+	/** Plays CastEffect attached to the hero. Called by TryActivate after a successful cast. */
+	void SpawnCastEffect() const;
+
+	/** Hands User.Colour and User.Radius to a freshly spawned effect. */
+	void ConfigureEffect(class UNiagaraComponent* Effect, float EffectRadius) const;
 
 	double CooldownEndTime = 0.0;
 
