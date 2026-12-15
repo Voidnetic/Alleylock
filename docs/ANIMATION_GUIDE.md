@@ -65,7 +65,7 @@ bIsStunned = Hero->IsStunned();
 
 It exposes `Speed`, `bIsMoving`, `bIsDead`, `bIsStunned` as `BlueprintReadOnly`. Each hero's Animation Blueprint uses `HeroAnimInstance` as its parent class. Its AnimGraph is: idle/run locomotion (see section 7) -> **Slot 'DefaultSlot'** -> Output Pose. The Slot node is what lets montages play.
 
-**Running lean:** the class also tilts the whole mesh forward while the hero runs (up to `Max Lean Angle`, default 8 degrees) and slightly back when backpedalling in third-person. It eases in and out, and turns off while dead or stunned. It's done in C++ by rotating the mesh, so there's nothing to add to the AnimGraph. To tune it per hero, open that hero's `ABP_`, click **Class Defaults** in the toolbar, and change **Hero > Animation > Lean > Max Lean Angle** (0 turns it off) or **Lean Interp Speed**. The current angle is also readable as `Lean Angle`. The Fighter has it off (`ABP_Fighter` Max Lean Angle = 0): its retargeted run already reads as a sprint.
+**No running lean:** there used to be a C++ forward tilt of the whole mesh while running. It was removed for all heroes because it made the runs look tilted, so any lean now comes from the run animation itself.
 
 If all heroes share `SK_Mannequin`, one Animation Blueprint can be reused; only the montages differ per hero.
 
