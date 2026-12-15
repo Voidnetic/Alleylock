@@ -82,6 +82,12 @@ ATeamVisibleEffect* ATeamVisibleEffect::Spawn(UWorld* World, ETeam InTeam, UNiag
 	return Effect;
 }
 
+void ATeamVisibleEffect::SetFloatParameter(FName Name, float Value)
+{
+	FriendlyEffect->SetVariableFloat(Name, Value);
+	EnemyEffect->SetVariableFloat(Name, Value);
+}
+
 void ATeamVisibleEffect::HideFromWrongTeams()
 {
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)

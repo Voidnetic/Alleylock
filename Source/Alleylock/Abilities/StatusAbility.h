@@ -32,6 +32,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Effects", meta = (ClampMin = "0", EditCondition = "!bTargetSelf"))
 	float TargetMarkDelay = 0.f;
 
+	/** Mark size as a share of the target's height (0.2 = 20%). Sent to the effect as User.Size, in cm. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Effects", meta = (ClampMin = "0", EditCondition = "!bTargetSelf"))
+	float TargetMarkSizeRatio = 0.2f;
+
+	/** Gap in cm between the top of the target's head and the bottom of the mark. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Effects", meta = (EditCondition = "!bTargetSelf"))
+	float TargetMarkHeadGap = 25.f;
+
 	/**
 	 * The visuals come from effect notifies in the hero's montage for this ability,
 	 * so don't draw the placeholder debug shapes when Cast/Impact Effect are empty.

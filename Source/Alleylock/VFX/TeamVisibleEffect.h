@@ -38,6 +38,9 @@ public:
 	static ATeamVisibleEffect* Spawn(UWorld* World, ETeam Team, UNiagaraSystem* FriendlySystem, UNiagaraSystem* EnemySystem,
 		const FTransform& Transform, float Lifetime, float Delay = 0.f, AActor* FollowActor = nullptr, float FadeOutTime = 1.5f);
 
+	/** Sets a float User parameter (e.g. "User.Size") on both effects. */
+	void SetFloatParameter(FName Name, float Value);
+
 	virtual void Tick(float DeltaSeconds) override;
 
 protected:

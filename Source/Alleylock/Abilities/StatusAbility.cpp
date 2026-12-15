@@ -46,8 +46,15 @@ bool UStatusAbility::Activate(const FVector& AimTarget)
 	HitTarget(Target);
 	if (TargetMarkEffect)
 	{
-		ATeamVisibleEffect::Spawn(GetWorld(), Hero->GetTeam(), TargetMarkEffect, nullptr, Target->GetActorTransform(),
-			GetScaledStatus().Duration, TargetMarkDelay, Target, /*FadeOutTime=*/0.f);
+		// Float the mark over the target's head, sized to the target.
+		const float HalfHeight = Target->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		const float MarkSize = 2.f * HalfHeight * TargetMarkSizeRatio;
+		const FVector MarkLocation = Target->GetActorLocation() + FVector(0.f, 0.f, HalfHeight + TargetMarkHeadGap + MarkSize * 0.5f);
+		if (ATeamVisibleEffect* Mark = ATeamVisibleEffect::Spawn(GetWorld(), Hero->GetTeam(), TargetMarkEffect, nullptr,
+			FTransform(MarkLocation), GetScaledStatus().Duration, TargetMarkDelay, Target, /*FadeOutTime=*/0.f))
+		{
+			Mark->SetFloatParameter(TEXT("User.Size"), MarkSize);
+		}
 	}
 	if (ImpactEffect)
 	{
