@@ -139,6 +139,8 @@ Montages (all on DefaultSlot, set in `BP_Fighter` > Class Defaults > Hero > Anim
 | R | Decimate | `AM_Fighter_R` | Basic_Jump | 4x |
 | Death | | `AM_Fighter_Death` | Dead | 1x, **Enable Auto Blend Out** off so the body stays down |
 
+Dashes (not wired to an ability yet): `Content/Heros/Fighter/Dash/` has `MM_Dash_Forward/Backward/Left/Right` and a `_Montage` for each, copied from Epic's **MoverExamples** engine plugin (enabled in `Alleylock.uproject`; it also turns on Mover, ChaosMover and CableComponent). They stay on the plugin's `SK_Mannequin` skeleton. They play on the Fighter because `cyber_ninja_Skeleton` lists `SK_Mannequin` under **Compatible Skeletons**. Don't disable the plugin or these break. Use them for a dash or flash ability by setting the montage in `AbilityMontages`.
+
 `BP_MobaGameMode` uses `BP_Fighter` for Fighter (Hero Classes) and as Player 1 Hero. The game mode is only used on maps that pick it in **World Settings > GameMode Override** (`protoype` does). On a new or untitled level the plain C++ Fighter spawns with no model.
 
 For the next hero: copy this setup. With a different skeleton you need its own blend space and ABP. The ABP is quick to rebuild: open it, right-click the AnimGraph, add **Blend Poses by bool**, a Play node for the idle and one for the run, a **Get Is Moving** and **Slot 'DefaultSlot'**, and connect them to Output Pose. Use in-place run animations (`_inplace`), or the hero slides.
