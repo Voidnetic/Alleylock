@@ -47,14 +47,17 @@ The coloured cylinders (Outliner folder `Blockout/TowerSpots`) are only placehol
 
 Zoom keeps its level after the hero respawns. To change how close or far it can go, make a Blueprint child of `TopDownControls` / `ThirdPersonControls` and change **Camera > Zoom > Min Zoom Distance**, **Max Zoom Distance** or **Zoom Step** (defaults: top-down 800-2500, third-person 150-800). The camera starts at 1300 (top-down) / 300 (third-person): change **Camera > Camera Distance** in the same Blueprint child to move it.
 
-**Camera fade:** walls and props between a player's camera and their hero turn see-through (`Camera/CameraFadeSubsystem`). It runs by itself in every game world and for both split-screen players, with nothing to place or set up. To tune it, add to `Config/DefaultGame.ini`:
+**Camera fade:** walls and props between a player's camera and their hero, or covering the ground around the hero and the bottom of the screen, ease to see-through (`Camera/CameraFadeSubsystem`). Floors never fade. It runs by itself in every game world and for both split-screen players, with nothing to place or set up. To tune it, add to `Config/DefaultGame.ini`:
 
 ```ini
 [/Script/Alleylock.CameraFadeSubsystem]
 FadedOpacity=0.3
-FadeSpeed=4.0
+FadeTime=0.6
 TraceRadius=40.0
+ClearRadius=500.0
 ```
+
+`FadedOpacity`: how see-through (0 = invisible). `FadeTime`: seconds to fade out or back in. `ClearRadius`: how much ground around the hero is kept visible (0 = only the hero).
 
 Only static meshes with collision fade (a mesh set to No Collision can't be detected). While faded a mesh is unlit, shows its main texture and drops its shadow. Both players see the fade, since the two halves of the screen share the same meshes.
 

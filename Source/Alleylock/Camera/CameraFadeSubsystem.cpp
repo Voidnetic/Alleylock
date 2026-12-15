@@ -85,10 +85,12 @@ void UCameraFadeSubsystem::Tick(float DeltaTime)
 			continue;
 		}
 
-		const float Target = Fade.bBlocking ? FadedOpacity : 1.f;
-		SetOpacity(Fade, FMath::FInterpConstantTo(Fade.Opacity, Target, DeltaTime, FadeSpeed));
+		// Progress moves linearly over FadeTime; SetProgress eases it so the fade starts and ends softly.
+		const float Step = FadeTime > 0.f ? DeltaTime / FadeTime : 1.f;
+		const float Target = Fade.bBlocking ? 1.f : 0.f;
+		SetProgress(Fade, FMath::FInterpConstantTo(Fade.Progress, Target, 1.f, Step));
 
-		if (!Fade.bBlocking && Fade.Opacity >= 1.f)
+		if (!Fade.bBlocking && Fade.Progress <= 0.f)
 		{
 			Restore(Fade);
 			Fades.RemoveAtSwap(Index);
@@ -100,6 +102,46 @@ void UCameraFadeSubsystem::MarkBlockers(const FVector& CameraLocation, const APa
 {
 	const FVector HeroLocation = Hero->GetActorLocation();
 
+	// Feet = bottom of the hero's collision; ground targets sit just above it so sweeps don't touch the floor.
+	const FBoxSphereBounds& HeroBounds = Hero->GetRootComponent()->Bounds;
+	const float FeetZ = HeroBounds.Origin.Z - HeroBounds.BoxExtent.Z;
+	const float GroundZ = FeetZ + TraceRadius + 10.f;
+
+	// 1. The hero itself.
+	SweepAndMark(CameraLocation, HeroLocation, Hero, FeetZ);
+
+	if (ClearRadius <= 0.f)
+	{
+		return;
+	}
+
+	// 2. Ground around the hero on the camera's side (and to the left/right), so walls
+	//    between the camera and the hero's surroundings fade too.
+	FVector ToCamera = (CameraLocation - HeroLocation).GetSafeNormal2D();
+	if (ToCamera.IsNearlyZero())
+	{
+		ToCamera = FVector(-1.f, 0.f, 0.f); // camera straight overhead: any direction works
+	}
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, ToCamera);
+	const FVector Directions[] = {
+		ToCamera, (ToCamera + Side).GetSafeNormal(), (ToCamera - Side).GetSafeNormal(), Side, -Side
+	};
+	for (const FVector& Direction : Directions)
+	{
+		FVector Target = HeroLocation + Direction * ClearRadius;
+		Target.Z = GroundZ;
+		SweepAndMark(CameraLocation, Target, Hero, FeetZ);
+	}
+
+	// 3. The ground under the camera and halfway to it: that's the bottom of the screen.
+	const FVector UnderCamera(CameraLocation.X, CameraLocation.Y, GroundZ);
+	const FVector HeroGround(HeroLocation.X, HeroLocation.Y, GroundZ);
+	SweepAndMark(CameraLocation, UnderCamera, Hero, FeetZ);
+	SweepAndMark(CameraLocation, (UnderCamera + HeroGround) * 0.5f, Hero, FeetZ);
+}
+
+void UCameraFadeSubsystem::SweepAndMark(const FVector& Start, const FVector& End, const APawn* Hero, float FeetZ)
+{
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(CameraFade), /*bTraceComplex=*/false, Hero);
 	FCollisionObjectQueryParams Objects;
 	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
@@ -107,16 +149,20 @@ void UCameraFadeSubsystem::MarkBlockers(const FVector& CameraLocation, const APa
 
 	// An object-type sweep returns every mesh along the way, not just the first.
 	TArray<FHitResult> Hits;
-	GetWorld()->SweepMultiByObjectType(Hits, CameraLocation, HeroLocation, FQuat::Identity, Objects,
+	GetWorld()->SweepMultiByObjectType(Hits, Start, End, FQuat::Identity, Objects,
 		FCollisionShape::MakeSphere(TraceRadius), Params);
 
-	// Never fade the floor the hero stands on.
-	const UObject* Floor = Hero->GetMovementBaseObject();
+	const UObject* StandingOn = Hero->GetMovementBaseObject();
 
 	for (const FHitResult& Hit : Hits)
 	{
 		UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(Hit.GetComponent());
-		if (!Mesh || Mesh == Floor || !Mesh->IsVisible() || Cast<APawn>(Mesh->GetOwner()))
+		if (!Mesh || Mesh == StandingOn || !Mesh->IsVisible() || Cast<APawn>(Mesh->GetOwner()))
+		{
+			continue;
+		}
+		// Floors, spawn pads and anything else flat at the hero's feet stay solid.
+		if (Mesh->Bounds.GetBox().Max.Z <= FeetZ + FloorHeight)
 		{
 			continue;
 		}
@@ -158,7 +204,7 @@ FFadedMesh* UCameraFadeSubsystem::FindOrAddFade(UStaticMeshComponent* Mesh)
 		Fade.FadeMaterials.Add(FadeMID);
 		Mesh->SetMaterial(Slot, FadeMID);
 	}
-	SetOpacity(Fade, 1.f);
+	SetProgress(Fade, 0.f);
 	return &Fade;
 }
 
@@ -173,9 +219,11 @@ void UCameraFadeSubsystem::Restore(FFadedMesh& Fade)
 	}
 }
 
-void UCameraFadeSubsystem::SetOpacity(FFadedMesh& Fade, float Opacity) const
+void UCameraFadeSubsystem::SetProgress(FFadedMesh& Fade, float Progress) const
 {
-	Fade.Opacity = Opacity;
+	Fade.Progress = Progress;
+	// Smoothstep: slow at the start and end of the fade, quicker in the middle.
+	const float Opacity = FMath::Lerp(1.f, FadedOpacity, FMath::SmoothStep(0.f, 1.f, Progress));
 	const FLinearColor Tint(FadeTint.R, FadeTint.G, FadeTint.B, Opacity);
 	for (UMaterialInstanceDynamic* FadeMID : Fade.FadeMaterials)
 	{

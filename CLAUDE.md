@@ -2,7 +2,13 @@
 
 Read this at the start of every session. Two people build this project, **Hassan** and **Rayyan**, each with their own Claude Code. Neither Claude can see the other's conversations or memory, so anything both sides need to know goes in this repo (this file, `README.md`, `docs/`), not only in chat.
 
-Both developers are new to Unreal Engine. When a step has to happen in the editor, give exact menu paths and what to click, and say plainly that the person has to do it.
+Both developers are new to Unreal Engine.
+
+**Assume the person is away from the screen and do every step yourself.** Don't hand them editor or terminal steps:
+- Use the Unreal MCP (`unreal-mcp` tools) by default for anything in the editor: placing/inspecting actors, setting properties, saving assets, starting/stopping Play-In-Editor, screenshots to check your work.
+- Build from the terminal yourself (`Build.bat AlleylockEditor Win64 Development -Project=<path>\Alleylock.uproject`). The editor must be closed for that: save everything through the MCP first (`save_assets` with an empty list), then close it, build, and reopen it.
+- Test changes in Play-In-Editor through the MCP before calling them done.
+- Only if something truly can't be done that way, give exact menu paths and what to click, and say plainly that the person has to do it.
 
 ## Project
 
