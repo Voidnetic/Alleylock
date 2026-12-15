@@ -108,6 +108,12 @@ public:
 	 */
 	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const;
 
+	/**
+	 * Seconds the hero stands still after this cast (see CastLockDuration).
+	 * OOP: POLYMORPHISM. Dashes override it so the lock also covers the dash itself.
+	 */
+	virtual float GetCastLockDuration() const { return CastLockDuration; }
+
 	/** The hero that owns this ability (its Outer object). */
 	AHero* GetOwnerHero() const;
 
@@ -128,6 +134,13 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability", meta = (ClampMin = "0"))
 	float ManaCost = 50.f;
+
+	/**
+	 * After casting, the hero can't walk or basic attack for this many seconds, so casts feel planted.
+	 * A move order isn't cancelled, only paused: the hero carries on once the lock ends. 0 = cast on the move.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability", meta = (ClampMin = "0"))
+	float CastLockDuration = 0.35f;
 
 	/** How far from the hero it can reach (cm). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability", meta = (ClampMin = "0"))

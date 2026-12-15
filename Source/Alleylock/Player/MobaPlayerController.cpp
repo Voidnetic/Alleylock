@@ -122,6 +122,14 @@ void AMobaPlayerController::RequestBasicAttack(AActor* Target)
 	{
 		Hero->SetAttackTarget(Target);
 	}
+	else
+	{
+		// Nobody in range: swing at the air toward where the player aims.
+		const FVector Aim = ControlScheme
+			? ControlScheme->GetAimTarget()
+			: Hero->GetActorLocation() + Hero->GetActorForwardVector() * 100.f;
+		Hero->TryFreeBasicAttack(Aim);
+	}
 }
 
 void AMobaPlayerController::PressAbility(int32 Slot)

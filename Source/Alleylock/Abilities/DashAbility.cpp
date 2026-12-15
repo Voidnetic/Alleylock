@@ -25,6 +25,7 @@ bool UDashAbility::Activate(const FVector& AimTarget)
 
 	if (bTeleport)
 	{
+		DashDuration = 0.f; // instant
 		// TeleportTo nudges the hero out of walls; it fails if there's no room at all.
 		if (!Hero->TeleportTo(Destination, Hero->GetActorRotation()))
 		{

@@ -65,6 +65,9 @@ public:
 	bool TryActivateAbility(int32 Slot, const FVector& AimTarget);
 
 	UAbility* GetAbility(int32 Slot) const;
+
+	/** True for a moment after casting: the hero can't walk or basic attack (see UAbility::CastLockDuration). */
+	bool IsCastLocked() const;
 	int32 GetNumAbilities() const { return Abilities.Num(); }
 
 	/** One skill point per level, minus the ranks already learned. */
@@ -79,6 +82,12 @@ public:
 	void SetAttackTarget(AActor* Target);
 	void ClearAttackTarget();
 	AActor* GetAttackTarget() const { return AttackTarget.Get(); }
+
+	/**
+	 * Attack pressed with no enemy in range: swing toward AimTarget anyway (melee whiffs,
+	 * ranged fires a straight shot). Uses the normal attack timer. False if it can't swing yet.
+	 */
+	bool TryFreeBasicAttack(const FVector& AimTarget);
 
 	/** Heroes are worth more the higher their level. */
 	virtual int32 GetGoldBounty() const override { return HeroGoldBounty; }
@@ -100,6 +109,9 @@ protected:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void OnTeamChanged() override;
 	virtual void HandleDeath(AActor* Killer) override;
+
+	/** Base walk speed, but 0 while cast-locked. */
+	virtual void RefreshMoveSpeed() override;
 
 	// ---- Passive hooks: override these in subclasses ----
 
@@ -175,6 +187,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (EditCondition = "bRangedBasicAttack"))
 	TSubclassOf<AProjectile> BasicAttackProjectileClass;
 
+	/** A ranged hero's free shot (no target) flies attack range + this far before vanishing. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (EditCondition = "bRangedBasicAttack", ClampMin = "0"))
+	float FreeShotExtraRange = 150.f;
+
 	/** When chasing a target, walk until it is this far inside attack range (so a small step back doesn't break range). */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (ClampMin = "0"))
 	float ChaseStopInset = 30.f;
@@ -240,4 +256,14 @@ private:
 	double NextAttackTime = 0.0;
 	double LastChaseTime = -1.0;
 	bool bChasingAttackTarget = false;
+
+	/** Holds the hero still for Duration seconds (extends an existing lock, never shortens it). */
+	/** Spawns the basic attack projectile. HomingTarget = null fires a straight shot. */
+	void FireBasicAttackProjectile(const FVector& Direction, AActor* HomingTarget);
+
+	void StartCastLock(float Duration);
+	void EndCastLock();
+
+	double CastLockEndTime = 0.0;
+	FTimerHandle CastLockTimer;
 };

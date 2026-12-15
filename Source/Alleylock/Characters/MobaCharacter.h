@@ -88,8 +88,8 @@ protected:
 	/** Replaces the current stats and pushes them into health and movement speed. */
 	void ApplyStats(const FStatBlock& NewStats);
 
-	/** Walk speed = MoveSpeed stat x slows/buffs (0 when stunned). */
-	void RefreshMoveSpeed();
+	/** Walk speed = MoveSpeed stat x slows/buffs (0 when stunned). Heroes override it to also stop while casting. */
+	virtual void RefreshMoveSpeed();
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UHealthComponent> HealthComponent;

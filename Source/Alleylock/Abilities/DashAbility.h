@@ -29,6 +29,9 @@ public:
 	/** Range, the dash path, and the circle hit on landing. */
 	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const override;
 
+	/** At least as long as the dash, so walking input can't fight the slide. */
+	virtual float GetCastLockDuration() const override { return FMath::Max(CastLockDuration, DashDuration); }
+
 protected:
 	virtual bool Activate(const FVector& AimTarget) override;
 

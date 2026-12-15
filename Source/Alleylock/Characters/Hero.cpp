@@ -9,6 +9,7 @@
 #include "Core/MobaQuery.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+#include "TimerManager.h"
 #include "GameFramework/Controller.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -156,7 +157,49 @@ bool AHero::TryActivateAbility(int32 Slot, const FVector& AimTarget)
 	{
 		PlayAnimMontage(AbilityMontages[Slot]);
 	}
+	StartCastLock(Ability->GetCastLockDuration()); // polymorphic: dashes lock for the whole dash
 	return true;
+}
+
+bool AHero::IsCastLocked() const
+{
+	return GetWorld() && GetWorld()->GetTimeSeconds() < CastLockEndTime;
+}
+
+void AHero::StartCastLock(float Duration)
+{
+	UWorld* World = GetWorld();
+	if (!World || Duration <= 0.f)
+	{
+		return;
+	}
+	CastLockEndTime = FMath::Max(CastLockEndTime, World->GetTimeSeconds() + Duration);
+
+	// Stop dead, but keep any move order: path following just waits at speed 0 and carries on after.
+	GetCharacterMovement()->StopMovementImmediately();
+	RefreshMoveSpeed();
+
+	const float Remaining = static_cast<float>(CastLockEndTime - World->GetTimeSeconds());
+	World->GetTimerManager().SetTimer(CastLockTimer, this, &AHero::EndCastLock, Remaining, false);
+}
+
+void AHero::EndCastLock()
+{
+	CastLockEndTime = 0.0;
+	if (GetWorld())
+	{
+		GetWorld()->GetTimerManager().ClearTimer(CastLockTimer);
+	}
+	RefreshMoveSpeed();
+}
+
+void AHero::RefreshMoveSpeed()
+{
+	Super::RefreshMoveSpeed();
+	if (IsCastLocked())
+	{
+		GetCharacterMovement()->MaxWalkSpeed = 0.f;
+	}
 }
 
 UAbility* AHero::GetAbility(int32 Slot) const
@@ -215,9 +258,9 @@ void AHero::UpdateBasicAttack()
 		ClearAttackTarget(); // it died or vanished
 		return;
 	}
-	if (IsStunned())
+	if (IsStunned() || IsCastLocked())
 	{
-		return;
+		return; // the target is kept: chasing and swinging resume afterwards
 	}
 
 	const UWorld* World = GetWorld();
@@ -285,7 +328,54 @@ void AHero::PerformBasicAttack(AActor* Target)
 		return;
 	}
 
-	const FVector Direction = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal();
+	FireBasicAttackProjectile((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal(), Target);
+}
+
+bool AHero::TryFreeBasicAttack(const FVector& AimTarget)
+{
+	UWorld* World = GetWorld();
+	if (!World || !CanAct() || IsCastLocked() || World->GetTimeSeconds() < NextAttackTime)
+	{
+		return false;
+	}
+
+	FVector Direction = (AimTarget - GetActorLocation()).GetSafeNormal2D();
+	if (Direction.IsNearlyZero())
+	{
+		Direction = GetActorForwardVector();
+	}
+
+	// Swinging at the air replaces any attack order (no chasing someone else afterwards).
+	ClearAttackTarget();
+	SetActorRotation(Direction.Rotation());
+	NextAttackTime = World->GetTimeSeconds() + 1.0 / FMath::Max(0.1f, Stats.AttackSpeed);
+
+	if (BasicAttackMontage)
+	{
+		PlayAnimMontage(BasicAttackMontage);
+	}
+
+	if (bRangedBasicAttack && BasicAttackProjectileClass)
+	{
+		FireBasicAttackProjectile(Direction, nullptr); // flies straight, hits the first enemy in its way
+	}
+	else
+	{
+		// Melee whiff: nothing in reach, so no damage. A short line shows the swing.
+		const float Reach = GetCapsuleComponent()->GetScaledCapsuleRadius() + Stats.AttackRange;
+		DrawDebugLine(World, GetActorLocation(), GetActorLocation() + Direction * Reach, FColor::Silver, false, 0.15f, 0, 4.f);
+	}
+	return true;
+}
+
+void AHero::FireBasicAttackProjectile(const FVector& Direction, AActor* HomingTarget)
+{
+	UWorld* World = GetWorld();
+	if (!World || !BasicAttackProjectileClass)
+	{
+		return;
+	}
+
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.Owner = this;
 	SpawnParams.Instigator = this;
@@ -302,7 +392,8 @@ void AHero::PerformBasicAttack(AActor* Target)
 		Params.Speed = BasicAttackProjectileSpeed;
 		Params.Damage = GetAttackDamage();
 		Params.Kind = EDamageKind::BasicAttack;
-		Params.HomingTarget = Target;
+		Params.HomingTarget = HomingTarget;
+		Params.MaxRange = Stats.AttackRange + FreeShotExtraRange; // only matters without a homing target
 		Projectile->Launch(Params);
 	}
 }
@@ -330,6 +421,8 @@ void AHero::Respawn(const FVector& Location, const FRotator& Rotation)
 {
 	StatusComponent->ClearAll();
 	ClearAttackTarget();
+	CastLockEndTime = 0.0;
+	GetWorldTimerManager().ClearTimer(CastLockTimer);
 	SetActorLocationAndRotation(Location, Rotation, false, nullptr, ETeleportType::ResetPhysics);
 
 	HealthComponent->Revive();
