@@ -67,6 +67,8 @@ It exposes `Speed`, `bIsMoving`, `bIsDead`, `bIsStunned` as `BlueprintReadOnly`.
 
 **No running lean:** there used to be a C++ forward tilt of the whole mesh while running. It was removed for all heroes because it made the runs look tilted, so any lean now comes from the run animation itself.
 
+**Idle tilt:** if a hero's idle animation hunches too far forward, open its `ABP_` > **Class Defaults** and set **Idle Tilt Back** (degrees, positive leans back). It only applies while standing still and fades out when the hero moves or plays an attack/ability montage, so runs and abilities look as authored. The Assassin uses 5.
+
 If all heroes share `SK_Mannequin`, one Animation Blueprint can be reused; only the montages differ per hero.
 
 ## 5. Hook it up (Blueprint child per hero)

@@ -1,6 +1,7 @@
 #include "Animation/HeroAnimInstance.h"
 
 #include "Characters/Hero.h"
+#include "Components/SkeletalMeshComponent.h"
 
 void UHeroAnimInstance::NativeInitializeAnimation()
 {
@@ -23,6 +24,35 @@ void UHeroAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	bIsMoving = Speed > MovingThreshold;
 	bIsDead = !OwningHero->IsAlive();
 	bIsStunned = OwningHero->IsStunned();
+
+	UpdateIdleTilt(DeltaSeconds);
+}
+
+void UHeroAnimInstance::UpdateIdleTilt(float DeltaSeconds)
+{
+	USkeletalMeshComponent* Mesh = GetSkelMeshComponent();
+	if (!Mesh || (IdleTiltBack == 0.f && CurrentIdleTilt == 0.f))
+	{
+		return;
+	}
+	if (!bHasBaseMeshRotation)
+	{
+		BaseMeshRotation = Mesh->GetRelativeRotation().Quaternion();
+		bHasBaseMeshRotation = true;
+	}
+
+	// Full tilt when standing still, none at IdleTiltFadeSpeed or during a montage.
+	const float IdleAmount = (bIsDead || IsAnyMontagePlaying()) ? 0.f : 1.f - FMath::Clamp(Speed / IdleTiltFadeSpeed, 0.f, 1.f);
+	CurrentIdleTilt = FMath::FInterpTo(CurrentIdleTilt, IdleTiltBack * IdleAmount, DeltaSeconds, IdleTiltInterpSpeed);
+	if (FMath::Abs(CurrentIdleTilt) < 0.01f && IdleAmount == 0.f)
+	{
+		CurrentIdleTilt = 0.f;
+	}
+
+	// Pitch about the capsule's right axis: positive leans the top of the model backwards.
+	// The mesh pivots at its origin (the feet), so the feet stay planted.
+	const FQuat Tilt = FRotator(CurrentIdleTilt, 0.f, 0.f).Quaternion();
+	Mesh->SetRelativeRotation(Tilt * BaseMeshRotation);
 }
 
 bool UHeroAnimInstance::FindOwningHero()

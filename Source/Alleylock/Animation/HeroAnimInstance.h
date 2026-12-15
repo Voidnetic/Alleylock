@@ -44,7 +44,33 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation")
 	float MovingThreshold = 5.f;
 
+	/**
+	 * Degrees the whole model leans back while standing idle, to fix an idle
+	 * animation that hunches too far forward. 0 = off. Fades out while
+	 * moving or playing a montage (attacks, abilities), so those look as authored.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation|Idle Tilt", meta = (ClampMin = "-30", ClampMax = "30"))
+	float IdleTiltBack = 0.f;
+
+	/** At this ground speed (cm/s) the idle tilt is fully gone. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation|Idle Tilt", meta = (ClampMin = "1"))
+	float IdleTiltFadeSpeed = 150.f;
+
+	/** How quickly the tilt follows (higher = snappier). */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation|Idle Tilt", meta = (ClampMin = "0"))
+	float IdleTiltInterpSpeed = 8.f;
+
 private:
+	/** Leans the mesh back by IdleTiltBack while idle and not playing a montage. */
+	void UpdateIdleTilt(float DeltaSeconds);
+
+	/** Current tilt in degrees, eased towards the target each frame. */
+	float CurrentIdleTilt = 0.f;
+
+	/** The mesh's rotation in the Blueprint, before any tilt. */
+	FQuat BaseMeshRotation = FQuat::Identity;
+	bool bHasBaseMeshRotation = false;
+
 	/** Finds the hero this animation belongs to. Returns false if there is none yet. */
 	bool FindOwningHero();
 
