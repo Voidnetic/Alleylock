@@ -12,8 +12,8 @@ class AMobaPlayerState;
  * line of text with the player's hero, level, health and mana, gold/XP,
  * owned items, the shop list while the shop is open (B), the match clock,
  * VICTORY / DEFEAT when the match ends, and the hero select screen before it starts.
- * At the bottom: the ability bar (each ability's Icon, a cooldown shade that
- * drains downward, and one diamond per rank).
+ * At the bottom: the ability bar (each ability's Icon, a cooldown shade in the
+ * icon's shape that drains downward, and one diamond per rank).
  * Rayyan's UMG widgets (health bars, gold) will replace the rest of it.
  */
 UCLASS()
@@ -26,7 +26,11 @@ public:
 
 	/** Width and height of one ability icon on the bar (pixels). */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar", meta = (ClampMin = "16"))
-	float AbilityIconSize = 72.f;
+	float AbilityIconSize = 56.f;
+
+	/** Colour of the cooldown shade over an icon (alpha = how dark). It takes the icon's shape. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar")
+	FLinearColor CooldownShadeColour = FLinearColor(0.f, 0.f, 0.f, 0.7f);
 
 	/** Gap between two ability icons (pixels). */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar", meta = (ClampMin = "0"))

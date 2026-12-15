@@ -263,11 +263,21 @@ void AMobaPrototypeHUD::DrawAbilityBar(const AHero* Hero)
 		}
 
 		// Cooldown: a dark shade that starts over the whole icon and drains downward as the cooldown runs out.
+		// The shade is the icon itself drawn again in black (bottom part only), so it follows the
+		// icon's outline: its transparent pixels stay transparent.
 		if (bLearned && !Ability->IsReady())
 		{
 			const float Remaining = FMath::Clamp(Ability->GetCooldownPercent(), 0.f, 1.f);
 			const float ShadeHeight = Size * Remaining;
-			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.65f), X, Top + Size - ShadeHeight, Size, ShadeHeight);
+			if (Ability->Icon)
+			{
+				DrawTexture(Ability->Icon, X, Top + Size - ShadeHeight, Size, ShadeHeight,
+					0.f, 1.f - Remaining, 1.f, Remaining, CooldownShadeColour);
+			}
+			else
+			{
+				DrawRect(CooldownShadeColour, X, Top + Size - ShadeHeight, Size, ShadeHeight);
+			}
 
 			const FString Seconds = Ability->GetCooldownRemaining() >= 1.f
 				? FString::Printf(TEXT("%.0f"), FMath::CeilToFloat(Ability->GetCooldownRemaining()))
