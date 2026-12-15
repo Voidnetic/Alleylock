@@ -6,6 +6,7 @@
 #include "Ability.generated.h"
 
 class AHero;
+class UTexture2D;
 
 /**
  * Abstract base for every hero ability.
@@ -90,6 +91,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability")
 	FText AbilityName;
+
+	/** Picture on the HUD's ability bar. Set it in the hero Blueprint: Class Defaults > Hero > Abilities. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability")
+	TObjectPtr<UTexture2D> Icon;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability", meta = (ClampMin = "0"))
 	float Cooldown = 6.f;

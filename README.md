@@ -67,7 +67,9 @@ You need an enemy to hit. Either:
 - **Dummy:** in the Content Browser open **C++ Classes > Alleylock > Characters > Heroes**, drag **Mage** (or any hero) into the level, and in Details set **Team** to `Red`. It stands still and can be attacked, stunned and killed, and it respawns.
 - **Second player:** turn on split-screen (below). Player 2 is a Red Mage.
 
-Right-click the enemy to walk up and basic-attack it. Q/W/E cast abilities toward the cursor, R the ultimate. The top-left of the screen shows health, mana, shield and each ability's cooldown. Area and dash hits are drawn as coloured circles (placeholders for Rayyan's effects). Dead heroes respawn at their team's Player Start after `4 + 1.5 x level` seconds.
+Right-click the enemy to walk up and basic-attack it. Q/W/E cast abilities toward the cursor, R the ultimate. The top-left of the screen shows health, mana and shield. The ability bar at the bottom shows Q/W/E/R: the icon is grey until the ability is learned and blue-ish when you lack the mana. While on cooldown a dark shade drains downward with the seconds left on top. A cyan **+** means a skill point can go into it, and the diamonds underneath show its rank (one bright diamond per rank, faint ones for ranks still to learn).
+
+Ability icons: import the PNG into `Content/Heros/<Class>/Icons/` (Fighter's are there, imported from `Assets/fighter/ability/`), set **Compression Settings** = `UserInterface2D` and **Texture Group** = `UI`, then open the hero Blueprint (e.g. `BP_Fighter`) > **Class Defaults** > **Hero > Abilities**, expand each entry and set its **Icon**. An ability without an icon shows its name in a plain box. Area and dash hits are drawn as coloured circles (placeholders for Rayyan's effects). Dead heroes respawn at their team's Player Start after `4 + 1.5 x level` seconds.
 
 To play a different hero, make a Blueprint child of `MobaGameMode` and change **Player 1 Hero** / **Player 2 Hero**.
 

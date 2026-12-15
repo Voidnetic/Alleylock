@@ -4,7 +4,9 @@
 #include "Combat/HealthComponent.h"
 #include "Combat/StatusComponent.h"
 #include "Controls/ControlScheme.h"
+#include "CanvasItem.h"
 #include "Engine/Canvas.h"
+#include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
@@ -136,34 +138,9 @@ void AMobaPrototypeHUD::DrawHUD()
 		DrawText(Label, Colour, Screen.X - 60.f, Screen.Y);
 	}
 
-	// One line per ability: name and cooldown.
 	if (const AHero* Hero = PC->GetHero())
 	{
-		for (int32 Slot = 0; Slot < Hero->GetNumAbilities(); ++Slot)
-		{
-			const UAbility* Ability = Hero->GetAbility(Slot);
-			if (!Ability)
-			{
-				continue;
-			}
-			const float LineY = 45.f + 20.f * Slot;
-			const FString Upgrade = Ability->CanRankUp(Hero->GetLevel()) && Hero->GetSkillPoints() > 0 ? TEXT("  [+]") : TEXT("");
-			const FString Name = Ability->bIsUltimate ? Ability->AbilityName.ToString() + TEXT(" (ULT)") : Ability->AbilityName.ToString();
-			if (!Ability->IsLearned())
-			{
-				const FString Unlock = Ability->CanRankUp(Hero->GetLevel()) ? FString()
-					: FString::Printf(TEXT(" (unlocks at level %d)"), Ability->GetLevelRequiredForRank(1));
-				DrawText(FString::Printf(TEXT("[%d] %s  not learned%s%s"), Slot + 1, *Name, *Unlock, *Upgrade),
-					FLinearColor(0.5f, 0.5f, 0.5f), 20.f, LineY);
-				continue;
-			}
-			const bool bReady = Ability->IsReady();
-			const FString Line = FString::Printf(TEXT("[%d] %s  rank %d/%d  %s  (%.0f mana)%s"), Slot + 1,
-				*Name, Ability->GetRank(), Ability->GetMaxRank(),
-				bReady ? TEXT("ready") : *FString::Printf(TEXT("%.1fs"), Ability->GetCooldownRemaining()),
-				Ability->ManaCost, *Upgrade);
-			DrawText(Line, bReady ? FLinearColor::Green : FLinearColor::Gray, 20.f, LineY);
-		}
+		DrawAbilityBar(Hero);
 
 		if (Hero->GetSkillPoints() > 0)
 		{
@@ -173,6 +150,109 @@ void AMobaPrototypeHUD::DrawHUD()
 	}
 
 	DrawMatchStatus(PC);
+}
+
+void AMobaPrototypeHUD::DrawAbilityBar(const AHero* Hero)
+{
+	const int32 NumSlots = FMath::Min(Hero->GetNumAbilities(), 4);
+	if (NumSlots == 0)
+	{
+		return;
+	}
+
+	const TCHAR* Keys[] = { TEXT("Q"), TEXT("W"), TEXT("E"), TEXT("R") };
+	const float Size = AbilityIconSize;
+	const float DiamondRowHeight = RankDiamondRadius * 2.f + 8.f;
+	const float BarWidth = NumSlots * Size + (NumSlots - 1) * AbilityIconGap;
+	const float Left = (Canvas->ClipX - BarWidth) * 0.5f;
+	const float Top = Canvas->ClipY - AbilityBarBottomMargin - DiamondRowHeight - Size;
+	UFont* SmallFont = GEngine ? GEngine->GetSmallFont() : nullptr;
+
+	// Dark strip behind the whole bar.
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), Left - 8.f, Top - 8.f, BarWidth + 16.f, Size + DiamondRowHeight + 12.f);
+
+	for (int32 Slot = 0; Slot < NumSlots; ++Slot)
+	{
+		const UAbility* Ability = Hero->GetAbility(Slot);
+		if (!Ability)
+		{
+			continue;
+		}
+		const float X = Left + Slot * (Size + AbilityIconGap);
+		const bool bLearned = Ability->IsLearned();
+		const bool bEnoughMana = Hero->GetMana() >= Ability->ManaCost;
+
+		// Icon: grey while not learned, blue-ish while short on mana.
+		FLinearColor Tint = FLinearColor::White;
+		if (!bLearned)
+		{
+			Tint = FLinearColor(0.3f, 0.3f, 0.3f);
+		}
+		else if (!bEnoughMana)
+		{
+			Tint = FLinearColor(0.45f, 0.55f, 1.f);
+		}
+		if (Ability->Icon)
+		{
+			DrawTexture(Ability->Icon, X, Top, Size, Size, 0.f, 0.f, 1.f, 1.f, Tint);
+		}
+		else
+		{
+			// No icon set yet: a plain box with the ability's name.
+			DrawRect(FLinearColor(0.15f, 0.15f, 0.2f) * Tint, X, Top, Size, Size);
+			DrawText(Ability->AbilityName.ToString(), FLinearColor::White, X + 4.f, Top + Size * 0.4f, SmallFont);
+		}
+
+		// Cooldown: a dark shade that starts over the whole icon and drains downward as the cooldown runs out.
+		if (bLearned && !Ability->IsReady())
+		{
+			const float Remaining = FMath::Clamp(Ability->GetCooldownPercent(), 0.f, 1.f);
+			const float ShadeHeight = Size * Remaining;
+			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.65f), X, Top + Size - ShadeHeight, Size, ShadeHeight);
+
+			const FString Seconds = Ability->GetCooldownRemaining() >= 1.f
+				? FString::Printf(TEXT("%.0f"), FMath::CeilToFloat(Ability->GetCooldownRemaining()))
+				: FString::Printf(TEXT("%.1f"), Ability->GetCooldownRemaining());
+			float TextWidth = 0.f;
+			float TextHeight = 0.f;
+			GetTextSize(Seconds, TextWidth, TextHeight, nullptr, 1.4f);
+			DrawText(Seconds, FLinearColor::White, X + (Size - TextWidth) * 0.5f, Top + (Size - TextHeight) * 0.5f, nullptr, 1.4f);
+		}
+
+		// Key letter in the top-left corner; ultimate in orange.
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), X, Top, 16.f, 16.f);
+		DrawText(Keys[Slot], Ability->bIsUltimate ? FLinearColor(1.f, 0.6f, 0.2f) : FLinearColor::White, X + 3.f, Top + 1.f, SmallFont);
+
+		// "+" above the icon when a skill point can go into it.
+		if (Hero->GetSkillPoints() > 0 && Ability->CanRankUp(Hero->GetLevel()))
+		{
+			DrawText(TEXT("+"), FLinearColor(0.3f, 0.9f, 1.f), X + Size * 0.5f - 5.f, Top - 26.f, nullptr, 1.5f);
+		}
+
+		// One diamond per rank, centred under the icon: bright for ranks it has, faint for the rest.
+		const int32 MaxRank = Ability->GetMaxRank();
+		const float Spacing = RankDiamondRadius * 2.f + 4.f;
+		const float FirstX = X + Size * 0.5f - (MaxRank - 1) * Spacing * 0.5f;
+		const float DiamondY = Top + Size + 4.f + RankDiamondRadius;
+		for (int32 Rank = 1; Rank <= MaxRank; ++Rank)
+		{
+			const FLinearColor Colour = Rank <= Ability->GetRank()
+				? RankDiamondColour
+				: FLinearColor(1.f, 1.f, 1.f, 0.15f);
+			DrawDiamond(FirstX + (Rank - 1) * Spacing, DiamondY, RankDiamondRadius, Colour);
+		}
+	}
+}
+
+void AMobaPrototypeHUD::DrawDiamond(float CentreX, float CentreY, float Radius, const FLinearColor& Colour)
+{
+	// A square with the same diagonal, turned 45 degrees around its centre.
+	const float Side = Radius * UE_SQRT_2;
+	FCanvasTileItem Tile(FVector2D(CentreX - Side * 0.5f, CentreY - Side * 0.5f), FVector2D(Side, Side), Colour);
+	Tile.Rotation = FRotator(0.f, 45.f, 0.f);
+	Tile.PivotPoint = FVector2D(0.5f, 0.5f);
+	Tile.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Tile);
 }
 
 void AMobaPrototypeHUD::DrawShopPanel(const AMobaPlayerController* PC, const AMobaPlayerState* MobaPlayerState)
