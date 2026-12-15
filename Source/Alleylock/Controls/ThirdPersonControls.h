@@ -32,7 +32,7 @@ protected:
 	virtual void ApplyInputMode() override;
 
 	UPROPERTY(EditAnywhere, Category = "Camera")
-	float CameraDistance = 350.f;
+	float CameraDistance = 300.f;
 
 	/** Right/up offset so the hero isn't blocking the crosshair. */
 	UPROPERTY(EditAnywhere, Category = "Camera")

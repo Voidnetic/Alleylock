@@ -17,7 +17,7 @@ Stay inside your own area. If a task needs a change in the other person's files,
 | Area | Owner |
 |---|---|
 | `Core/`, `Combat/`, `Abilities/`, `Characters/` (MobaCharacter, Hero, `Heroes/`), `Controls/`, `Player/`, `Game/`, `Shop/` | Hassan |
-| `Characters/Minions/`, `Structures/`, `Animation/`, final UI widgets (replacing `UI/MobaPrototypeHUD`), the main map | Rayyan |
+| `Characters/Minions/`, `Structures/`, `Animation/`, `Camera/` (camera fade), final UI widgets (replacing `UI/MobaPrototypeHUD`), the main map | Rayyan |
 | `README.md`, `docs/`, `CLAUDE.md`, `Config/` | shared (edit carefully, pull first) |
 
 Shared base classes (`AMobaCharacter`, `AHero`, `IDamageable`, `AMobaGameMode`) are used by both sides. Changing their public functions can break the other person's code.
