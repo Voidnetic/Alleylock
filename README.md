@@ -39,13 +39,13 @@ The coloured cylinders (Outliner folder `Blockout/TowerSpots`) are only placehol
 | Move | Right-click / hold right mouse | W A S D |
 | Look | fixed camera | Mouse |
 | Zoom camera in / out | Mouse wheel | Mouse wheel |
-| Basic attack | Right-click an enemy (gamepad A/RT with nobody in range swings at the air) | Left mouse (nobody in range: swings toward the crosshair, ranged heroes fire a straight shot) |
+| Basic attack | Right-click an enemy, or Left mouse / A: hits the nearest enemy close by, otherwise swings toward the cursor (ranged heroes fire a straight shot). Gamepad A/RT works the same way | Left mouse (nobody in range: swings toward the crosshair, ranged heroes fire a straight shot) |
 | Abilities | hold Q W E to aim at cursor, release to cast | hold Q E R to aim at crosshair, release to cast |
 | Ultimate | R | F |
 | Learn / upgrade ability | Ctrl + Q/W/E/R | Ctrl + Q/E/R/F |
 | Gamepad (Player 2) | L-stick move, R-stick aim, A/RT attack, X/Y/B abilities, RB ultimate, LB + button learn | L-stick move, R-stick look, A/RT attack, X/Y/B abilities, RB ultimate, LB + button learn |
 
-Zoom keeps its level after the hero respawns. To change how close or far it can go, make a Blueprint child of `TopDownControls` / `ThirdPersonControls` and change **Camera > Zoom > Min Zoom Distance**, **Max Zoom Distance** or **Zoom Step** (defaults: top-down 800-2500, third-person 150-800). The camera starts at 1300 (top-down) / 300 (third-person): change **Camera > Camera Distance** in the same Blueprint child to move it.
+Zoom keeps its level after the hero respawns. To change how close or far it can go, make a Blueprint child of `TopDownControls` / `ThirdPersonControls` and change **Camera > Zoom > Min Zoom Distance**, **Max Zoom Distance** or **Zoom Step** (defaults: top-down 800-2500, third-person 150-800). The camera starts fully zoomed in, at 800 (top-down) / 150 (third-person): change **Camera > Camera Distance** in the same Blueprint child to move it.
 
 **Camera fade:** a wall or prop only fades while it actually hides part of your hero from the camera, and it fades in step with how much of the hero it hides: walk behind it and it fades as you go, walk out and it comes back. Standing next to something doesn't fade it, and floors never fade (`Camera/CameraFadeSubsystem`). It runs by itself in every game world and for both split-screen players, with nothing to place or set up. To tune it, add to `Config/DefaultGame.ini`:
 

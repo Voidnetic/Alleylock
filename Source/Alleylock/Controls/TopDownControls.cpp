@@ -26,6 +26,9 @@ void UTopDownControls::CreateMappings()
 
 	// Player 1: mouse + keyboard
 	MapKey(RightClickAction, EKeys::RightMouseButton);
+	// Attack button: hits the nearest enemy close by, or swings toward the cursor if nobody is.
+	MapKey(BasicAttackAction, EKeys::LeftMouseButton);
+	MapKey(BasicAttackAction, EKeys::A);
 	MapKey(AbilityActions[0], EKeys::Q);
 	MapKey(AbilityActions[1], EKeys::W);
 	MapKey(AbilityActions[2], EKeys::E);

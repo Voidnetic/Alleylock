@@ -32,7 +32,7 @@ protected:
 	virtual void ApplyInputMode() override;
 
 	UPROPERTY(EditAnywhere, Category = "Camera")
-	float CameraDistance = 1300.f;
+	float CameraDistance = 800.f;
 
 	/** Negative = looking down. */
 	UPROPERTY(EditAnywhere, Category = "Camera")
