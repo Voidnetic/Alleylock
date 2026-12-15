@@ -80,10 +80,12 @@ The game passes each effect two user parameters: `User.Colour` (the Effect Colou
 
 | Ability | Cast Effect | Impact Effect | Effect Colour |
 |---|---|---|---|
-| Q Lunge | `NS_Fighter_DashTrail` (ribbon trail) | `NS_Fighter_SlashBurst` (sparks and a ring sized to the hit area) | blue |
-| W Cleave | | `NS_Fighter_Cleave` (a ribbon that swings a full circle at the hit radius, plus sparks) | blue |
-| E Battle Cry | `NS_Fighter_BattleCry` (embers rising and a shockwave ring) | | orange |
-| R Decimate | `NS_Fighter_DashTrail` | `NS_Fighter_SlashBurst` | violet-blue |
+| Q Lunge | `NS_Fighter_DashTrail` (glowing ribbon with a hot core, shedding spark streaks) | `NS_Fighter_SlashBurst` (flash, spark streaks and a ring sized to the hit area) | deep blue |
+| W Cleave | | `NS_Fighter_Cleave` (three blade arcs that swing a full circle at the hit radius, plus a flash and sparks) | deep blue |
+| E Battle Cry | `NS_Fighter_BattleCry` (flash, ember streaks and a shockwave ring) | | orange |
+| R Decimate (ult) | `NS_Fighter_UltTrail` (charge-up flash and ring, wide trail, two spiralling ribbons, sparks) | `NS_Fighter_UltImpact` (two flashes, a pillar of light, two shockwave rings, a spark storm, lingering embers) | violet |
+
+All the effects use two glow materials in the same folder: `M_VFX_GlowSprite` and `M_VFX_GlowRibbon`. They are unlit and translucent, with a deep-coloured edge and a bright core. To make an effect brighter or paler, raise the number in the **Color** line of an emitter's **Initialize Particle**. To make it deeper, lower that number.
 
 An ability with no effect set still draws the old debug circles and lines. The first cast after opening the project can show nothing while "Preparing Shaders" is on screen; after that the effects appear. Dead heroes respawn at their team's Player Start after `4 + 1.5 x level` seconds.
 
