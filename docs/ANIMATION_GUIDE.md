@@ -158,6 +158,31 @@ For the next hero: copy this setup. With a different skeleton you need its own b
 
 Why no blend space: the Fighter T-posed while idle and moving even though each clip played fine on its own, which means `BS_Fighter_Move` was outputting the reference pose. If you want walk/run blending later, make a fresh Blend Space 1D in the editor (right-click > Animation > Blend Space 1D), drag the clips onto it by hand, and check its preview animates before using it.
 
+## 8. The Assassin (done, same setup as the Fighter)
+
+Everything is in `Content/Heros/Assassin/`. Source files: `Assets/assasin/` (Meshy "Crimson Shadow Sentinel", one FBX with all animations).
+
+| Asset | What it is |
+|---|---|
+| `crimson_sentinel` | skeletal mesh, own skeleton `crimson_sentinel_Skeleton`. Material `M_Assassin` (a copy of `M_fighter` using this model's `texture_0*` textures) |
+| `ABP_Assassin` | parent `HeroAnimInstance`. Same graph as `ABP_Fighter`: **Blend Poses by bool** on `Is Moving` (True = `Run/Run_Forward_Assassin`, False = `crimson_sentinelAlert`, 0.2 s blend) -> Slot 'DefaultSlot' -> Output Pose |
+| `BP_Assassin` | child of `Assassin`; Mesh = `crimson_sentinel` (Z -96, yaw -90), Anim Class = `ABP_Assassin` |
+
+`BP_MobaGameMode` > **Hero Classes** > Assassin = `BP_Assassin`, so picking the Assassin at hero select (or `PickHero Assassin`) spawns the model.
+
+| Slot | Ability | Montage | Animation | Play rate |
+|---|---|---|---|---|
+| Basic attack | | `AM_Assassin_Attack` | Axe_Spin_Attack | 2.5x (1 s) |
+| Q | Shadow Strike | `AM_Assassin_Q` | `Dash/Dash_Forward_Assassin` (Epic's dash, retargeted) | 2.5x |
+| W | Venom | `AM_Assassin_W` | Backflip_inplace | 2x |
+| E | Smoke Veil | `AM_Assassin_E` | Charged_Ground_Slam | 2.5x |
+| R | Death Mark | `AM_Assassin_R` | Charged_Slash | 2x |
+| Death | | none | the pack has no death animation, so the body vanishes on death like before |
+
+Run: `Run/Run_Forward_Assassin` is Epic's mannequin run (`Fighter/Run/MM_Run_Fwd`), retargeted with `Retarget/RTG_Mannequin_to_Assassin` (IK rigs `Fighter/Retarget/IK_Mannequin` -> `Retarget/IK_Assassin`) and fixed the same way as the Fighter's (bone translation and scale reset to the bind pose, rotations kept). Meshy's own `crimson_sentinelRunning` and `Walking` are still in the folder.
+
+If the basic attack's damage feels early or late compared to the spin, change **Hero > Basic Attack > Melee Hit Point** in `BP_Assassin` (0.4 now, same as the Fighter).
+
 ## Notes
 
 - Damage currently lands when the attack starts, not on the animation's hit frame. Fine for the demo; if it looks off, shorten the wind-up of the montage.
