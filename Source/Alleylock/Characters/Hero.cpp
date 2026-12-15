@@ -200,11 +200,13 @@ bool AHero::IsAttackLocked() const
 	return GetWorld() && GetWorld()->GetTimeSeconds() < AttackLockEndTime;
 }
 
-void AHero::StartAttackLock()
+void AHero::StartAttackLock(float MinDuration)
 {
 	UWorld* World = GetWorld();
-	// Never lock longer than most of the gap between attacks, or a fast attacker could never walk.
-	const float Duration = FMath::Min(AttackMoveLockDuration, 0.8f / FMath::Max(0.1f, Stats.AttackSpeed));
+	// Stand still at least until the blade lands, but never longer than most of the gap between
+	// attacks, or a fast attacker could never walk.
+	const float Duration = FMath::Min(FMath::Max(AttackMoveLockDuration, MinDuration),
+		0.8f / FMath::Max(0.1f, Stats.AttackSpeed));
 	if (!World || Duration <= 0.f)
 	{
 		return;
@@ -350,20 +352,73 @@ void AHero::PerformBasicAttack(AActor* Target)
 		return;
 	}
 
-	if (BasicAttackMontage)
-	{
-		PlayAnimMontage(BasicAttackMontage);
-	}
-	StartAttackLock();
+	const float HitDelay = PlayBasicAttackSwing();
 
 	if (!bRangedBasicAttack || !BasicAttackProjectileClass)
 	{
-		DealDamage(Target, GetAttackDamage(), EDamageKind::BasicAttack);
-		FireSwordWave((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D(), Target);
+		// Melee: the damage and the sword wave wait for the blade to come round.
+		StartAttackLock(HitDelay + 0.1f);
+		QueueMeleeHit(Target, (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D(), HitDelay);
 		return;
 	}
 
+	StartAttackLock();
 	FireBasicAttackProjectile((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal(), Target);
+}
+
+float AHero::PlayBasicAttackSwing()
+{
+	if (!BasicAttackMontage)
+	{
+		return 0.f;
+	}
+	PlayAnimMontage(BasicAttackMontage);
+	// Real seconds the montage takes at its own speed (RateScale), times how far in the blade lands.
+	const float PlayLength = BasicAttackMontage->GetPlayLength() / FMath::Max(0.01f, BasicAttackMontage->RateScale);
+	return PlayLength * MeleeHitPoint;
+}
+
+void AHero::QueueMeleeHit(AActor* Target, const FVector& Direction, float Delay)
+{
+	PendingHitTarget = Target;
+	PendingHitDirection = Direction;
+
+	UWorld* World = GetWorld();
+	if (!World || Delay <= 0.f)
+	{
+		LandMeleeHit();
+		return;
+	}
+	// A new swing replaces one still winding up (the timer is simply restarted).
+	World->GetTimerManager().SetTimer(MeleeHitTimer, this, &AHero::LandMeleeHit, Delay, false);
+}
+
+void AHero::LandMeleeHit()
+{
+	AActor* Target = PendingHitTarget.Get();
+	PendingHitTarget.Reset();
+
+	// Stunned or killed during the wind-up: the swing never lands.
+	if (!CanAct())
+	{
+		return;
+	}
+
+	FVector Direction = PendingHitDirection;
+	if (Target && MobaQuery::IsValidEnemy(this, Target))
+	{
+		DealDamage(Target, GetAttackDamage(), EDamageKind::BasicAttack);
+		Direction = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
+		if (Direction.IsNearlyZero())
+		{
+			Direction = PendingHitDirection;
+		}
+	}
+	else
+	{
+		Target = nullptr; // it died or vanished mid-swing: the wave still flies where we aimed
+	}
+	FireSwordWave(Direction, Target);
 }
 
 bool AHero::TryFreeBasicAttack(const FVector& AimTarget)
@@ -385,20 +440,18 @@ bool AHero::TryFreeBasicAttack(const FVector& AimTarget)
 	SetActorRotation(Direction.Rotation());
 	NextAttackTime = World->GetTimeSeconds() + 1.0 / FMath::Max(0.1f, Stats.AttackSpeed);
 
-	if (BasicAttackMontage)
-	{
-		PlayAnimMontage(BasicAttackMontage);
-	}
-	StartAttackLock();
+	const float HitDelay = PlayBasicAttackSwing();
 
 	if (bRangedBasicAttack && BasicAttackProjectileClass)
 	{
+		StartAttackLock();
 		FireBasicAttackProjectile(Direction, nullptr); // flies straight, hits the first enemy in its way
 	}
 	else
 	{
-		// Melee swing at nobody: the sword wave is what can still hit something.
-		FireSwordWave(Direction, nullptr);
+		// Melee swing at nobody: the sword wave (released as the blade lands) is what can still hit something.
+		StartAttackLock(HitDelay + 0.1f);
+		QueueMeleeHit(nullptr, Direction, HitDelay);
 	}
 	return true;
 }

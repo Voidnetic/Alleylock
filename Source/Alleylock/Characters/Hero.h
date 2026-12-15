@@ -195,9 +195,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (EditCondition = "bRangedBasicAttack", ClampMin = "0"))
 	float FreeShotExtraRange = 150.f;
 
-	/** Seconds the hero can't walk after each basic attack swing. Capped at 80% of the time between attacks. */
+	/** Seconds the hero can't walk after each basic attack swing (always at least until the swing lands). Capped at 80% of the time between attacks. */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (ClampMin = "0"))
 	float AttackMoveLockDuration = 0.35f;
+
+	/**
+	 * How far through BasicAttackMontage (0 = start, 1 = end) a melee swing lands: the damage and the
+	 * sword wave both happen then, in step with the blade. 0.4 matches the Fighter's slash.
+	 * Ignored with no montage (the hit is instant) and by ranged heroes.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (ClampMin = "0", ClampMax = "1"))
+	float MeleeHitPoint = 0.4f;
 
 	/** Melee heroes launch a short sword wave with every basic attack (ranged heroes never do: they already shoot). */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack|Sword Wave")
@@ -286,12 +294,23 @@ private:
 	void StartCastLock(float Duration);
 	void EndCastLock();
 
-	/** Holds the hero still for the swing (AttackMoveLockDuration, capped by attack speed). */
-	void StartAttackLock();
+	/** Holds the hero still for the swing (AttackMoveLockDuration, at least MinDuration, capped by attack speed). */
+	void StartAttackLock(float MinDuration = 0.f);
 	void EndAttackLock();
+
+	/** Plays BasicAttackMontage; returns seconds until the blade lands (0 with no montage). */
+	float PlayBasicAttackSwing();
+
+	/** Waits Delay seconds, then lands the melee hit on Target (may be null) and fires the sword wave. */
+	void QueueMeleeHit(AActor* Target, const FVector& Direction, float Delay);
+	void LandMeleeHit();
 
 	/** Launches the sword wave along Direction. AlreadyHit (the swing's own target) is passed through, not hit twice. */
 	void FireSwordWave(const FVector& Direction, AActor* AlreadyHit);
+
+	TWeakObjectPtr<AActor> PendingHitTarget;
+	FVector PendingHitDirection = FVector::ForwardVector;
+	FTimerHandle MeleeHitTimer;
 
 	double AttackLockEndTime = 0.0;
 	FTimerHandle AttackLockTimer;

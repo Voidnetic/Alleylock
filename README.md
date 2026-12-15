@@ -39,7 +39,7 @@ The coloured cylinders (Outliner folder `Blockout/TowerSpots`) are only placehol
 | Move | Right-click / hold right mouse | W A S D |
 | Look | fixed camera | Mouse |
 | Zoom camera in / out | Mouse wheel | Mouse wheel |
-| Basic attack | Right-click an enemy, or Left mouse / A: hits the nearest enemy close by, otherwise swings toward the cursor (ranged heroes fire a straight shot). Gamepad A/RT works the same way. Melee heroes also launch a short sword wave each swing (same damage, passes through enemies). You can't walk mid-swing | Left mouse (nobody in range: swings toward the crosshair, ranged heroes fire a straight shot) |
+| Basic attack | Right-click an enemy, or Left mouse / A: hits the nearest enemy close by, otherwise swings toward the cursor (ranged heroes fire a straight shot). Gamepad A/RT works the same way. Melee heroes also launch a short sword wave each swing (same damage, passes through enemies). Melee damage and the wave land when the blade does (`MeleeHitPoint`, 0.4 of the way through the attack animation), not when the swing starts. You can't walk mid-swing | Left mouse (nobody in range: swings toward the crosshair, ranged heroes fire a straight shot) |
 | Abilities | hold Q W E to aim at cursor, release to cast | hold Q E R to aim at crosshair, release to cast |
 | Ultimate | R | F |
 | Learn / upgrade ability | Ctrl + Q/W/E/R | Ctrl + Q/E/R/F |
