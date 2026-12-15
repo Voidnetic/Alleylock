@@ -56,7 +56,7 @@ Every match starts with a **hero select screen**: four cards with each hero's he
 Without split-screen, a **bot** plays Player 2: a Red hero that spawns on the Red Player Start and picks a random hero when the match starts (untick **Bot Picks Random Hero** to keep the game mode's **Player 2 Hero**). Its label shows what it's doing: `[bot: Pushing]` (walking toward your base), `Fighting` (attacking and casting abilities), `Retreating` (below 20% health it walks home to heal and shop) or `Dead` (shopping while it waits to respawn). It earns gold and XP and buys items like a player.
 
 - Change the bot's hero mid-game with `PickHeroP2 Tank` (or Fighter, Mage, Assassin).
-- To turn the bot off, untick **Spawn Bot Opponent** in a Blueprint child of `MobaGameMode`. With **Spawn Second Local Player** ticked there is no bot.
+- **The bot is currently OFF**: **Spawn Bot Opponent** is unticked in `Content/Game/BP_MobaGameMode` (Class Defaults > Match > Bot). Tick it again to bring the bot back. With **Spawn Second Local Player** ticked there is no bot either.
 - To make it easier or harder, make a Blueprint child of `HeroBotController` and change **Min Time Between Casts**, **Aggro Range** or **Retreat Health Ratio**, then set it as **Bot Controller Class** in the game mode Blueprint.
 
 **Bases heal:** standing near your own Player Start (12 m) heals 10% of max health and mana per second, but only once you haven't taken damage for 5 seconds (no healing mid-fight). If you chase the bot into its base it fights back.
