@@ -62,10 +62,10 @@ void UCameraFadeSubsystem::Tick(float DeltaTime)
 
 	for (FFadedMesh& Fade : Fades)
 	{
-		Fade.bBlocking = false;
+		Fade.Coverage = 0.f;
 	}
 
-	// One sweep per local player (split screen has two cameras).
+	// Check each local player's hero (split screen has two cameras).
 	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
 	{
 		const APlayerController* PC = It->Get();
@@ -75,7 +75,8 @@ void UCameraFadeSubsystem::Tick(float DeltaTime)
 		}
 	}
 
-	// Fade blockers out and everything else back in; drop entries that are solid again.
+	// Each mesh's fade follows how much of the hero it hides; solid again -> real materials back.
+	const float Step = FadeTime > 0.f ? DeltaTime / FadeTime : 1.f;
 	for (int32 Index = Fades.Num() - 1; Index >= 0; --Index)
 	{
 		FFadedMesh& Fade = Fades[Index];
@@ -85,12 +86,10 @@ void UCameraFadeSubsystem::Tick(float DeltaTime)
 			continue;
 		}
 
-		// Progress moves linearly over FadeTime; SetProgress eases it so the fade starts and ends softly.
-		const float Step = FadeTime > 0.f ? DeltaTime / FadeTime : 1.f;
-		const float Target = Fade.bBlocking ? 1.f : 0.f;
+		const float Target = FullFadeCoverage > 0.f ? FMath::Clamp(Fade.Coverage / FullFadeCoverage, 0.f, 1.f) : 1.f;
 		SetProgress(Fade, FMath::FInterpConstantTo(Fade.Progress, Target, 1.f, Step));
 
-		if (!Fade.bBlocking && Fade.Progress <= 0.f)
+		if (Fade.Coverage <= 0.f && Fade.Progress <= 0.f)
 		{
 			Restore(Fade);
 			Fades.RemoveAtSwap(Index);
@@ -100,57 +99,60 @@ void UCameraFadeSubsystem::Tick(float DeltaTime)
 
 void UCameraFadeSubsystem::MarkBlockers(const FVector& CameraLocation, const APawn* Hero)
 {
-	const FVector HeroLocation = Hero->GetActorLocation();
-
-	// Feet = bottom of the hero's collision; ground targets sit just above it so sweeps don't touch the floor.
+	// The hero's collision capsule: sample a 3 x 3 grid on it, as seen from the camera.
 	const FBoxSphereBounds& HeroBounds = Hero->GetRootComponent()->Bounds;
-	const float FeetZ = HeroBounds.Origin.Z - HeroBounds.BoxExtent.Z;
-	const float GroundZ = FeetZ + TraceRadius + 10.f;
+	const FVector Center = HeroBounds.Origin;
+	const float HalfHeight = HeroBounds.BoxExtent.Z;
+	const float Radius = FMath::Min(HeroBounds.BoxExtent.X, HeroBounds.BoxExtent.Y);
+	const float FeetZ = Center.Z - HalfHeight;
 
-	// 1. The hero itself.
-	SweepAndMark(CameraLocation, HeroLocation, Hero, FeetZ);
-
-	if (ClearRadius <= 0.f)
+	FVector Right = FVector::CrossProduct(FVector::UpVector, Center - CameraLocation).GetSafeNormal();
+	if (Right.IsNearlyZero())
 	{
-		return;
+		Right = FVector::RightVector; // camera straight overhead
 	}
 
-	// 2. Ground around the hero on the camera's side (and to the left/right), so walls
-	//    between the camera and the hero's surroundings fade too.
-	FVector ToCamera = (CameraLocation - HeroLocation).GetSafeNormal2D();
-	if (ToCamera.IsNearlyZero())
+	const float Columns[] = { -0.8f, 0.f, 0.8f };  // left edge, middle, right edge (x radius)
+	const float Rows[] = { -0.7f, 0.f, 0.8f };     // near the feet, waist, near the head (x half height)
+	constexpr float NumSamples = 9.f;
+
+	TMap<UStaticMeshComponent*, int32> HiddenCount;
+	TArray<UStaticMeshComponent*> Meshes;
+	for (const float Row : Rows)
 	{
-		ToCamera = FVector(-1.f, 0.f, 0.f); // camera straight overhead: any direction works
-	}
-	const FVector Side = FVector::CrossProduct(FVector::UpVector, ToCamera);
-	const FVector Directions[] = {
-		ToCamera, (ToCamera + Side).GetSafeNormal(), (ToCamera - Side).GetSafeNormal(), Side, -Side
-	};
-	for (const FVector& Direction : Directions)
-	{
-		FVector Target = HeroLocation + Direction * ClearRadius;
-		Target.Z = GroundZ;
-		SweepAndMark(CameraLocation, Target, Hero, FeetZ);
+		for (const float Column : Columns)
+		{
+			const FVector Point = Center + Right * (Column * Radius) + FVector(0.f, 0.f, Row * HalfHeight);
+			Meshes.Reset();
+			FindBlockers(CameraLocation, Point, Hero, FeetZ, Meshes);
+			for (UStaticMeshComponent* Mesh : Meshes)
+			{
+				++HiddenCount.FindOrAdd(Mesh);
+			}
+		}
 	}
 
-	// 3. The ground under the camera and halfway to it: that's the bottom of the screen.
-	const FVector UnderCamera(CameraLocation.X, CameraLocation.Y, GroundZ);
-	const FVector HeroGround(HeroLocation.X, HeroLocation.Y, GroundZ);
-	SweepAndMark(CameraLocation, UnderCamera, Hero, FeetZ);
-	SweepAndMark(CameraLocation, (UnderCamera + HeroGround) * 0.5f, Hero, FeetZ);
+	for (const TPair<UStaticMeshComponent*, int32>& Pair : HiddenCount)
+	{
+		if (FFadedMesh* Fade = FindOrAddFade(Pair.Key))
+		{
+			// Two players behind the same wall: the one hidden more wins.
+			Fade->Coverage = FMath::Max(Fade->Coverage, Pair.Value / NumSamples);
+		}
+	}
 }
 
-void UCameraFadeSubsystem::SweepAndMark(const FVector& Start, const FVector& End, const APawn* Hero, float FeetZ)
+void UCameraFadeSubsystem::FindBlockers(const FVector& Start, const FVector& End, const APawn* Hero, float FeetZ,
+	TArray<UStaticMeshComponent*>& OutMeshes) const
 {
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(CameraFade), /*bTraceComplex=*/false, Hero);
 	FCollisionObjectQueryParams Objects;
 	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
 	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
 
-	// An object-type sweep returns every mesh along the way, not just the first.
+	// An object-type trace returns every mesh along the line, not just the first.
 	TArray<FHitResult> Hits;
-	GetWorld()->SweepMultiByObjectType(Hits, Start, End, FQuat::Identity, Objects,
-		FCollisionShape::MakeSphere(TraceRadius), Params);
+	GetWorld()->LineTraceMultiByObjectType(Hits, Start, End, Objects, Params);
 
 	const UObject* StandingOn = Hero->GetMovementBaseObject();
 
@@ -166,10 +168,7 @@ void UCameraFadeSubsystem::SweepAndMark(const FVector& Start, const FVector& End
 		{
 			continue;
 		}
-		if (FFadedMesh* Fade = FindOrAddFade(Mesh))
-		{
-			Fade->bBlocking = true;
-		}
+		OutMeshes.AddUnique(Mesh);
 	}
 }
 

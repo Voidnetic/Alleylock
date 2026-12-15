@@ -30,8 +30,8 @@ struct FFadedMesh
 	/** How far through the fade it is: 0 = solid, 1 = fully faded. Eased before it becomes opacity. */
 	float Progress = 0.f;
 
-	/** Still in the way this frame? */
-	bool bBlocking = false;
+	/** Share of the hero this mesh hides this frame (0 = none, 1 = all of it). */
+	float Coverage = 0.f;
 };
 
 /**
@@ -39,11 +39,11 @@ struct FFadedMesh
  * so the hero is never hidden. Works for every local player (split screen)
  * and every control scheme, with no setup: Unreal creates one per game world.
  *
- * Each frame it sweeps spheres from each camera to its hero, to the ground
- * around the hero on the camera's side, and to the ground under the camera
- * (the bottom of the screen). Any static mesh they touch gets its materials
- * swapped for a see-through copy that eases in; once nothing blocks anymore
- * it eases back up and the real materials return. Floors are never faded.
+ * Each frame it traces lines from each camera to a grid of points on its hero
+ * (feet to head, left to right). A static mesh only fades when it actually
+ * hides some of those points, and the more of the hero it hides the more it
+ * fades: walking behind a wall fades it in step, walking out brings it back.
+ * Standing next to a mesh does nothing. Floors are never faded.
  *
  * Values live in Config/DefaultGame.ini under [/Script/Alleylock.CameraFadeSubsystem].
  *
@@ -69,17 +69,13 @@ protected:
 	UPROPERTY(Config, EditAnywhere, Category = "Camera|Fade")
 	float FadedOpacity = 0.3f;
 
-	/** Seconds a fade out (or back in) takes. */
+	/** Seconds to go all the way from solid to faded (or back); smooths the follow. */
 	UPROPERTY(Config, EditAnywhere, Category = "Camera|Fade")
-	float FadeTime = 0.6f;
+	float FadeTime = 0.4f;
 
-	/** Radius of each sweep: bigger catches meshes that only cover part of the hero. */
+	/** Share of the hero that must be hidden for a full fade (0.5 = half the hero hidden fades it fully). */
 	UPROPERTY(Config, EditAnywhere, Category = "Camera|Fade")
-	float TraceRadius = 40.f;
-
-	/** How far around the hero (camera side) the ground is kept visible. 0 = only the hero. */
-	UPROPERTY(Config, EditAnywhere, Category = "Camera|Fade")
-	float ClearRadius = 500.f;
+	float FullFadeCoverage = 0.5f;
 
 	/** Meshes whose top is less than this above the hero's feet count as floor and never fade. */
 	UPROPERTY(Config, EditAnywhere, Category = "Camera|Fade")
@@ -95,11 +91,12 @@ protected:
 	TSoftObjectPtr<UMaterialInterface> FadeMaterial;
 
 private:
-	/** Sweeps from the camera to the hero and the ground around it, marking every mesh in between. */
+	/** Traces from the camera to points on the hero and records how much of it each mesh hides. */
 	void MarkBlockers(const FVector& CameraLocation, const APawn* Hero);
 
-	/** One sweep from Start to End; marks the meshes it touches (floors and pawns skipped). */
-	void SweepAndMark(const FVector& Start, const FVector& End, const APawn* Hero, float FeetZ);
+	/** Static meshes a line from Start to End passes through (floors and pawns skipped). */
+	void FindBlockers(const FVector& Start, const FVector& End, const APawn* Hero, float FeetZ,
+		TArray<UStaticMeshComponent*>& OutMeshes) const;
 
 	/** Finds or starts a fade entry for this mesh. */
 	FFadedMesh* FindOrAddFade(UStaticMeshComponent* Mesh);
