@@ -100,6 +100,19 @@ The game passes each effect two user parameters: `User.Colour` (the Effect Colou
 
 All the effects use two glow materials in the same folder: `M_VFX_GlowSprite` and `M_VFX_GlowRibbon`. They are unlit and translucent, with a deep-coloured edge and a bright core. To make an effect brighter or paler, raise the number in the **Color** line of an emitter's **Initialize Particle**. To make it deeper, lower that number.
 
+**Assassin effects** (all in `/Game/Heros/Assassin/VFX/`, poison green with a purple outline):
+
+| Ability | Effect | Where it's set |
+|---|---|---|
+| Q Shadow Strike | `NS_Assassin_DashTrail` + `NS_Assassin_DashImpact` (green copies of the Fighter's dash) | `BP_Assassin` > Shadow Strike > Cast/Impact Effect |
+| W Venom | `NS_Assassin_VenomStrike`, an upward slash at 0.45 s into the backflip | "Hero Effect" notify in `AM_Assassin_W` |
+| E Smoke Veil | `NS_Assassin_SmokeFriendly` / `NS_Assassin_SmokeEnemy`, left behind as the animation ends, lasts 3 s | "Team Effect" notify in `AM_Assassin_E` |
+| R Death Mark | `NS_Assassin_DeathSlash`, a sideways slash at 25% of the animation, then `NS_Assassin_DeathMarkSkull` over the target for as long as the poison lasts | "Hero Effect" notify in `AM_Assassin_R`; the skull is `BP_Assassin` > Death Mark > **Target Mark Effect** / **Target Mark Delay** |
+
+- **Effects timed to an animation:** open the montage, right-click a Notifies track > **Add Notify** > **Hero Effect** (one Niagara system, plus offset, rotation and colour) or **Team Effect** (one system for your team, one for the enemy). Drag the notify to move its timing.
+- **Team visibility:** "Team Effect" and the death-mark skull use `ATeamVisibleEffect` (`VFX/`). It spawns both versions and hides the wrong one on each player's screen, so in split-screen each player sees their own version. Your team sees the smoke faint and see-through; the enemy sees it dark. Only the caster's team sees the skull.
+- **No debug shapes:** abilities whose effects come from the montage have **Effects In Montage** ticked.
+
 An ability with no effect set still draws the old debug circles and lines. The first cast after opening the project can show nothing while "Preparing Shaders" is on screen; after that the effects appear. Dead heroes respawn at their team's Player Start after `4 + 1.5 x level` seconds.
 
 To play a different hero, make a Blueprint child of `MobaGameMode` and change **Player 1 Hero** / **Player 2 Hero**.
@@ -167,7 +180,11 @@ Source/Alleylock/
   Shop/          ShopItem (FShopItem, EShopResult), InventoryComponent (up to 6 owned items)
   Game/          MobaGameMode (rules), MobaGameState (match phase, winner, clock)
   UI/            MobaPrototypeHUD (temporary, replaced by Rayyan's widgets)
+  Animation/     (Rayyan) HeroAnimInstance, AnimNotify_HeroEffect, AnimNotify_TeamEffect (effects timed to montages)
+  VFX/           (Rayyan) TeamVisibleEffect (an effect that looks different to each team)
 ```
+
+**Credits:** the Death Mark skull (`Assets/assasin/vfx/T_DeathMark_Skull.png`) is "Skull and crossbones" by Lorc, from [game-icons.net](https://game-icons.net), under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
 Include paths start at `Source/Alleylock/`, e.g. `#include "Characters/Hero.h"`.
 

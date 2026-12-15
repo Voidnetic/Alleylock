@@ -21,6 +21,24 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Status")
 	bool bTargetSelf = true;
 
+	/**
+	 * Shown on the enemy this hits for as long as Status lasts, following it
+	 * (e.g. a mark over its head). Only the caster's team sees it. Leave empty for none.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Effects", meta = (EditCondition = "!bTargetSelf"))
+	TObjectPtr<UNiagaraSystem> TargetMarkEffect;
+
+	/** Seconds after the cast before the mark appears, to line it up with the hit in the montage. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Effects", meta = (ClampMin = "0", EditCondition = "!bTargetSelf"))
+	float TargetMarkDelay = 0.f;
+
+	/**
+	 * The visuals come from effect notifies in the hero's montage for this ability,
+	 * so don't draw the placeholder debug shapes when Cast/Impact Effect are empty.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Effects")
+	bool bEffectsInMontage = false;
+
 	/** Self-buffs: a ring around the hero. Otherwise the range and where it looks for an enemy. */
 	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const override;
 

@@ -4,6 +4,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Core/MobaQuery.h"
 #include "DrawDebugHelpers.h"
+#include "VFX/TeamVisibleEffect.h"
 
 UStatusAbility::UStatusAbility()
 {
@@ -21,7 +22,7 @@ bool UStatusAbility::Activate(const FVector& AimTarget)
 	if (bTargetSelf)
 	{
 		Hero->ApplyStatus(GetScaledStatus(), Hero);
-		if (!CastEffect) // the cast effect (an aura) replaces this placeholder
+		if (!CastEffect && !bEffectsInMontage) // the cast effect (an aura) replaces this placeholder
 		{
 			DrawDebugCylinder(GetWorld(), Hero->GetActorLocation() - FVector(0, 0, 90), Hero->GetActorLocation() + FVector(0, 0, 90),
 				60.f, 16, FColor::Green, false, 0.5f);
@@ -43,11 +44,16 @@ bool UStatusAbility::Activate(const FVector& AimTarget)
 
 	Hero->SetActorRotation((Target->GetActorLocation() - Hero->GetActorLocation()).GetSafeNormal2D().Rotation());
 	HitTarget(Target);
+	if (TargetMarkEffect)
+	{
+		ATeamVisibleEffect::Spawn(GetWorld(), Hero->GetTeam(), TargetMarkEffect, nullptr, Target->GetActorTransform(),
+			GetScaledStatus().Duration, TargetMarkDelay, Target, /*FadeOutTime=*/0.f);
+	}
 	if (ImpactEffect)
 	{
 		SpawnImpactEffect(Target->GetActorLocation(), 80.f);
 	}
-	else
+	else if (!bEffectsInMontage)
 	{
 		DrawDebugLine(GetWorld(), Hero->GetActorLocation(), Target->GetActorLocation(), FColor::Purple, false, 0.5f, 0, 3.f);
 	}

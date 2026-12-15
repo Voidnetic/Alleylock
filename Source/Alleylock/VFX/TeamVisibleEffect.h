@@ -1,0 +1,66 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Core/MobaTypes.h"
+#include "TeamVisibleEffect.generated.h"
+
+class UNiagaraComponent;
+class UNiagaraSystem;
+
+/**
+ * A visual effect that looks different depending on whose screen it is on.
+ * It holds two Niagara effects: FriendlyEffect is drawn only for players on
+ * the effect's team, EnemyEffect only for everyone else. Either can be left
+ * empty to show nothing to that side. Works per screen, so in split-screen
+ * each player sees their own version.
+ *
+ * Used for the Assassin's Smoke Veil (see-through for her team, a dark wall
+ * for the enemy) and the Death Mark skull (only the caster's team sees it).
+ *
+ * OOP: ENCAPSULATION. Callers only use Spawn(); which player sees which
+ * effect, the delay, following a target and cleaning up stay inside.
+ */
+UCLASS()
+class ALLEYLOCK_API ATeamVisibleEffect : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ATeamVisibleEffect();
+
+	/**
+	 * Spawns the effect at Transform for Team.
+	 * @param Lifetime  seconds the effect runs; it then stops spawning and fades out over FadeOutTime.
+	 * @param Delay     seconds before it appears (e.g. to wait for the hit in an animation).
+	 * @param FollowActor  if set, the effect sticks to this actor and ends early when it dies.
+	 */
+	static ATeamVisibleEffect* Spawn(UWorld* World, ETeam Team, UNiagaraSystem* FriendlySystem, UNiagaraSystem* EnemySystem,
+		const FTransform& Transform, float Lifetime, float Delay = 0.f, AActor* FollowActor = nullptr, float FadeOutTime = 1.5f);
+
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	/** Drawn for players on the effect's team. */
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UNiagaraComponent> FriendlyEffect;
+
+	/** Drawn for everyone else. */
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UNiagaraComponent> EnemyEffect;
+
+private:
+	/** Hides the effect each local player shouldn't see (their PlayerController's hidden list). */
+	void HideFromWrongTeams();
+
+	void Show();
+	void FadeOut();
+
+	ETeam Team = ETeam::Neutral;
+	float FadeOutTime = 1.5f;
+	TWeakObjectPtr<AActor> Followed;
+	FTimerHandle ShowTimer;
+	FTimerHandle FadeTimer;
+};
