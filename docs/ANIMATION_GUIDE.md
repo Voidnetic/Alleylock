@@ -181,6 +181,8 @@ Everything is in `Content/Heros/Assassin/`. Source files: `Assets/assasin/` (Mes
 
 Run: `Run/Run_Forward_Assassin` is Epic's mannequin run (`Fighter/Run/MM_Run_Fwd`), retargeted with `Retarget/RTG_Mannequin_to_Assassin` (IK rigs `Fighter/Retarget/IK_Mannequin` -> `Retarget/IK_Assassin`) and fixed the same way as the Fighter's (bone translation and scale reset to the bind pose, rotations kept). Meshy's own `crimson_sentinelRunning` and `Walking` are still in the folder.
 
+VFX: none yet. `BP_Assassin` has **Hero > Basic Attack > Sword Wave > Sword Wave** turned off (that wave is the Fighter's effect), and its abilities have no Cast/Impact Effect. The Assassin's own effects are still to be made: set them in `BP_Assassin` > Class Defaults > **Hero > Abilities** (Cast Effect / Impact Effect per ability).
+
 If the basic attack's damage feels early or late compared to the spin, change **Hero > Basic Attack > Melee Hit Point** in `BP_Assassin` (0.4 now, same as the Fighter).
 
 ## Notes
