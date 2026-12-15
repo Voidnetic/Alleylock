@@ -372,9 +372,15 @@ float AHero::PlayBasicAttackSwing()
 	{
 		return 0.f;
 	}
-	PlayAnimMontage(BasicAttackMontage);
+	// With an alternate montage set, every other attack plays it instead.
+	UAnimMontage* Montage = BasicAttackMontage;
+	if (AltBasicAttackMontage && (BasicAttackSwingCount++ % 2) == 1)
+	{
+		Montage = AltBasicAttackMontage;
+	}
+	PlayAnimMontage(Montage);
 	// Real seconds the montage takes at its own speed (RateScale), times how far in the blade lands.
-	const float PlayLength = BasicAttackMontage->GetPlayLength() / FMath::Max(0.01f, BasicAttackMontage->RateScale);
+	const float PlayLength = Montage->GetPlayLength() / FMath::Max(0.01f, Montage->RateScale);
 	return PlayLength * MeleeHitPoint;
 }
 

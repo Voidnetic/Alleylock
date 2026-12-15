@@ -240,9 +240,13 @@ protected:
 
 	// ---- Animation (assigned by Rayyan in each hero's Blueprint child) ----
 
-	/** Played on every basic attack. */
+	/** Played on every basic attack (taking turns with AltBasicAttackMontage if that is set). */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation")
 	TObjectPtr<UAnimMontage> BasicAttackMontage;
+
+	/** Optional: if set, basic attacks alternate between BasicAttackMontage and this (the Mage's two casts). */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation")
+	TObjectPtr<UAnimMontage> AltBasicAttackMontage;
 
 	/** One per ability slot: [0] = Q, [1] = W, [2] = E. Leave empty for no animation. */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation")
@@ -298,7 +302,10 @@ private:
 	void StartAttackLock(float MinDuration = 0.f);
 	void EndAttackLock();
 
-	/** Plays BasicAttackMontage; returns seconds until the blade lands (0 with no montage). */
+	/**
+	 * Plays BasicAttackMontage; returns seconds until the blade lands (0 with no montage).
+	 * Alternates with AltBasicAttackMontage when that is set.
+	 */
 	float PlayBasicAttackSwing();
 
 	/** Waits Delay seconds, then lands the melee hit on Target (may be null) and fires the sword wave. */
@@ -311,6 +318,9 @@ private:
 	TWeakObjectPtr<AActor> PendingHitTarget;
 	FVector PendingHitDirection = FVector::ForwardVector;
 	FTimerHandle MeleeHitTimer;
+
+	/** Counts basic attacks, to alternate BasicAttackMontage and AltBasicAttackMontage. */
+	int32 BasicAttackSwingCount = 0;
 
 	double AttackLockEndTime = 0.0;
 	FTimerHandle AttackLockTimer;
