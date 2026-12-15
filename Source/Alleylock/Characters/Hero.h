@@ -12,6 +12,7 @@ class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UAbility;
 class AProjectile;
+class ASwordWave;
 class UAnimMontage;
 
 /**
@@ -68,6 +69,9 @@ public:
 
 	/** True for a moment after casting: the hero can't walk or basic attack (see UAbility::CastLockDuration). */
 	bool IsCastLocked() const;
+
+	/** True for a moment after each basic attack swing: the hero stands still (see AttackMoveLockDuration). */
+	bool IsAttackLocked() const;
 	int32 GetNumAbilities() const { return Abilities.Num(); }
 
 	/** One skill point per level, minus the ranks already learned. */
@@ -110,7 +114,7 @@ protected:
 	virtual void OnTeamChanged() override;
 	virtual void HandleDeath(AActor* Killer) override;
 
-	/** Base walk speed, but 0 while cast-locked. */
+	/** Base walk speed, but 0 while cast-locked or mid-swing. */
 	virtual void RefreshMoveSpeed() override;
 
 	// ---- Passive hooks: override these in subclasses ----
@@ -191,6 +195,24 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (EditCondition = "bRangedBasicAttack", ClampMin = "0"))
 	float FreeShotExtraRange = 150.f;
 
+	/** Seconds the hero can't walk after each basic attack swing. Capped at 80% of the time between attacks. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (ClampMin = "0"))
+	float AttackMoveLockDuration = 0.35f;
+
+	/** Melee heroes launch a short sword wave with every basic attack (ranged heroes never do: they already shoot). */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack|Sword Wave")
+	bool bSwordWave = true;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack|Sword Wave", meta = (EditCondition = "bSwordWave"))
+	TSubclassOf<ASwordWave> SwordWaveClass;
+
+	/** How far the wave travels before fading out. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack|Sword Wave", meta = (EditCondition = "bSwordWave", ClampMin = "0"))
+	float SwordWaveRange = 450.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack|Sword Wave", meta = (EditCondition = "bSwordWave", ClampMin = "1"))
+	float SwordWaveSpeed = 1500.f;
+
 	/** When chasing a target, walk until it is this far inside attack range (so a small step back doesn't break range). */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (ClampMin = "0"))
 	float ChaseStopInset = 30.f;
@@ -263,6 +285,16 @@ private:
 
 	void StartCastLock(float Duration);
 	void EndCastLock();
+
+	/** Holds the hero still for the swing (AttackMoveLockDuration, capped by attack speed). */
+	void StartAttackLock();
+	void EndAttackLock();
+
+	/** Launches the sword wave along Direction. AlreadyHit (the swing's own target) is passed through, not hit twice. */
+	void FireSwordWave(const FVector& Direction, AActor* AlreadyHit);
+
+	double AttackLockEndTime = 0.0;
+	FTimerHandle AttackLockTimer;
 
 	double CastLockEndTime = 0.0;
 	FTimerHandle CastLockTimer;

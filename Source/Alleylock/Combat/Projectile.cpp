@@ -117,7 +117,12 @@ void AProjectile::OnStopped(const FHitResult& ImpactResult)
 void AProjectile::HandleImpact(AActor* Target)
 {
 	bHasHit = true;
+	ApplyHit(Target);
+	Destroy();
+}
 
+void AProjectile::ApplyHit(AActor* Target)
+{
 	// Route through the attacker so its passives apply (polymorphism).
 	AActor* Shooter = Attacker.Get();
 	if (AMobaCharacter* ShooterCharacter = Cast<AMobaCharacter>(Shooter))
@@ -136,6 +141,4 @@ void AProjectile::HandleImpact(AActor* Target)
 			TargetCharacter->ApplyStatus(LaunchParams.Status, Shooter);
 		}
 	}
-
-	Destroy();
 }

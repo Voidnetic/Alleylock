@@ -145,6 +145,10 @@ public:
 	UFUNCTION(Exec)
 	void RestartMatch();
 
+	/** Locks in the highlighted hero, same as pressing Enter on the hero select screen. */
+	UFUNCTION(Exec)
+	void SkipHeroSelect();
+
 protected:
 	virtual void SetupInputComponent() override;
 	virtual void OnPossess(APawn* InPawn) override;

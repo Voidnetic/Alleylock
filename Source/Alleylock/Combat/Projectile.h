@@ -43,8 +43,14 @@ public:
 	void Launch(const FProjectileLaunchParams& Params);
 
 protected:
-	/** What happens on hitting an enemy. Virtual so a subclass could e.g. explode in an area. */
+	/** What happens on hitting an enemy: ApplyHit, then the projectile is used up. Virtual so a subclass can e.g. pierce. */
 	virtual void HandleImpact(AActor* Target);
+
+	/** Whether Target can be hit now (an enemy, not the shooter, not already used up). Subclasses can add rules. */
+	virtual bool CanHit(const AActor* Target) const;
+
+	/** Deals the damage (through the shooter, so passives apply) and status to Target. Doesn't destroy anything. */
+	void ApplyHit(AActor* Target);
 
 	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<USphereComponent> Collision;
@@ -64,8 +70,6 @@ private:
 	/** Hit a wall (or a structure, which blocks). */
 	UFUNCTION()
 	void OnStopped(const FHitResult& ImpactResult);
-
-	bool CanHit(const AActor* Target) const;
 
 	FProjectileLaunchParams LaunchParams;
 	TWeakObjectPtr<AActor> Attacker;

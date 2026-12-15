@@ -6,6 +6,7 @@
 #include "Combat/HealthComponent.h"
 #include "Combat/Projectile.h"
 #include "Combat/StatusComponent.h"
+#include "Combat/SwordWave.h"
 #include "Core/MobaQuery.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
@@ -26,6 +27,7 @@ AHero::AHero()
 	// Heroes tick for mana regen and the basic attack loop.
 	PrimaryActorTick.bCanEverTick = true;
 	BasicAttackProjectileClass = AProjectile::StaticClass();
+	SwordWaveClass = ASwordWave::StaticClass();
 
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.f);
 
@@ -193,10 +195,42 @@ void AHero::EndCastLock()
 	RefreshMoveSpeed();
 }
 
+bool AHero::IsAttackLocked() const
+{
+	return GetWorld() && GetWorld()->GetTimeSeconds() < AttackLockEndTime;
+}
+
+void AHero::StartAttackLock()
+{
+	UWorld* World = GetWorld();
+	// Never lock longer than most of the gap between attacks, or a fast attacker could never walk.
+	const float Duration = FMath::Min(AttackMoveLockDuration, 0.8f / FMath::Max(0.1f, Stats.AttackSpeed));
+	if (!World || Duration <= 0.f)
+	{
+		return;
+	}
+	AttackLockEndTime = World->GetTimeSeconds() + Duration;
+
+	// Same as a cast lock: stop dead, keep any move order, carry on once the swing is over.
+	GetCharacterMovement()->StopMovementImmediately();
+	RefreshMoveSpeed();
+	World->GetTimerManager().SetTimer(AttackLockTimer, this, &AHero::EndAttackLock, Duration, false);
+}
+
+void AHero::EndAttackLock()
+{
+	AttackLockEndTime = 0.0;
+	if (GetWorld())
+	{
+		GetWorld()->GetTimerManager().ClearTimer(AttackLockTimer);
+	}
+	RefreshMoveSpeed();
+}
+
 void AHero::RefreshMoveSpeed()
 {
 	Super::RefreshMoveSpeed();
-	if (IsCastLocked())
+	if (IsCastLocked() || IsAttackLocked())
 	{
 		GetCharacterMovement()->MaxWalkSpeed = 0.f;
 	}
@@ -320,11 +354,12 @@ void AHero::PerformBasicAttack(AActor* Target)
 	{
 		PlayAnimMontage(BasicAttackMontage);
 	}
+	StartAttackLock();
 
 	if (!bRangedBasicAttack || !BasicAttackProjectileClass)
 	{
 		DealDamage(Target, GetAttackDamage(), EDamageKind::BasicAttack);
-		DrawDebugLine(World, GetActorLocation(), Target->GetActorLocation(), FColor::White, false, 0.15f, 0, 4.f);
+		FireSwordWave((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D(), Target);
 		return;
 	}
 
@@ -354,6 +389,7 @@ bool AHero::TryFreeBasicAttack(const FVector& AimTarget)
 	{
 		PlayAnimMontage(BasicAttackMontage);
 	}
+	StartAttackLock();
 
 	if (bRangedBasicAttack && BasicAttackProjectileClass)
 	{
@@ -361,11 +397,41 @@ bool AHero::TryFreeBasicAttack(const FVector& AimTarget)
 	}
 	else
 	{
-		// Melee whiff: nothing in reach, so no damage. A short line shows the swing.
-		const float Reach = GetCapsuleComponent()->GetScaledCapsuleRadius() + Stats.AttackRange;
-		DrawDebugLine(World, GetActorLocation(), GetActorLocation() + Direction * Reach, FColor::Silver, false, 0.15f, 0, 4.f);
+		// Melee swing at nobody: the sword wave is what can still hit something.
+		FireSwordWave(Direction, nullptr);
 	}
 	return true;
+}
+
+void AHero::FireSwordWave(const FVector& Direction, AActor* AlreadyHit)
+{
+	UWorld* World = GetWorld();
+	if (!World || !bSwordWave || bRangedBasicAttack || !SwordWaveClass || Direction.IsNearlyZero())
+	{
+		return;
+	}
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.Owner = this;
+	SpawnParams.Instigator = this;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	ASwordWave* Wave = World->SpawnActor<ASwordWave>(SwordWaveClass,
+		GetActorLocation() + Direction * GetCapsuleComponent()->GetScaledCapsuleRadius(),
+		Direction.Rotation(), SpawnParams);
+	if (Wave)
+	{
+		Wave->SetPassThrough(AlreadyHit);
+
+		FProjectileLaunchParams Params;
+		Params.Attacker = this;
+		Params.Direction = Direction;
+		Params.Speed = SwordWaveSpeed;
+		Params.MaxRange = SwordWaveRange;
+		Params.Damage = GetAttackDamage(); // same as the swing itself
+		Params.Kind = EDamageKind::BasicAttack;
+		Wave->Launch(Params);
+	}
 }
 
 void AHero::FireBasicAttackProjectile(const FVector& Direction, AActor* HomingTarget)

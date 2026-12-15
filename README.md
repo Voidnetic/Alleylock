@@ -39,7 +39,7 @@ The coloured cylinders (Outliner folder `Blockout/TowerSpots`) are only placehol
 | Move | Right-click / hold right mouse | W A S D |
 | Look | fixed camera | Mouse |
 | Zoom camera in / out | Mouse wheel | Mouse wheel |
-| Basic attack | Right-click an enemy, or Left mouse / A: hits the nearest enemy close by, otherwise swings toward the cursor (ranged heroes fire a straight shot). Gamepad A/RT works the same way | Left mouse (nobody in range: swings toward the crosshair, ranged heroes fire a straight shot) |
+| Basic attack | Right-click an enemy, or Left mouse / A: hits the nearest enemy close by, otherwise swings toward the cursor (ranged heroes fire a straight shot). Gamepad A/RT works the same way. Melee heroes also launch a short sword wave each swing (same damage, passes through enemies). You can't walk mid-swing | Left mouse (nobody in range: swings toward the crosshair, ranged heroes fire a straight shot) |
 | Abilities | hold Q W E to aim at cursor, release to cast | hold Q E R to aim at crosshair, release to cast |
 | Ultimate | R | F |
 | Learn / upgrade ability | Ctrl + Q/W/E/R | Ctrl + Q/E/R/F |
@@ -139,6 +139,7 @@ With the shop open: **1-6** buys that item, **Up/Down** chooses one, **Enter** b
 - `PickHero Tank` (or `Fighter`, `Mage`, `Assassin`): swap your hero on the spot, keeping level, gold and items. `PickHeroP2 Mage` swaps Player 2's hero. Handy for showing every hero in the demo. Once Rayyan's `BP_` heroes exist, set **Hero Classes** in the game mode Blueprint so PickHero spawns them.
 - `DestroyCore Red` (or `Blue`): end the match as if that team's core died
 - `RestartMatch`: reload the level for a new match
+- `SkipHeroSelect`: lock in the highlighted hero and start the match (same as Enter on the hero select screen). Typed into the editor's **Cmd** box while playing, it lets Claude/MCP start a match without a keyboard in the game window
 
 **Split-screen:**
 1. Content Drawer > right-click > **Blueprint Class** > **All Classes** > `MobaGameMode` > **Select**, name it `BP_MobaGameMode`.

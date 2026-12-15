@@ -417,6 +417,11 @@ void AMobaPlayerController::RestartMatch()
 	}
 }
 
+void AMobaPlayerController::SkipHeroSelect()
+{
+	OnConfirm(); // does nothing outside hero select
+}
+
 // ---------------------------------------------------------------- Shop
 
 void AMobaPlayerController::SetupShopInput()
