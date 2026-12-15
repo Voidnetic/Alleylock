@@ -46,4 +46,11 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effect", meta = (EditCondition = "bOverrideColour"))
 	FLinearColor Colour = FLinearColor(0.08f, 1.f, 0.12f);
+
+	/** Hand the effect User.Radius, e.g. the ability's hit radius (otherwise it keeps the radius saved in the effect). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effect")
+	bool bOverrideRadius = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effect", meta = (EditCondition = "bOverrideRadius", ClampMin = "0"))
+	float Radius = 300.f;
 };

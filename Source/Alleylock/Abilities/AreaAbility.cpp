@@ -46,7 +46,11 @@ void UAreaAbility::Detonate(FVector Center)
 	{
 		HitTarget(Enemy);
 	}
-	if (ImpactEffect)
+	if (bEffectsInMontage)
+	{
+		// The montage's effect notify plays the visuals in time with the animation.
+	}
+	else if (ImpactEffect)
 	{
 		SpawnImpactEffect(Center, Radius);
 	}

@@ -28,6 +28,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Area", meta = (ClampMin = "0"))
 	float Delay = 0.f;
 
+	/**
+	 * The visuals come from effect notifies in the hero's montage for this ability
+	 * (timed to the animation), so don't spawn Impact Effect or the debug circle here.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Effects")
+	bool bEffectsInMontage = false;
+
 	/** The circle that gets hit: around the hero, or at the aim point inside the range. */
 	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const override;
 

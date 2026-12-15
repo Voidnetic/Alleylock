@@ -31,6 +31,10 @@ void UAnimNotify_HeroEffect::Notify(USkeletalMeshComponent* MeshComp, UAnimSeque
 	{
 		Component->SetVariableLinearColor(TEXT("Colour"), Colour);
 	}
+	if (Component && bOverrideRadius)
+	{
+		Component->SetVariableFloat(TEXT("Radius"), Radius);
+	}
 }
 
 FString UAnimNotify_HeroEffect::GetNotifyName_Implementation() const

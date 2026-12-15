@@ -94,7 +94,7 @@ The game passes each effect two user parameters: `User.Colour` (the Effect Colou
 | Ability | Cast Effect | Impact Effect | Effect Colour |
 |---|---|---|---|
 | Q Lunge | `NS_Fighter_DashTrail` (glowing ribbon with a hot core, shedding spark streaks) | `NS_Fighter_SlashBurst` (flash, spark streaks and a ring sized to the hit area) | deep blue |
-| W Cleave | | `NS_Fighter_Cleave` (three blade arcs that swing a full circle at the hit radius, plus a flash and sparks) | deep blue |
+| W Cleave | | `NS_Fighter_Cleave` (three blade arcs that swing a full circle at the hit radius, plus a flash and sparks). Played by a "Hero Effect" notify halfway through `AM_Fighter_W`, not by the ability (Cleave has **Effects In Montage** ticked) | deep blue |
 | E Battle Cry | `NS_Fighter_BattleCry` (flash, ember streaks and a shockwave ring) | | deep blue |
 | R Decimate (ult) | `NS_Fighter_UltTrail` (charge-up flash and ring, wide trail, two spiralling ribbons, sparks) | `NS_Fighter_UltImpact` (two flashes, a pillar of light, two shockwave rings, a spark storm, lingering embers) | deep blue |
 
@@ -111,7 +111,7 @@ All the Fighter effects are blue with a red outline, like the Assassin's green w
 
 - **Effects timed to an animation:** open the montage, right-click a Notifies track > **Add Notify** > **Hero Effect** (one Niagara system, plus offset, rotation and colour) or **Team Effect** (one system for your team, one for the enemy). Drag the notify to move its timing.
 - **Team visibility:** "Team Effect" and the death-mark skull use `ATeamVisibleEffect` (`VFX/`). It spawns both versions and hides the wrong one on each player's screen, so in split-screen each player sees their own version. Your team sees the smoke faint and see-through; the enemy sees it dark. Only the caster's team sees the skull.
-- **No debug shapes:** abilities whose effects come from the montage have **Effects In Montage** ticked.
+- **No debug shapes:** abilities whose effects come from the montage have **Effects In Montage** ticked (status and area abilities). A "Hero Effect" notify can also pass **Radius** (tick **Override Radius**) for effects sized to the ability, like the Fighter's Cleave.
 
 An ability with no effect set still draws the old debug circles and lines. The first cast after opening the project can show nothing while "Preparing Shaders" is on screen; after that the effects appear. Dead heroes respawn at their team's Player Start after `4 + 1.5 x level` seconds.
 
