@@ -17,6 +17,7 @@ class UNiagaraSystem;
  *
  * Used for the Assassin's Smoke Veil (see-through for her team, a dark wall
  * for the enemy) and the Death Mark skull (only the caster's team sees it).
+ * It can also heal its own team's heroes while they stand inside it (the smoke).
  *
  * OOP: ENCAPSULATION. Callers only use Spawn(); which player sees which
  * effect, the delay, following a target and cleaning up stay inside.
@@ -41,6 +42,13 @@ public:
 	/** Sets a float User parameter (e.g. "User.Size") on both effects. */
 	void SetFloatParameter(FName Name, float Value);
 
+	/**
+	 * Heals living heroes on the effect's team while they stand within Radius
+	 * of the effect's centre (measured flat): HealFractionPerSecond of their
+	 * max health each second, until the effect starts fading out.
+	 */
+	void StartHealingArea(float Radius, float HealFractionPerSecond);
+
 	virtual void Tick(float DeltaSeconds) override;
 
 protected:
@@ -60,10 +68,17 @@ private:
 
 	void Show();
 	void FadeOut();
+	void HealTeamInside();
+
+	/** Seconds between heals; each gives HealFraction * HealInterval of max health. */
+	static constexpr float HealInterval = 0.25f;
 
 	ETeam Team = ETeam::Neutral;
 	float FadeOutTime = 1.5f;
 	TWeakObjectPtr<AActor> Followed;
 	FTimerHandle ShowTimer;
 	FTimerHandle FadeTimer;
+	FTimerHandle HealTimer;
+	float HealRadius = 0.f;
+	float HealFraction = 0.f;
 };

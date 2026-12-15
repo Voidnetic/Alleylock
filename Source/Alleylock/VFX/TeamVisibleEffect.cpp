@@ -1,5 +1,8 @@
 #include "VFX/TeamVisibleEffect.h"
+#include "Characters/Hero.h"
 #include "Combat/Damageable.h"
+#include "Combat/HealthComponent.h"
+#include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "NiagaraComponent.h"
@@ -88,6 +91,37 @@ void ATeamVisibleEffect::SetFloatParameter(FName Name, float Value)
 	EnemyEffect->SetVariableFloat(Name, Value);
 }
 
+void ATeamVisibleEffect::StartHealingArea(float Radius, float HealFractionPerSecond)
+{
+	if (Radius <= 0.f || HealFractionPerSecond <= 0.f)
+	{
+		return;
+	}
+	HealRadius = Radius;
+	HealFraction = HealFractionPerSecond;
+	GetWorldTimerManager().SetTimer(HealTimer, this, &ATeamVisibleEffect::HealTeamInside, HealInterval, true);
+}
+
+void ATeamVisibleEffect::HealTeamInside()
+{
+	// Not while still waiting to appear (Spawn's Delay).
+	if (GetWorldTimerManager().IsTimerActive(ShowTimer))
+	{
+		return;
+	}
+	const FVector Centre = GetActorLocation();
+	const float RadiusSq = FMath::Square(HealRadius);
+	for (TActorIterator<AHero> It(GetWorld()); It; ++It)
+	{
+		AHero* Hero = *It;
+		if (Hero->GetTeam() == Team && Hero->IsAlive() && FVector::DistSquared2D(Centre, Hero->GetActorLocation()) <= RadiusSq)
+		{
+			UHealthComponent* Health = Hero->GetHealthComponent();
+			Health->Heal(Health->GetMaxHealth() * HealFraction * HealInterval);
+		}
+	}
+}
+
 void ATeamVisibleEffect::HideFromWrongTeams()
 {
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
@@ -116,6 +150,7 @@ void ATeamVisibleEffect::Show()
 void ATeamVisibleEffect::FadeOut()
 {
 	GetWorldTimerManager().ClearTimer(ShowTimer);
+	GetWorldTimerManager().ClearTimer(HealTimer); // healing stops as the smoke starts to thin
 	if (FadeOutTime <= 0.f)
 	{
 		Destroy();

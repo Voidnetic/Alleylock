@@ -2,6 +2,7 @@
 #include "Animation/HeroEffectPlacement.h"
 #include "Combat/Damageable.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "VFX/TeamVisibleEffect.h"
@@ -24,14 +25,27 @@ void UAnimNotify_TeamEffect::Notify(USkeletalMeshComponent* MeshComp, UAnimSeque
 	{
 		if (FriendlyEffect)
 		{
-			UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, FriendlyEffect, Spawn.GetLocation(), Spawn.Rotator());
+			UNiagaraComponent* Preview = UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, FriendlyEffect, Spawn.GetLocation(), Spawn.Rotator());
+			if (Preview && bOverrideRadius)
+			{
+				Preview->SetVariableFloat(TEXT("User.Radius"), Radius);
+			}
 		}
 		return;
 	}
 
 	const IDamageable* Unit = Cast<IDamageable>(Owner);
 	const ETeam Team = Unit ? Unit->GetTeam() : ETeam::Neutral;
-	ATeamVisibleEffect::Spawn(World, Team, FriendlyEffect, EnemyEffect, Spawn, Lifetime, 0.f, nullptr, FadeOutTime);
+	ATeamVisibleEffect* Effect = ATeamVisibleEffect::Spawn(World, Team, FriendlyEffect, EnemyEffect, Spawn, Lifetime, 0.f, nullptr, FadeOutTime);
+	if (!Effect)
+	{
+		return;
+	}
+	if (bOverrideRadius)
+	{
+		Effect->SetFloatParameter(TEXT("User.Radius"), Radius);
+	}
+	Effect->StartHealingArea(Radius, HealPerSecond);
 }
 
 FString UAnimNotify_TeamEffect::GetNotifyName_Implementation() const

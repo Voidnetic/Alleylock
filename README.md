@@ -106,7 +106,7 @@ All the Fighter effects are blue with a red outline, like the Assassin's green w
 |---|---|---|
 | Q Shadow Strike | `NS_Assassin_DashTrail` + `NS_Assassin_DashImpact` (green copies of the Fighter's dash) | `BP_Assassin` > Shadow Strike > Cast/Impact Effect |
 | W Venom | `NS_Assassin_VenomStrike`, an upward slash at 0.45 s into the backflip | "Hero Effect" notify in `AM_Assassin_W` |
-| E Smoke Veil | `NS_Assassin_SmokeFriendly` / `NS_Assassin_SmokeEnemy`, left behind as the animation ends, lasts 3 s | "Team Effect" notify in `AM_Assassin_E` |
+| E Smoke Veil | `NS_Assassin_SmokeFriendly` / `NS_Assassin_SmokeEnemy`, left behind as the animation ends: 350 cm radius, lasts 6 s, and heals her team's heroes standing in it by 4% of max health a second (24% if they stay the whole time) | "Team Effect" notify in `AM_Assassin_E`: **Lifetime**, **Override Radius** / **Radius**, **Heal Per Second** |
 | R Death Mark | `NS_Assassin_DeathSlash`, a sideways slash at 25% of the animation, then `NS_Assassin_DeathMarkSkull` floating above the target's head (20% of its height) for as long as the poison lasts | "Hero Effect" notify in `AM_Assassin_R`; the skull is `BP_Assassin` > Death Mark > **Target Mark Effect** / **Target Mark Delay** / **Target Mark Size Ratio** / **Target Mark Head Gap** |
 
 - **Effects timed to an animation:** open the montage, right-click a Notifies track > **Add Notify** > **Hero Effect** (one Niagara system, plus offset, rotation and colour) or **Team Effect** (one system for your team, one for the enemy). Drag the notify to move its timing.
@@ -124,7 +124,7 @@ To play a different hero, make a Blueprint child of `MobaGameMode` and change **
 | Tank | 700 (+150) | takes 10% less damage | Seismic Slam: area around self + slow | Iron Skin: shield | Grapple Bolt: skillshot + 1s stun | Earthshatter: big slam around self, 1.25s stun |
 | Fighter | 600 (+140) | basic attacks heal 12% | Lunge: dash + hit on landing | Cleave: area around self | Battle Cry: +30 attack damage | Decimate: long leap, heavy hit + slow on landing |
 | Mage (ranged) | 420 (+95) | +15 mana per ability hit | Arc Bolt: skillshot | Static Field: delayed area + slow | Blink: teleport | Thunderstorm: huge delayed strike at the cursor + slow |
-| Assassin | 450 (+105) | +25% damage to targets under 40% HP | Shadow Strike: dash + hit | Venom: poison nearest enemy | Smoke Veil: +40% move speed | Death Mark: big hit + heavy poison on one enemy |
+| Assassin | 450 (+105) | +25% damage to targets under 40% HP | Shadow Strike: dash + hit | Venom: poison nearest enemy | Smoke Veil: +40% move speed, smoke cloud that heals her inside it | Death Mark: big hit + heavy poison on one enemy |
 
 **Learning abilities:** every ability starts **locked**. You get **1 skill point per level** (18 in total). Hold **Ctrl** and press an ability key (gamepad: hold **LB** and press X/Y/B) to learn it or raise its rank. Q, W and E have **5 ranks** (rank N needs level 1, 3, 5, 7, 9). The **ultimate (R)** unlocks at **level 6** and has **3 ranks** (levels 6, 11, 16). That's 5 + 5 + 5 + 3 = 18 points, exactly one per level. Every rank above 1 adds 20% damage, makes its effect 15% stronger (shield, slow, buffs, poison; stuns last 0.1 s longer) and cuts the cooldown by 8%. The HUD shows each ability's rank, `[+]` where a point can go, and your unspent points. The bot spends its points by itself. Tip: at the start you have 1 point, so learn your first ability before fighting (`SetHeroLevel 18` gives enough points to try everything, ultimate included).
 
