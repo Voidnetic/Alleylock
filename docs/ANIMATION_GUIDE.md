@@ -13,7 +13,7 @@ Our heroes are made with **Meshy AI** and exported **rigged to the UE5 mannequin
 |---|---|---|---|
 | Fighter | Cyber Ninja, with a cyberblade | `Assets/fighter/model/` (`cyber_ninja.fbx` + 4 textures), `Assets/fighter/cyberblade/` (Sketchfab FBX, imported to `Content/Heros/Fighter/CyberBlade/`) | **done**: imported and animated (see section 7). Holds the cyberblade (`CyberBlade` component on the `weapon_r` socket) |
 | Assassin | | | to do |
-| Mage | Storm Technomancer (see section 6) | | to do |
+| Mage | Meshy female mage (section 9) | `Assets/mage/mage/` (one FBX with all animations + 4 textures) | **done**: imported and animated (see section 9) |
 | Tank | | | to do |
 
 The `Assets/<class>/` folders keep the original downloads (models, animations, weapons). What the game uses are the imported copies under `Content/Heroes/<Class>/`.
@@ -76,7 +76,7 @@ If all heroes share `SK_Mannequin`, one Animation Blueprint can be reused; only 
 1. Content Browser > right-click > **Blueprint Class** > pick `Fighter` (etc.). Name it `BP_Fighter`.
 2. Select the **Mesh** component: set the Skeletal Mesh and the Anim Class (the hero's Animation Blueprint).
    The mesh is already offset -96 down and rotated -90 to fit the capsule (right for UE5-mannequin rigs). If a Meshy model floats, sinks or faces sideways, fix **Location Z** / **Rotation Z** on the Mesh component in the Blueprint.
-3. In Class Defaults, under **Hero > Animation**, set `BasicAttackMontage`, add 4 entries to `AbilityMontages` (Q, W, E, R), and optionally `DeathMontage`.
+3. In Class Defaults, under **Hero > Animation**, set `BasicAttackMontage`, add 4 entries to `AbilityMontages` (Q, W, E, R), and optionally `DeathMontage` and `AltBasicAttackMontage` (basic attacks then alternate between the two, as the Mage does).
 4. In the game mode Blueprint, set **Player 1 Hero / Player 2 Hero** to the `BP_` classes.
 
 The grey placeholder cylinder hides itself automatically once a skeletal mesh is set.
@@ -186,6 +186,34 @@ Run: `Run/Run_Forward_Assassin` is Epic's mannequin run (`Fighter/Run/MM_Run_Fwd
 VFX: none yet. `BP_Assassin` has **Hero > Basic Attack > Sword Wave > Sword Wave** turned off (that wave is the Fighter's effect), and its abilities have no Cast/Impact Effect. The Assassin's own effects are still to be made: set them in `BP_Assassin` > Class Defaults > **Hero > Abilities** (Cast Effect / Impact Effect per ability).
 
 If the basic attack's damage feels early or late compared to the spin, change **Hero > Basic Attack > Melee Hit Point** in `BP_Assassin` (0.4 now, same as the Fighter).
+
+## 9. The Mage (done, same setup as the Fighter and Assassin)
+
+Everything is in `Content/Heros/Mage/`. Source files: `Assets/mage/mage/` (Meshy "female warrior", one FBX with all animations, plus its 4 textures).
+
+| Asset | What it is |
+|---|---|
+| `storm_mage` | skeletal mesh, own skeleton `storm_mage_Skeleton`. Material `M_Mage` (a copy of `M_fighter` using this model's `texture_0*` textures) |
+| `ABP_Mage` | parent `HeroAnimInstance`. Same graph as `ABP_Fighter`: **Blend Poses by bool** on `Is Moving` (True = `storm_mageRunning`, False = `storm_mageIdle_6`, 0.2 s blend) -> Slot 'DefaultSlot' -> Output Pose |
+| `BP_Mage` | child of `Mage`; Mesh = `storm_mage` (Z -96, yaw -90, **scale 0.9**: the model is 190 cm, the others about 170), Anim Class = `ABP_Mage` |
+
+`BP_MobaGameMode` > **Hero Classes** > Mage = `BP_Mage`, and **Player 2 Hero** (the bot) is `BP_Mage` too.
+
+FBX takes (Meshy spells "spell" as "soell"): `Dead`, `Idle_6`, `Running`, `Walking`, `mage_soell_cast_3`, `mage_soell_cast_4`, `mage_soell_cast_7`, `Angry_Ground_Stomp_2`, `Charged_Ground_Slam`. `Idle_6`, `Running` and `Walking` have **Force Root Lock** on so she stays on the capsule.
+
+| Slot | Ability | Montage | Animation | Play rate |
+|---|---|---|---|---|
+| Basic attack (1st, 3rd...) | | `AM_Mage_Attack` | mage_soell_cast_4 | 2.5x (0.88 s) |
+| Basic attack (2nd, 4th...) | | `AM_Mage_Attack2` | mage_soell_cast_7 | 2.5x (1.07 s) |
+| Q | Arc Bolt | `AM_Mage_Q` | mage_soell_cast_3 | 3x (1.1 s) |
+| W | Static Field | `AM_Mage_W` | Angry_Ground_Stomp_2 | 2x (0.9 s) |
+| E | Blink | none (instant teleport, `AbilityMontages[2]` left empty) | | |
+| R | Thunderstorm | `AM_Mage_R` | Charged_Ground_Slam | 2.5x (1.2 s, the strike lands after 1 s) |
+| Death | | `AM_Mage_Death` | Dead | 1x, **Enable Auto Blend Out** off so the body stays down |
+
+Alternating basic attack: `AHero` has an optional **Hero > Animation > Alt Basic Attack Montage**. When it is set, basic attacks take turns between `BasicAttackMontage` and it (`AHero::PlayBasicAttackSwing`). `BP_Mage` sets it to `AM_Mage_Attack2`; the Fighter and Assassin leave it empty and are unchanged.
+
+VFX: none on the Mage yet (no Niagara, no notifies).
 
 ## Notes
 
