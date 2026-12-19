@@ -152,7 +152,7 @@ With the shop open: **1-6** buys that item, **Up/Down** chooses one, **Enter** b
 - `DamageSelf 200`: test health and armor (at 0 HP the hero dies and disappears)
 - `SetHeroLevel 10`: test stat growth
 - `GiveGold 1000`, `GiveXP 500`: test the economy
-- `PickHero Tank` (or `Fighter`, `Mage`, `Assassin`): swap your hero on the spot, keeping level, gold and items. `PickHeroP2 Mage` swaps Player 2's hero. Handy for showing every hero in the demo. `BP_MobaGameMode` > **Hero Classes** points Fighter, Assassin and Mage at their animated `BP_` heroes (Tank still uses the plain C++ class until its model is in).
+- `PickHero Tank` (or `Fighter`, `Mage`, `Assassin`): swap your hero on the spot, keeping level, gold and items. `PickHeroP2 Mage` swaps Player 2's hero. Handy for showing every hero in the demo. `BP_MobaGameMode` > **Hero Classes** points every hero (Tank, Fighter, Mage, Assassin) at its animated `BP_` hero.
 - `DestroyCore Red` (or `Blue`): end the match as if that team's core died
 - `RestartMatch`: reload the level for a new match
 - `SkipHeroSelect`: lock in the highlighted hero and start the match (same as Enter on the hero select screen). Typed into the editor's **Cmd** box while playing, it lets Claude/MCP start a match without a keyboard in the game window

@@ -215,6 +215,36 @@ Alternating basic attack: `AHero` has an optional **Hero > Animation > Alt Basic
 
 VFX: none on the Mage yet (no Niagara, no notifies).
 
+## 10. The Tank (done, Mixamo model instead of Meshy)
+
+Everything is in `Content/Heros/Tank/`. Source files: `Assets/tank/` (Mixamo "Mutant", one FBX per animation, each with the mesh and its two textures embedded).
+
+| Asset | What it is |
+|---|---|
+| `mutant` | skeletal mesh (imported from `Run.fbx`), own skeleton `mutant_Skeleton` (Mixamo bones, no root bone). Material `mutant_M` is the importer's instance with `Mutant_diffuse` / `Mutant_normal` |
+| `Tank_Run`, `Tank_Taunt`, `Tank_SwordShieldJump`, `Tank_Flex`, `Tank_GreatSwordSlash`, `Tank_Dying` | one take per FBX, imported as animation only onto `mutant_Skeleton` |
+| `ABP_Tank` | parent `HeroAnimInstance`. Same graph as `ABP_Mage`: **Blend Poses by bool** on `Is Moving` (True = `Tank_Run`, False = `Tank_Taunt`, 0.2 s blend) -> Slot 'DefaultSlot' -> Output Pose |
+| `BP_Tank` | child of `Tank`; Mesh = `mutant` (Z -96, yaw -90, **scale 1.3**: the model is about 130 cm and hunched, this makes it the bulkiest hero), Anim Class = `ABP_Tank` |
+
+`BP_MobaGameMode` > **Hero Classes** > Tank = `BP_Tank`.
+
+Mixamo takes move the Hips forward (there is no root bone to lock). `Tank_Run` and `Tank_SwordShieldJump` had their Hips X/Y pinned to the reference pose so the Tank stays on its capsule; the jump keeps its height. `Tank_Run` and `Tank_Taunt` also have **Force Root Lock** on.
+
+| Slot | Ability | Montage | Animation | Play rate |
+|---|---|---|---|---|
+| Idle | | (AnimBP) | Taunt | 1x, loops |
+| Run | | (AnimBP) | Run | 1x, loops |
+| Basic attack | | `AM_Tank_Attack` | Great Sword Slash | 1.5x (0.85 s) |
+| Q | Seismic Slam | `AM_Tank_Q` | Sword And Shield Jump | 1x (0.83 s) |
+| W | Iron Skin | `AM_Tank_W` | Mutant Flexing Muscles | 3x (1.56 s) |
+| E | Grapple Bolt | none yet (`AbilityMontages[2]` left empty) | | |
+| R | Earthshatter | `AM_Tank_R` | Sword And Shield Jump | 0.75x (1.1 s, slower and heavier than Q) |
+| Death | | `AM_Tank_Death` | Dying | 1.5x (2.9 s), **Enable Auto Blend Out** off so the body stays down |
+
+To give E an animation later: download one more Mixamo take for the Mutant, import it as animation only with Skeleton = `mutant_Skeleton`, make a montage from it, and set `BP_Tank` > **Ability Montages** [2].
+
+VFX: none on the Tank yet.
+
 ## Notes
 
 - Damage currently lands when the attack starts, not on the animation's hit frame. Fine for the demo; if it looks off, shorten the wind-up of the montage.
