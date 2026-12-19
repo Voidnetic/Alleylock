@@ -362,8 +362,9 @@ void AHero::PerformBasicAttack(AActor* Target)
 		return;
 	}
 
-	StartAttackLock();
-	FireBasicAttackProjectile((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal(), Target);
+	// Ranged: the shot leaves the hand RangedReleasePoint of the way through the cast.
+	StartAttackLock(HitDelay + 0.1f);
+	QueueRangedShot(Target, (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal(), HitDelay);
 }
 
 float AHero::PlayBasicAttackSwing()
@@ -381,7 +382,47 @@ float AHero::PlayBasicAttackSwing()
 	PlayAnimMontage(Montage);
 	// Real seconds the montage takes at its own speed (RateScale), times how far in the blade lands.
 	const float PlayLength = Montage->GetPlayLength() / FMath::Max(0.01f, Montage->RateScale);
-	return PlayLength * MeleeHitPoint;
+	const bool bRangedShot = bRangedBasicAttack && BasicAttackProjectileClass;
+	return PlayLength * (bRangedShot ? RangedReleasePoint : MeleeHitPoint);
+}
+
+void AHero::QueueRangedShot(AActor* Target, const FVector& Direction, float Delay)
+{
+	UWorld* World = GetWorld();
+	if (World && World->GetTimerManager().IsTimerActive(RangedShotTimer))
+	{
+		// Attacking faster than the cast: don't lose the previous shot, send it now.
+		World->GetTimerManager().ClearTimer(RangedShotTimer);
+		ReleaseRangedShot();
+	}
+
+	PendingShotTarget = Target;
+	bPendingShotHoming = Target != nullptr;
+	PendingShotDirection = Direction;
+
+	if (!World || Delay <= 0.f)
+	{
+		ReleaseRangedShot();
+		return;
+	}
+	World->GetTimerManager().SetTimer(RangedShotTimer, this, &AHero::ReleaseRangedShot, Delay, false);
+}
+
+void AHero::ReleaseRangedShot()
+{
+	AActor* Target = PendingShotTarget.Get();
+	PendingShotTarget.Reset();
+	if (bPendingShotHoming && Target)
+	{
+		IDamageable* Damageable = Cast<IDamageable>(Target);
+		if (Damageable && Damageable->IsAlive())
+		{
+			FireBasicAttackProjectile((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal(), Target);
+			return;
+		}
+	}
+	// No target, or it died during the cast: the shot still flies where we aimed.
+	FireBasicAttackProjectile(PendingShotDirection, nullptr);
 }
 
 void AHero::QueueMeleeHit(AActor* Target, const FVector& Direction, float Delay)
@@ -450,8 +491,8 @@ bool AHero::TryFreeBasicAttack(const FVector& AimTarget)
 
 	if (bRangedBasicAttack && BasicAttackProjectileClass)
 	{
-		StartAttackLock();
-		FireBasicAttackProjectile(Direction, nullptr); // flies straight, hits the first enemy in its way
+		StartAttackLock(HitDelay + 0.1f);
+		QueueRangedShot(nullptr, Direction, HitDelay); // flies straight, hits the first enemy in its way
 	}
 	else
 	{
@@ -530,6 +571,7 @@ void AHero::HandleDeath(AActor* Killer)
 	Super::HandleDeath(Killer);
 
 	ClearAttackTarget();
+	GetWorldTimerManager().ClearTimer(RangedShotTimer); // a shot still in the hand is never fired
 
 	// With a death animation the body stays down until respawn; without one it just vanishes.
 	if (DeathMontage)

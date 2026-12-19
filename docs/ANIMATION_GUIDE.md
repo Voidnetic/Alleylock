@@ -67,7 +67,7 @@ It exposes `Speed`, `bIsMoving`, `bIsDead`, `bIsStunned` as `BlueprintReadOnly`.
 
 **No running lean:** there used to be a C++ forward tilt of the whole mesh while running. It was removed for all heroes because it made the runs look tilted, so any lean now comes from the run animation itself.
 
-**Idle tilt:** if a hero's idle animation hunches too far forward, open its `ABP_` > **Class Defaults** and set **Idle Tilt Back** (degrees, positive leans back). It only applies while standing still and fades out when the hero moves or plays an attack/ability montage, so runs and abilities look as authored. The Assassin uses 5. For an idle that stands crooked sideways, use **Idle Tilt Side** the same way (degrees, positive leans the model to its own right, negative to its left). Judge it from the top-down camera (60° down, from behind), not in third person: from up there you mostly see the head, shoulders and torso, and any side lean looks about twice as strong, so balance the torso (pelvis to head) against the whole body (feet to head) on screen: with a wide stance, a straight torso still makes the hero look tipped over. **Idle Turn** turns the model about the vertical axis instead (positive = to its right), for an idle that stands turned sideways. Tilt Back and Tilt Side go up to ±60, Turn to ±90. Don't rotate the Mesh component in `BP_` instead: that tilts every animation, not just the idle. Current values: Assassin Tilt Back 5; Tank Tilt Back 45 (the Mutant's Taunt is hunched far forward, judged by eye from the top-down camera); Mage Tilt Side -1 (she stands with her feet out to one side; at 1.5 her torso was straight but she looked tipped to the right, and -1 splits it: torso 6° one way, feet-to-head 6° the other).
+**Idle tilt:** if a hero's idle animation hunches too far forward, open its `ABP_` > **Class Defaults** and set **Idle Tilt Back** (degrees, positive leans back). It only applies while standing still and fades out when the hero moves or plays an attack/ability montage, so runs and abilities look as authored. The Assassin uses 5. For an idle that stands crooked sideways, use **Idle Tilt Side** the same way (degrees, positive leans the model to its own right, negative to its left). Judge it from the top-down camera (60° down, from behind), not in third person: from up there you mostly see the head, shoulders and torso, and any side lean looks about twice as strong, so balance the torso (pelvis to head) against the whole body (feet to head) on screen: with a wide stance, a straight torso still makes the hero look tipped over. **Idle Turn** turns the model about the vertical axis instead (positive = to its right), for an idle that stands turned sideways. Tilt Back and Tilt Side go up to ±60, Turn to ±90. Don't rotate the Mesh component in `BP_` instead: that tilts every animation, not just the idle. Current values: Assassin Tilt Back 5; Mage Tilt Back 4 (her idle leans forward about as much as the Assassin's did); Tank Tilt Back 45 (the Mutant's Taunt is hunched far forward, judged by eye from the top-down camera); Mage Tilt Side -1 (she stands with her feet out to one side; at 1.5 her torso was straight but she looked tipped to the right, and -1 splits it: torso 6° one way, feet-to-head 6° the other).
 
 If all heroes share `SK_Mannequin`, one Animation Blueprint can be reused; only the montages differ per hero.
 
@@ -205,6 +205,8 @@ FBX takes (Meshy spells "spell" as "soell"): `Dead`, `Idle_6`, `Running`, `Walki
 |---|---|---|---|---|
 | Basic attack (1st, 3rd...) | | `AM_Mage_Attack` | mage_soell_cast_4 | 2.5x (0.88 s) |
 | Basic attack (2nd, 4th...) | | `AM_Mage_Attack2` | mage_soell_cast_7 | 2.5x (1.07 s) |
+
+The Mage's bolt leaves her hand halfway through either cast: `BP_Mage` > **Hero > Basic Attack > Ranged Release Point** (0.5; 0 fires the moment the attack starts). She stands still until then.
 | Q | Arc Bolt | `AM_Mage_Q` | mage_soell_cast_3 | 3x (1.1 s) |
 | W | Static Field | `AM_Mage_W` | Angry_Ground_Stomp_2 | 2x (0.9 s) |
 | E | Blink | none (instant teleport, `AbilityMontages[2]` left empty) | | |
@@ -247,5 +249,5 @@ VFX: none on the Tank yet.
 
 ## Notes
 
-- Damage currently lands when the attack starts, not on the animation's hit frame. Fine for the demo; if it looks off, shorten the wind-up of the montage.
+- Melee swings land at **Melee Hit Point** and ranged shots leave at **Ranged Release Point** (both fractions of the basic attack montage).
 - Ability effects (Niagara) can be added later the same way: a property per ability. Ask Hassan when you get there.

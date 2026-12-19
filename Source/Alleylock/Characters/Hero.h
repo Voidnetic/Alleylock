@@ -195,6 +195,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (EditCondition = "bRangedBasicAttack", ClampMin = "0"))
 	float FreeShotExtraRange = 150.f;
 
+	/**
+	 * How far through the basic attack montage (0 = start, 1 = end) a ranged hero lets the shot go,
+	 * so it leaves the hand in step with the cast. 0 fires the moment the attack starts.
+	 * Ignored with no montage (the shot is instant) and by melee heroes (they use MeleeHitPoint).
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (EditCondition = "bRangedBasicAttack", ClampMin = "0", ClampMax = "1"))
+	float RangedReleasePoint = 0.f;
+
 	/** Seconds the hero can't walk after each basic attack swing (always at least until the swing lands). Capped at 80% of the time between attacks. */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (ClampMin = "0"))
 	float AttackMoveLockDuration = 0.35f;
@@ -303,7 +311,8 @@ private:
 	void EndAttackLock();
 
 	/**
-	 * Plays BasicAttackMontage; returns seconds until the blade lands (0 with no montage).
+	 * Plays BasicAttackMontage; returns seconds until the blade lands, or for a ranged hero until the
+	 * shot is released (0 with no montage).
 	 * Alternates with AltBasicAttackMontage when that is set.
 	 */
 	float PlayBasicAttackSwing();
@@ -314,6 +323,18 @@ private:
 
 	/** Launches the sword wave along Direction. AlreadyHit (the swing's own target) is passed through, not hit twice. */
 	void FireSwordWave(const FVector& Direction, AActor* AlreadyHit);
+
+	/**
+	 * Waits Delay seconds, then fires the basic attack projectile: at Target if it is still alive
+	 * (aim refreshed as it moves), otherwise straight along Direction. A shot still waiting is fired at once first.
+	 */
+	void QueueRangedShot(AActor* Target, const FVector& Direction, float Delay);
+	void ReleaseRangedShot();
+
+	TWeakObjectPtr<AActor> PendingShotTarget;
+	bool bPendingShotHoming = false;
+	FVector PendingShotDirection = FVector::ForwardVector;
+	FTimerHandle RangedShotTimer;
 
 	TWeakObjectPtr<AActor> PendingHitTarget;
 	FVector PendingHitDirection = FVector::ForwardVector;
