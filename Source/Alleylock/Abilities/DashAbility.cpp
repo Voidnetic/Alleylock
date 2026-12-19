@@ -1,5 +1,8 @@
 #include "Abilities/DashAbility.h"
 #include "Characters/Hero.h"
+#include "Components/CapsuleComponent.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
 #include "Core/MobaQuery.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
@@ -26,11 +29,13 @@ bool UDashAbility::Activate(const FVector& AimTarget)
 	if (bTeleport)
 	{
 		DashDuration = 0.f; // instant
+		const FVector Start = Hero->GetActorLocation();
 		// TeleportTo nudges the hero out of walls; it fails if there's no room at all.
 		if (!Hero->TeleportTo(Destination, Hero->GetActorRotation()))
 		{
 			return false;
 		}
+		SpawnTeleportTrail(Start, Hero->GetActorLocation());
 		FinishDash();
 		return true;
 	}
@@ -93,6 +98,24 @@ void UDashAbility::FinishDash()
 	else
 	{
 		DrawDebugCircle(GetWorld(), Center, ArrivalRadius, 32, FColor::Orange, false, 0.4f, 0, 3.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
+	}
+}
+
+void UDashAbility::SpawnTeleportTrail(const FVector& Start, const FVector& End) const
+{
+	AHero* Hero = GetOwnerHero();
+	const FVector Path = FVector(End.X - Start.X, End.Y - Start.Y, 0.f);
+	if (!TeleportTrailEffect || !Hero || Path.IsNearlyZero())
+	{
+		return;
+	}
+
+	// On the ground under the start point, pointing at the landing spot.
+	const FVector Ground = Start - FVector(0.f, 0.f, Hero->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	if (UNiagaraComponent* Effect = UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), TeleportTrailEffect, Ground, Path.Rotation()))
+	{
+		Effect->SetVariableLinearColor(TEXT("Colour"), EffectColour);
+		Effect->SetVariableFloat(TEXT("Radius"), Path.Size());
 	}
 }
 

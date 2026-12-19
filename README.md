@@ -110,6 +110,18 @@ All the Fighter effects are blue with a red outline, like the Assassin's green w
 | E Smoke Veil | `NS_Assassin_SmokeFriendly` / `NS_Assassin_SmokeEnemy`, left behind as the animation ends: 350 cm radius, lasts 6 s, and heals her team's heroes standing in it by 4% of max health a second (24% if they stay the whole time) | "Team Effect" notify in `AM_Assassin_E`: **Lifetime**, **Override Radius** / **Radius**, **Heal Per Second** |
 | R Death Mark | `NS_Assassin_DeathSlash`, a sideways slash at 25% of the animation, then `NS_Assassin_DeathMarkSkull` floating above the target's head (20% of its height) for as long as the poison lasts | "Hero Effect" notify in `AM_Assassin_R`; the skull is `BP_Assassin` > Death Mark > **Target Mark Effect** / **Target Mark Delay** / **Target Mark Size Ratio** / **Target Mark Head Gap** |
 
+**Mage effects** (all in `/Game/Heros/Mage/VFX/`, gold with pink accents; Effect Colour gold `(1.0, 0.62, 0.12)`):
+
+| Ability | Effect | Where it's set |
+|---|---|---|
+| Basic attack | `BP_Mage_Orb`: a projectile carrying `NS_Mage_Orb` (glowing gold ball, pink and gold lightning arcs crackling around it, a short trail) | `BP_Mage` > Class Defaults > **Basic Attack Projectile Class** |
+| Q Arc Bolt | `BP_Mage_ArcBolt`: a projectile carrying `NS_Mage_ArcBolt` (long gold beam with a pink edge and a white-hot core, a bright head wrapped in pink arcs) | `BP_Mage` > Arc Bolt > **Projectile Class** |
+| W Static Field | `NS_Mage_StaticField`: a see-through gold half-sphere that pops up to the hit radius and fades over 1.3 s, three pink arcs hopping along its edge, plus flash, sparks and ring | `BP_Mage` > Static Field > **Impact Effect** |
+| E Blink | `NS_Mage_BlinkTrail`: a faint, solid gold streak from where she was to where she landed, with a few sparkles, fading over 0.7 s | `BP_Mage` > Blink > **Teleport Trail Effect** (new on `UDashAbility`, teleports only; the effect gets `User.Radius` = blink distance and draws along +X) |
+| R Thunderstorm | `NS_Mage_Thunderbolt`: a giant gold lightning bolt from 24 m up that strikes three times, two pink branches forking into the area, plus the Fighter-style flashes, pillar, shockwave rings and embers recoloured gold | `BP_Mage` > Thunderstorm > **Impact Effect** |
+
+The pink outline is the **OutlineColour** parameter of `M_VFX_MageSprite`, `M_VFX_MageRibbon` and `M_VFX_MageDome` (the dome's fresnel material). The lightning is Niagara's Dynamic Beam emitter with a **Jitter Position** module, so it crackles every frame; raise **Jitter Amount** for a wilder bolt.
+
 - **Effects timed to an animation:** open the montage, right-click a Notifies track > **Add Notify** > **Hero Effect** (one Niagara system, plus offset, rotation and colour) or **Team Effect** (one system for your team, one for the enemy). Drag the notify to move its timing.
 - **Team visibility:** "Team Effect" and the death-mark skull use `ATeamVisibleEffect` (`VFX/`). It spawns both versions and hides the wrong one on each player's screen, so in split-screen each player sees their own version. Your team sees the smoke faint and see-through; the enemy sees it dark. Only the caster's team sees the skull.
 - **No debug shapes:** abilities whose effects come from the montage have **Effects In Montage** ticked (status and area abilities). A "Hero Effect" notify can also pass **Radius** (tick **Override Radius**) for effects sized to the ability, like the Fighter's Cleave.

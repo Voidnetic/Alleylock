@@ -26,6 +26,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Dash")
 	float ArrivalRadius = 0.f;
 
+	/**
+	 * Teleports only: a trail from where the hero was to where they landed (e.g. the Mage's Blink).
+	 * Spawned at the start, on the ground, facing the landing spot. It gets User.Colour and
+	 * User.Radius = the distance travelled, so the effect draws along +X for that far.
+	 * Leave empty for none.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Effects", meta = (EditCondition = "bTeleport"))
+	TObjectPtr<UNiagaraSystem> TeleportTrailEffect;
+
 	/** Range, the dash path, and the circle hit on landing. */
 	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const override;
 
@@ -38,6 +47,9 @@ protected:
 private:
 	void TickDash();
 	void FinishDash();
+
+	/** Plays TeleportTrailEffect on the ground from Start to End (hero capsule centres). */
+	void SpawnTeleportTrail(const FVector& Start, const FVector& End) const;
 
 	FTimerHandle DashTimer;
 	FVector DashStart = FVector::ZeroVector;
