@@ -228,6 +228,10 @@ classDiagram
         +BuyItem(Index)
         +SellItem(Index)
         +OnMatchEnded(Winner)
+        -int SelectedMenuOption
+        +OnMainMenuOpened()
+        +OnMainMenuClosed()
+        -RunPendingMenuOption()
     }
 
     class UControlScheme {
@@ -290,6 +294,10 @@ classDiagram
         +CanUseShop(Hero) bool
         +TryBuyItem(Buyer, Index) EShopResult
         +TrySellItem(Seller, Index) EShopResult
+        -EMatchMode MatchMode
+        +StartFromMainMenu(Mode)
+        +RestartMatch()
+        +ReturnToMainMenu()
         +LockInHero(Player, HeroClass)
         +SwapHero(Player, HeroClass) AHero
         +IsInOwnBase(Hero) bool
@@ -303,11 +311,13 @@ classDiagram
     class AMobaGameState {
         -EMatchPhase MatchPhase
         -ETeam WinningTeam
+        +IsMainMenu() bool
         +IsHeroSelect() bool
         +IsMatchInProgress() bool
         +IsMatchOver() bool
         +GetWinningTeam() ETeam
         +GetMatchTime() float
+        -BeginMainMenu()
         -BeginHeroSelect()
         -StartMatch()
         -EndMatch(Winner, RestartDelay)
@@ -338,6 +348,10 @@ classDiagram
 
     class AMobaPrototypeHUD {
         +DrawHUD()
+        +GetHoveredMenuOption() int
+        -DrawMainMenu(PC)
+        -DrawHowToPlay()
+        -DrawHeroSelect(PC)
     }
 
     APlayerController <|-- AMobaPlayerController
@@ -413,8 +427,22 @@ classDiagram
         Retreating
         Dead
     }
+    class EMatchMode {
+        <<enumeration>>
+        VsBot
+        TwoPlayers
+    }
+    class EMainMenuOption {
+        <<enumeration>>
+        PlayVsBot
+        TwoPlayers
+        Controls
+        HowToPlay
+        Quit
+    }
     class EMatchPhase {
         <<enumeration>>
+        MainMenu
         HeroSelect
         InProgress
         Ended

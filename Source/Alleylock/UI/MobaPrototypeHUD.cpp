@@ -28,6 +28,13 @@ void AMobaPrototypeHUD::DrawHUD()
 		return;
 	}
 
+	HoveredMenuOption = INDEX_NONE;
+	if (const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>(); MobaGameState && MobaGameState->IsMainMenu())
+	{
+		DrawMainMenu(Cast<AMobaPlayerController>(GetOwningPlayerController()));
+		return;
+	}
+
 	if (const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>(); MobaGameState && MobaGameState->IsHeroSelect())
 	{
 		DrawHeroSelect(PC);
@@ -410,20 +417,155 @@ void AMobaPrototypeHUD::DrawMatchStatus(const AMobaPlayerController* PC)
 	DrawCentredText(FString::Printf(TEXT("%s team wins"), *UEnum::GetDisplayValueAsText(Winner).ToString()),
 		FLinearColor::White, CentreY + 10.f, 1.5f);
 
+	const FString ChoiceLine = TEXT("Enter / A: play again     Backspace / B: main menu");
+	DrawCentredText(ChoiceLine, FLinearColor::White, CentreY + 55.f, 1.2f);
+
 	const float RestartIn = MobaGameState->GetRestartTimeRemaining();
-	const FString RestartLine = RestartIn > 0.f
-		? FString::Printf(TEXT("New match in %.0f s  (or type RestartMatch)"), FMath::CeilToFloat(RestartIn))
-		: FString(TEXT("Type RestartMatch in the console to play again"));
-	DrawCentredText(RestartLine, FLinearColor::Gray, CentreY + 50.f, 1.f);
+	if (RestartIn > 0.f)
+	{
+		DrawCentredText(FString::Printf(TEXT("New match in %.0f s"), FMath::CeilToFloat(RestartIn)),
+			FLinearColor::Gray, CentreY + 85.f, 1.f);
+	}
 }
 
-void AMobaPrototypeHUD::DrawCentredText(const FString& Text, const FLinearColor& Colour, float Y, float Scale)
+float AMobaPrototypeHUD::DrawCentredText(const FString& Text, const FLinearColor& Colour, float Y, float Scale)
 {
 	UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
 	float Width = 0.f;
 	float Height = 0.f;
 	GetTextSize(Text, Width, Height, Font, Scale);
 	DrawText(Text, Colour, (Canvas->ClipX - Width) * 0.5f, Y, Font, Scale);
+	return Height;
+}
+
+void AMobaPrototypeHUD::DrawMainMenu(AMobaPlayerController* PC)
+{
+	if (!PC)
+	{
+		return;
+	}
+
+	// The level shows through, darkened, with a thin accent line under the title.
+	DrawRect(MenuBackgroundColour, 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
+
+	float Y = Canvas->ClipY * 0.12f;
+	Y += DrawCentredText(TEXT("ALLEYLOCK"), MenuAccentColour, Y, 4.f) + 6.f;
+	const float LineWidth = FMath::Min(360.f, Canvas->ClipX * 0.6f);
+	DrawRect(MenuAccentColour, (Canvas->ClipX - LineWidth) * 0.5f, Y, LineWidth, 3.f);
+	Y += 14.f;
+	DrawCentredText(TEXT("1v1 in the alley. Break their core first."), FLinearColor(0.75f, 0.75f, 0.8f), Y, 1.3f);
+
+	// Player 2's half (left over from a split-screen match) just waits.
+	if (PC->GetLocalPlayerIndex() > 0)
+	{
+		DrawCentredText(TEXT("Player 1 is choosing a mode..."), FLinearColor::Gray, Canvas->ClipY * 0.5f, 1.3f);
+		return;
+	}
+
+	if (PC->IsShowingHowToPlay())
+	{
+		DrawHowToPlay();
+		return;
+	}
+
+	UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
+	const float ButtonWidth = FMath::Min(MenuButtonWidth, Canvas->ClipX * 0.8f);
+	const float ButtonX = (Canvas->ClipX - ButtonWidth) * 0.5f;
+	const float FirstButtonY = Canvas->ClipY * 0.36f;
+	auto GetButtonTop = [&](int32 Option) { return FirstButtonY + Option * (MenuButtonHeight + MenuButtonGap); };
+
+	// Which button is under the mouse? (Mouse position is for the whole window; the canvas may be one half.)
+	float MouseX = 0.f;
+	float MouseY = 0.f;
+	if (!PC->UsesGamepad() && PC->GetMousePosition(MouseX, MouseY))
+	{
+		MouseX -= Canvas->OrgX;
+		MouseY -= Canvas->OrgY;
+		for (int32 Option = 0; Option < AMobaPlayerController::NumMenuOptions; ++Option)
+		{
+			const float Top = GetButtonTop(Option);
+			if (MouseX >= ButtonX && MouseX <= ButtonX + ButtonWidth && MouseY >= Top && MouseY <= Top + MenuButtonHeight)
+			{
+				HoveredMenuOption = Option;
+			}
+		}
+	}
+	// Only when the mouse moves onto a new button, so it doesn't undo the arrow keys every frame.
+	if (HoveredMenuOption != LastHoveredMenuOption && HoveredMenuOption != INDEX_NONE)
+	{
+		PC->SetSelectedMenuOption(HoveredMenuOption);
+	}
+	LastHoveredMenuOption = HoveredMenuOption;
+
+	for (int32 Option = 0; Option < AMobaPlayerController::NumMenuOptions; ++Option)
+	{
+		const float Top = GetButtonTop(Option);
+		const bool bSelected = Option == PC->GetSelectedMenuOption();
+		DrawRect(bSelected ? MenuButtonSelectedColour : MenuButtonColour, ButtonX, Top, ButtonWidth, MenuButtonHeight);
+		if (bSelected)
+		{
+			DrawRect(MenuAccentColour, ButtonX, Top, 6.f, MenuButtonHeight);
+		}
+
+		const FString Label = PC->GetMenuOptionLabel(Option).ToString();
+		const float TextScale = 1.4f;
+		float TextWidth = 0.f;
+		float TextHeight = 0.f;
+		GetTextSize(Label, TextWidth, TextHeight, Font, TextScale);
+		DrawText(Label, bSelected ? FLinearColor::White : FLinearColor(0.7f, 0.7f, 0.75f),
+			ButtonX + (ButtonWidth - TextWidth) * 0.5f, Top + (MenuButtonHeight - TextHeight) * 0.5f, Font, TextScale);
+	}
+
+	const float HelpY = GetButtonTop(AMobaPlayerController::NumMenuOptions) + 20.f;
+	DrawCentredText(TEXT("Up/Down, 1-5 or mouse: choose     Enter or click: select"), FLinearColor::Gray, HelpY, 1.f);
+	DrawCentredText(TEXT("Two Players: Player 2 needs a gamepad"), FLinearColor::Gray, HelpY + 24.f, 1.f);
+	DrawCentredText(TEXT("OOP final project - Hassan & Rayyan"), FLinearColor(0.45f, 0.45f, 0.5f), Canvas->ClipY - 40.f, 0.9f);
+}
+
+void AMobaPrototypeHUD::DrawHowToPlay()
+{
+	struct FHelpLine
+	{
+		const TCHAR* Text;
+		bool bHeading;
+	};
+	static const FHelpLine Lines[] =
+	{
+		{ TEXT("GOAL"), true },
+		{ TEXT("Destroy the enemy core at the far end of the alley. Kills and minions give gold and XP."), false },
+		{ TEXT("TOP-DOWN  (keyboard + mouse)"), true },
+		{ TEXT("Right click: move     Left click / A: attack     Q W E R: abilities"), false },
+		{ TEXT("THIRD-PERSON  (keyboard + mouse)"), true },
+		{ TEXT("W A S D: move     Mouse: look     Left click: attack     Q E R F: abilities"), false },
+		{ TEXT("GAMEPAD  (Player 2)"), true },
+		{ TEXT("Left stick: move     A / RT: attack     X Y B: abilities     RB: ultimate"), false },
+		{ TEXT("ABILITIES"), true },
+		{ TEXT("Hold the key to aim, let go to cast. Ctrl (gamepad LB) + key: learn or upgrade it."), false },
+		{ TEXT("You get one skill point per level. The ultimate unlocks at level 6."), false },
+		{ TEXT("SHOP"), true },
+		{ TEXT("B (gamepad View): open in your base or while dead. 1-6 buy, Backspace sell."), false },
+		{ TEXT("Standing in your base heals you when you haven't been hit for a few seconds."), false },
+	};
+
+	UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
+	const float PanelWidth = FMath::Min(900.f, Canvas->ClipX * 0.92f);
+	const float PanelX = (Canvas->ClipX - PanelWidth) * 0.5f;
+	const float PanelTop = Canvas->ClipY * 0.3f;
+	const float LineHeight = 24.f;
+	const float PanelHeight = 60.f + static_cast<float>(UE_ARRAY_COUNT(Lines)) * LineHeight + 50.f;
+	DrawRect(MenuButtonColour, PanelX, PanelTop, PanelWidth, PanelHeight);
+	DrawRect(MenuAccentColour, PanelX, PanelTop, PanelWidth, 3.f);
+
+	float Y = PanelTop + 14.f;
+	DrawCentredText(TEXT("HOW TO PLAY"), FLinearColor::White, Y, 1.5f);
+	Y += 46.f;
+	for (const FHelpLine& Line : Lines)
+	{
+		DrawText(Line.Text, Line.bHeading ? MenuAccentColour : FLinearColor(0.85f, 0.85f, 0.9f),
+			PanelX + (Line.bHeading ? 20.f : 36.f), Y, Font, 1.f);
+		Y += LineHeight;
+	}
+	DrawCentredText(TEXT("Enter, Backspace or click: back"), FLinearColor::Gray, PanelTop + PanelHeight - 32.f, 1.f);
 }
 
 void AMobaPrototypeHUD::DrawHeroSelect(const AMobaPlayerController* PC)

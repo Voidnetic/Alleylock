@@ -60,6 +60,24 @@ FullFadeCoverage=0.5
 
 Only static meshes with collision fade (a mesh set to No Collision can't be detected). While faded a mesh is unlit, shows its main texture and drops its shadow. Both players see the fade, since the two halves of the screen share the same meshes.
 
+### Main menu (start screen)
+
+Pressing **Play** opens the **main menu** first: the ALLEYLOCK title over the darkened map and five buttons. Choose with **Up/Down**, **1-5** or by moving the mouse over a button, and press it with **Enter**, **Space** or a **left click**.
+
+| Button | What it does |
+|---|---|
+| Play vs Bot | you (Blue) against the bot (Red), then hero select |
+| Two Players (split-screen) | adds Player 2 on the first gamepad, then hero select for both. No need to tick **Spawn Second Local Player** any more |
+| Controls: Top-down / Third-person | switches the control scheme (the button shows the current one) |
+| How to Play | the goal and every control on one page. **Enter**, **Backspace** or a click goes back |
+| Quit | closes the game (in the editor it stops Play) |
+
+Only Player 1 (keyboard and mouse) uses the menu. If Player 2 is still there from an earlier split-screen match, their half says "Player 1 is choosing a mode...".
+
+**After the match**, the VICTORY / DEFEAT screen offers **Enter / gamepad A: play again** (same mode and controls, straight to hero select) and **Backspace / gamepad B: main menu**. These work after 2 seconds, so a button you were still mashing in the fight doesn't skip the result. Without input, a new match in the same mode starts after **Restart Delay** (15 s). The console command `MainMenu` also goes back to the menu.
+
+To skip the menu while testing, untick **Show Main Menu** in `BP_MobaGameMode` (Class Defaults > Match > Main Menu). Then **Spawn Second Local Player** decides between the bot and split-screen, as before.
+
 ### Hero select
 
 Every match starts with a **hero select screen**: four cards with each hero's health, stats, passive and abilities. Press **1-4** or **Up/Down** to choose and **Enter** or **Space** to lock in (gamepad: **D-pad up/down** and **A**). Nobody can move, the clock stays at 00:00 and no gold comes in until every player has locked in. The bot then picks a random hero and the match starts. To skip the screen while testing, untick **Hero Select** in a Blueprint child of `MobaGameMode`.
@@ -69,7 +87,7 @@ Every match starts with a **hero select screen**: four cards with each hero's he
 Without split-screen, a **bot** plays Player 2: a Red hero that spawns on the Red Player Start and picks a random hero when the match starts (untick **Bot Picks Random Hero** to keep the game mode's **Player 2 Hero**). Its label shows what it's doing: `[bot: Pushing]` (walking toward your base), `Fighting` (attacking and casting abilities), `Retreating` (below 20% health it walks home to heal and shop) or `Dead` (shopping while it waits to respawn). It earns gold and XP and buys items like a player.
 
 - Change the bot's hero mid-game with `PickHeroP2 Tank` (or Fighter, Mage, Assassin).
-- To turn the bot off, untick **Spawn Bot Opponent** in `Content/Game/BP_MobaGameMode` (Class Defaults > Match > Bot). With **Spawn Second Local Player** ticked there is no bot either.
+- To turn the bot off, untick **Spawn Bot Opponent** in `Content/Game/BP_MobaGameMode` (Class Defaults > Match > Bot). Choosing **Two Players** on the main menu means no bot either.
 - To make it easier or harder, make a Blueprint child of `HeroBotController` and change **Min Time Between Casts**, **Aggro Range** or **Retreat Health Ratio**, then set it as **Bot Controller Class** in the game mode Blueprint.
 
 **Bases heal:** standing near your own Player Start (12 m) heals 10% of max health and mana per second, but only once you haven't taken damage for 8 seconds (no healing mid-fight). If you chase the bot into its base it fights back.

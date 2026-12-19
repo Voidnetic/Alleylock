@@ -22,6 +22,9 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "TimerManager.h"
+#include "UI/MobaPrototypeHUD.h"
 
 AMobaPlayerController::AMobaPlayerController()
 {
@@ -34,7 +37,14 @@ void AMobaPlayerController::SetupInputComponent()
 	Super::SetupInputComponent();
 
 	// The input component exists now, so the scheme can bind to it.
-	SetControlScheme(ControlScheme ? ControlScheme->GetClass() : DefaultControlScheme.Get());
+	// After "play again" the level remembers whether third-person was on.
+	TSubclassOf<UControlScheme> StartScheme = DefaultControlScheme;
+	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	if (GameMode && GameMode->ShouldStartWithAlternateControls() && AlternateControlScheme)
+	{
+		StartScheme = AlternateControlScheme;
+	}
+	SetControlScheme(ControlScheme ? ControlScheme->GetClass() : StartScheme.Get());
 	SetupShopInput();
 }
 
@@ -254,6 +264,183 @@ bool AMobaPlayerController::IsHeroSelect() const
 	return MobaGameState && MobaGameState->IsHeroSelect();
 }
 
+// ---------------------------------------------------------------- Main menu
+
+bool AMobaPlayerController::IsMainMenu() const
+{
+	const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>();
+	return MobaGameState && MobaGameState->IsMainMenu();
+}
+
+bool AMobaPlayerController::CanUseMainMenu() const
+{
+	return IsMainMenu() && GetLocalPlayerIndex() == 0;
+}
+
+bool AMobaPlayerController::IsUsingAlternateControls() const
+{
+	return ControlScheme && AlternateControlScheme && ControlScheme->IsA(AlternateControlScheme);
+}
+
+void AMobaPlayerController::SetSelectedMenuOption(int32 Option)
+{
+	if (CanUseMainMenu() && !bShowingHowToPlay && Option >= 0 && Option < NumMenuOptions)
+	{
+		SelectedMenuOption = Option;
+	}
+}
+
+void AMobaPlayerController::MoveMenuSelection(int32 Delta)
+{
+	if (!bShowingHowToPlay)
+	{
+		SelectedMenuOption = (SelectedMenuOption + Delta + NumMenuOptions) % NumMenuOptions;
+	}
+}
+
+FText AMobaPlayerController::GetMenuOptionLabel(int32 Option) const
+{
+	switch (static_cast<EMainMenuOption>(Option))
+	{
+	case EMainMenuOption::PlayVsBot:  return INVTEXT("Play vs Bot");
+	case EMainMenuOption::TwoPlayers: return INVTEXT("Two Players (split-screen)");
+	case EMainMenuOption::Controls:
+		return IsUsingAlternateControls() ? INVTEXT("Controls: Third-person") : INVTEXT("Controls: Top-down");
+	case EMainMenuOption::HowToPlay:  return INVTEXT("How to Play");
+	case EMainMenuOption::Quit:       return INVTEXT("Quit");
+	default:                          return FText::GetEmpty();
+	}
+}
+
+void AMobaPlayerController::ActivateMenuOption(int32 Option)
+{
+	if (!CanUseMainMenu() || PendingMenuOption != INDEX_NONE)
+	{
+		return; // not in the menu, or a button was already pressed this frame
+	}
+	PendingMenuOption = Option;
+	GetWorldTimerManager().SetTimerForNextTick(this, &AMobaPlayerController::RunPendingMenuOption);
+}
+
+void AMobaPlayerController::RunPendingMenuOption()
+{
+	const int32 Option = PendingMenuOption;
+	PendingMenuOption = INDEX_NONE;
+
+	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	if (!GameMode || !CanUseMainMenu())
+	{
+		return;
+	}
+
+	switch (static_cast<EMainMenuOption>(Option))
+	{
+	case EMainMenuOption::PlayVsBot:
+		GameMode->StartFromMainMenu(EMatchMode::VsBot);
+		break;
+	case EMainMenuOption::TwoPlayers:
+		GameMode->StartFromMainMenu(EMatchMode::TwoPlayers);
+		break;
+	case EMainMenuOption::Controls:
+		SwitchControls();
+		break;
+	case EMainMenuOption::HowToPlay:
+		bShowingHowToPlay = true;
+		break;
+	case EMainMenuOption::Quit:
+		UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, /*bIgnorePlatformRestrictions=*/false);
+		break;
+	default:
+		break;
+	}
+}
+
+void AMobaPlayerController::OnMainMenuOpened()
+{
+	bShopOpen = false;
+	AimingSlot = INDEX_NONE;
+	StopMovement();
+
+	// The camera stays still on the menu (third-person would turn it with the mouse).
+	ResetIgnoreLookInput(); // may be called twice (Controls button), so set it once, not twice
+	SetIgnoreLookInput(true);
+
+	if (UsesGamepad())
+	{
+		return; // Player 2 only watches the menu
+	}
+	// A normal arrow cursor that can leave the window, even with third-person controls.
+	SetShowMouseCursor(true);
+	DefaultMouseCursor = EMouseCursor::Default;
+	FInputModeGameAndUI InputMode;
+	InputMode.SetHideCursorDuringCapture(false);
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+}
+
+void AMobaPlayerController::OnMainMenuClosed()
+{
+	bShowingHowToPlay = false;
+	ResetIgnoreLookInput();
+	if (ControlScheme)
+	{
+		// Re-activating the scheme re-applies its cursor and mouse capture rules.
+		SetControlScheme(ControlScheme->GetClass());
+	}
+}
+
+void AMobaPlayerController::OnMenuClick()
+{
+	if (!CanUseMainMenu())
+	{
+		return;
+	}
+	if (bShowingHowToPlay)
+	{
+		bShowingHowToPlay = false;
+		return;
+	}
+	// The HUD knows where it drew the buttons.
+	const AMobaPrototypeHUD* MenuHUD = GetHUD<AMobaPrototypeHUD>();
+	const int32 Hovered = MenuHUD ? MenuHUD->GetHoveredMenuOption() : INDEX_NONE;
+	if (Hovered != INDEX_NONE)
+	{
+		SelectedMenuOption = Hovered;
+		ActivateMenuOption(Hovered);
+	}
+}
+
+void AMobaPlayerController::OnBack()
+{
+	if (CanUseMainMenu())
+	{
+		bShowingHowToPlay = false;
+		return;
+	}
+	if (CanLeaveEndScreen())
+	{
+		if (AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>())
+		{
+			GameMode->ReturnToMainMenu();
+		}
+	}
+}
+
+bool AMobaPlayerController::CanLeaveEndScreen() const
+{
+	const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>();
+	return MobaGameState && MobaGameState->IsMatchOver()
+		&& MobaGameState->GetTimeSinceMatchEnded() >= EndScreenInputDelay;
+}
+
+void AMobaPlayerController::MainMenu()
+{
+	if (AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>())
+	{
+		GameMode->ReturnToMainMenu();
+	}
+}
+
 // ---------------------------------------------------------------- Hero select
 
 void AMobaPlayerController::MoveHeroSelection(int32 Delta)
@@ -266,6 +453,27 @@ void AMobaPlayerController::MoveHeroSelection(int32 Delta)
 
 void AMobaPlayerController::OnConfirm()
 {
+	if (CanUseMainMenu())
+	{
+		if (bShowingHowToPlay)
+		{
+			bShowingHowToPlay = false;
+		}
+		else
+		{
+			ActivateMenuOption(SelectedMenuOption);
+		}
+		return;
+	}
+	if (IsMatchOver())
+	{
+		AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+		if (GameMode && CanLeaveEndScreen())
+		{
+			GameMode->RestartMatch(); // play again, same mode
+		}
+		return;
+	}
 	if (!IsHeroSelect() || bHeroLockedIn)
 	{
 		return;
@@ -286,6 +494,10 @@ void AMobaPlayerController::SwitchControls()
 		{
 			const bool bOnDefault = PC->ControlScheme && PC->ControlScheme->IsA(PC->DefaultControlScheme);
 			PC->SetControlScheme(bOnDefault ? PC->AlternateControlScheme : PC->DefaultControlScheme);
+			if (PC->IsMainMenu())
+			{
+				PC->OnMainMenuOpened(); // the new scheme hid the cursor; the menu still needs it
+			}
 		}
 	}
 }
@@ -449,6 +661,15 @@ void AMobaPlayerController::SetupShopInput()
 		ShopSellAction   = MakeAction(TEXT("IA_ShopSell"), EInputActionValueType::Boolean);
 		ShopNumberAction = MakeAction(TEXT("IA_ShopNumber"), EInputActionValueType::Axis1D);
 		ConfirmAction    = MakeAction(TEXT("IA_Confirm"), EInputActionValueType::Boolean);
+		BackAction       = MakeAction(TEXT("IA_Back"), EInputActionValueType::Boolean);
+		MenuClickAction  = MakeAction(TEXT("IA_MenuClick"), EInputActionValueType::Boolean);
+
+		// These share keys with the control scheme (gamepad A = basic attack,
+		// B = ability 3, left click = attack). Don't swallow those keys, or the
+		// scheme, which has a lower priority, would never see them.
+		ConfirmAction->bConsumeInput = false;
+		BackAction->bConsumeInput = false;
+		MenuClickAction->bConsumeInput = false;
 
 		ShopMappingContext->MapKey(ShopToggleAction, EKeys::B);
 		ShopMappingContext->MapKey(ShopToggleAction, EKeys::Gamepad_Special_Left);
@@ -463,6 +684,9 @@ void AMobaPlayerController::SetupShopInput()
 		ShopMappingContext->MapKey(ConfirmAction, EKeys::Enter);
 		ShopMappingContext->MapKey(ConfirmAction, EKeys::SpaceBar);
 		ShopMappingContext->MapKey(ConfirmAction, EKeys::Gamepad_FaceButton_Bottom);
+		ShopMappingContext->MapKey(BackAction, EKeys::BackSpace);
+		ShopMappingContext->MapKey(BackAction, EKeys::Gamepad_FaceButton_Right);
+		ShopMappingContext->MapKey(MenuClickAction, EKeys::LeftMouseButton);
 
 		// Number key N gives the value N (a key press is 1, scaled by N).
 		const TArray<FKey> NumberKeys = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
@@ -490,6 +714,8 @@ void AMobaPlayerController::SetupShopInput()
 	EnhancedInput->BindAction(ShopSellAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopSellSelected);
 	EnhancedInput->BindAction(ShopNumberAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopNumberKey);
 	EnhancedInput->BindAction(ConfirmAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnConfirm);
+	EnhancedInput->BindAction(BackAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnBack);
+	EnhancedInput->BindAction(MenuClickAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnMenuClick);
 }
 
 void AMobaPlayerController::ToggleShop()
@@ -499,11 +725,21 @@ void AMobaPlayerController::ToggleShop()
 
 void AMobaPlayerController::OnShopUp()
 {
+	if (CanUseMainMenu())
+	{
+		MoveMenuSelection(-1);
+		return;
+	}
 	IsHeroSelect() ? MoveHeroSelection(-1) : MoveShopSelection(-1);
 }
 
 void AMobaPlayerController::OnShopDown()
 {
+	if (CanUseMainMenu())
+	{
+		MoveMenuSelection(1);
+		return;
+	}
 	IsHeroSelect() ? MoveHeroSelection(1) : MoveShopSelection(1);
 }
 
@@ -534,6 +770,11 @@ void AMobaPlayerController::OnShopSellSelected()
 
 void AMobaPlayerController::OnShopNumberKey(const FInputActionValue& Value)
 {
+	if (CanUseMainMenu())
+	{
+		SetSelectedMenuOption(FMath::RoundToInt(Value.Get<float>()) - 1);
+		return;
+	}
 	if (IsHeroSelect())
 	{
 		const int32 HeroIndex = FMath::RoundToInt(Value.Get<float>()) - 1;

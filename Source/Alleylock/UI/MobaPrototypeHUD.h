@@ -11,7 +11,10 @@ class AMobaPlayerState;
  * Temporary debug HUD for the prototype: crosshair (third-person only), a
  * line of text with the player's hero, level, health and mana, gold/XP,
  * owned items, the shop list while the shop is open (B), the match clock,
- * VICTORY / DEFEAT when the match ends, and the hero select screen before it starts.
+ * VICTORY / DEFEAT when the match ends, the hero select screen before it starts,
+ * and the main menu (title, five buttons, How to Play page) when the level opens.
+ * The menu buttons can be clicked: the HUD works out which button is under
+ * the mouse and the player controller asks for it on a click.
  * At the bottom: the ability bar (each ability's Icon, a cooldown shade in the
  * icon's shape that drains downward, and one diamond per rank).
  * Rayyan's UMG widgets (health bars, gold) will replace the rest of it.
@@ -23,6 +26,33 @@ class ALLEYLOCK_API AMobaPrototypeHUD : public AHUD
 
 public:
 	virtual void DrawHUD() override;
+
+	/** Main menu button under Player 1's mouse this frame (an EMainMenuOption value), or INDEX_NONE. */
+	int32 GetHoveredMenuOption() const { return HoveredMenuOption; }
+
+	/** Darkens the level behind the main menu. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Main Menu")
+	FLinearColor MenuBackgroundColour = FLinearColor(0.02f, 0.02f, 0.05f, 0.8f);
+
+	/** Title text and the bar on the highlighted button. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Main Menu")
+	FLinearColor MenuAccentColour = FLinearColor(1.f, 0.75f, 0.2f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Main Menu")
+	FLinearColor MenuButtonColour = FLinearColor(0.12f, 0.12f, 0.16f, 0.9f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Main Menu")
+	FLinearColor MenuButtonSelectedColour = FLinearColor(0.35f, 0.27f, 0.08f, 0.95f);
+
+	/** Widest a menu button gets (pixels); narrower on a small screen. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Main Menu", meta = (ClampMin = "100"))
+	float MenuButtonWidth = 440.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Main Menu", meta = (ClampMin = "20"))
+	float MenuButtonHeight = 48.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Main Menu", meta = (ClampMin = "0"))
+	float MenuButtonGap = 12.f;
 
 	/** Width and height of one ability icon on the bar (pixels). */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar", meta = (ClampMin = "16"))
@@ -83,12 +113,22 @@ private:
 	/** Item list on the right of this player's screen while their shop is open. */
 	void DrawShopPanel(const AMobaPlayerController* PC, const AMobaPlayerState* MobaPlayerState);
 
+	/** Title and buttons (or the How to Play page); replaces the rest of the HUD. */
+	void DrawMainMenu(class AMobaPlayerController* PC);
+
+	/** Goal and controls, shown from the main menu. */
+	void DrawHowToPlay();
+
+	/** See GetHoveredMenuOption(). LastHoveredMenuOption stops the mouse fighting the arrow keys. */
+	int32 HoveredMenuOption = INDEX_NONE;
+	int32 LastHoveredMenuOption = INDEX_NONE;
+
 	/** Four hero cards; replaces the rest of the HUD until the match starts. */
 	void DrawHeroSelect(const AMobaPlayerController* PC);
 
 	/** Match clock at the top, and the result banner once the match is over. */
 	void DrawMatchStatus(const AMobaPlayerController* PC);
 
-	/** Draws Text centred horizontally on this player's part of the screen. */
-	void DrawCentredText(const FString& Text, const FLinearColor& Colour, float Y, float Scale);
+	/** Draws Text centred horizontally on this player's part of the screen. Returns its height. */
+	float DrawCentredText(const FString& Text, const FLinearColor& Colour, float Y, float Scale);
 };

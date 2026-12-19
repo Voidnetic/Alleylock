@@ -48,33 +48,144 @@ AMobaGameMode::AMobaGameMode()
 	ShopItems.Emplace_GetRef(TEXT("SwiftBoots"),  INVTEXT("Swift Boots"),   INVTEXT("+60 move speed"),           300).Bonus.MoveSpeed    = 60.f;
 }
 
+namespace
+{
+	// URL options used to carry choices over when the level is reopened.
+	const TCHAR* ModeOption = TEXT("Mode");
+	const TCHAR* VsBotValue = TEXT("VsBot");
+	const TCHAR* TwoPlayersValue = TEXT("TwoPlayers");
+	const TCHAR* AltControlsOption = TEXT("AltControls");
+}
+
 void AMobaGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 
-	const UGameInstance* GameInstance = GetGameInstance();
-	if (bSpawnSecondLocalPlayer && GameInstance && GameInstance->GetNumLocalPlayers() < 2)
+	// "Play again" reopens the level with the mode in its options: skip the menu.
+	const FString ModeValue = UGameplayStatics::ParseOption(OptionsString, ModeOption);
+	if (ModeValue == VsBotValue || ModeValue == TwoPlayersValue)
 	{
-		// -1 = next free controller id. The screen splits automatically.
-		UGameplayStatics::CreatePlayer(this, -1, /*bSpawnPlayerController=*/true);
+		MatchMode = ModeValue == TwoPlayersValue ? EMatchMode::TwoPlayers : EMatchMode::VsBot;
+		SetUpPlayersForMode(MatchMode);
+		BeginHeroSelectOrMatch();
+		return;
 	}
 
-	else if (bSpawnBotOpponent && GameInstance && GameInstance->GetNumLocalPlayers() < 2)
+	AMobaGameState* MobaGameState = GetGameState<AMobaGameState>();
+	if (bShowMainMenu && MobaGameState)
+	{
+		MobaGameState->BeginMainMenu();
+		// Next tick, so every player's hero has been spawned.
+		GetWorldTimerManager().SetTimerForNextTick(this, &AMobaGameMode::OpenMainMenu);
+		return;
+	}
+
+	// No menu: the Spawn Second Local Player box decides the mode.
+	const UGameInstance* GameInstance = GetGameInstance();
+	const bool bTwoPlayers = bSpawnSecondLocalPlayer || (GameInstance && GameInstance->GetNumLocalPlayers() >= 2);
+	MatchMode = bTwoPlayers ? EMatchMode::TwoPlayers : EMatchMode::VsBot;
+	SetUpPlayersForMode(MatchMode);
+	BeginHeroSelectOrMatch();
+}
+
+// ---------------------------------------------------------------- Main menu
+
+bool AMobaGameMode::IsMainMenu() const
+{
+	const AMobaGameState* MobaGameState = GetGameState<AMobaGameState>();
+	return MobaGameState && MobaGameState->IsMainMenu();
+}
+
+void AMobaGameMode::OpenMainMenu()
+{
+	FreezeAllHeroes();
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AMobaPlayerController* PC = Cast<AMobaPlayerController>(It->Get()))
+		{
+			PC->OnMainMenuOpened();
+		}
+	}
+}
+
+void AMobaGameMode::StartFromMainMenu(EMatchMode Mode)
+{
+	if (!IsMainMenu())
+	{
+		return;
+	}
+	MatchMode = Mode;
+	SetUpPlayersForMode(Mode);
+
+	// Give everyone their normal controls back (cursor, mouse capture).
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (AMobaPlayerController* PC = Cast<AMobaPlayerController>(It->Get()))
+		{
+			PC->OnMainMenuClosed();
+		}
+	}
+	BeginHeroSelectOrMatch();
+}
+
+void AMobaGameMode::SetUpPlayersForMode(EMatchMode Mode)
+{
+	UGameInstance* GameInstance = GetGameInstance();
+	if (!GameInstance)
+	{
+		return;
+	}
+
+	if (Mode == EMatchMode::TwoPlayers)
+	{
+		if (GameInstance->GetNumLocalPlayers() < 2)
+		{
+			// -1 = next free controller id. The screen splits automatically.
+			UGameplayStatics::CreatePlayer(this, -1, /*bSpawnPlayerController=*/true);
+		}
+		return;
+	}
+
+	// Vs bot: local players survive a level reload, so remove a Player 2 left
+	// over from an earlier split-screen match (collected first, then removed).
+	TArray<APlayerController*> ExtraPlayers;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		const AMobaPlayerController* PC = Cast<AMobaPlayerController>(It->Get());
+		if (PC && PC->GetLocalPlayerIndex() > 0)
+		{
+			ExtraPlayers.Add(It->Get());
+		}
+	}
+	for (APlayerController* Extra : ExtraPlayers)
+	{
+		UGameplayStatics::RemovePlayer(Extra, /*bDestroyPawn=*/true);
+	}
+
+	if (bSpawnBotOpponent)
 	{
 		SpawnBotOpponent();
 	}
+}
 
+void AMobaGameMode::BeginHeroSelectOrMatch()
+{
 	AMobaGameState* MobaGameState = GetGameState<AMobaGameState>();
 	if (bHeroSelect && MobaGameState)
 	{
 		MobaGameState->BeginHeroSelect();
-		// Next tick, so every player's hero has been spawned.
+		// Next tick, so every player's hero (and a new Player 2's) has been spawned.
 		GetWorldTimerManager().SetTimerForNextTick(this, &AMobaGameMode::FreezeAllHeroes);
 	}
 	else
 	{
 		StartMatch();
 	}
+}
+
+bool AMobaGameMode::ShouldStartWithAlternateControls() const
+{
+	return UGameplayStatics::HasOption(OptionsString, AltControlsOption);
 }
 
 // ---------------------------------------------------------------- Hero select
@@ -486,8 +597,33 @@ bool AMobaGameMode::IsMatchOver() const
 
 void AMobaGameMode::RestartMatch()
 {
+	ReloadLevel(/*bKeepMatchMode=*/true);
+}
+
+void AMobaGameMode::ReturnToMainMenu()
+{
+	ReloadLevel(/*bKeepMatchMode=*/false);
+}
+
+void AMobaGameMode::ReloadLevel(bool bKeepMatchMode)
+{
 	// Reopening the level resets everything (heroes, gold, items, the map).
-	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
+	// The URL options remember the mode and the controls for the next BeginPlay.
+	TArray<FString> Options;
+	if (bKeepMatchMode)
+	{
+		Options.Add(FString::Printf(TEXT("%s=%s"), ModeOption,
+			MatchMode == EMatchMode::TwoPlayers ? TwoPlayersValue : VsBotValue));
+	}
+	const APlayerController* FirstPlayer = GetWorld()->GetFirstPlayerController();
+	const AMobaPlayerController* Player1 = Cast<AMobaPlayerController>(FirstPlayer);
+	if (Player1 && Player1->IsUsingAlternateControls())
+	{
+		Options.Add(FString(AltControlsOption));
+	}
+
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)),
+		/*bAbsolute=*/true, FString::Join(Options, TEXT("?")));
 }
 
 // ---------------------------------------------------------------- Shop

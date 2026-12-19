@@ -12,11 +12,19 @@ class AMobaPlayerState;
 class AHeroBotController;
 class AMobaPlayerController;
 
+/** Chosen on the main menu: who Player 1 plays against. */
+UENUM(BlueprintType)
+enum class EMatchMode : uint8
+{
+	VsBot,      // one player against the computer
+	TwoPlayers  // split-screen; Player 2 uses a gamepad
+};
+
 /**
  * The match rules. Everything about "how a match works" lives here so that
  * online play could be added later without touching gameplay classes.
  *
- * Now:     run hero select (players lock in a hero, the bot picks one,
+ * Now:     show the main menu (vs bot or two players), then run hero select (players lock in a hero, the bot picks one,
  *          then the match starts); spawn each player's hero, give them a team, put them on the
  *          right Player Start, create Player 2 for split-screen; on every
  *          kill hand out gold and XP; respawn dead heroes after a timer that
@@ -63,6 +71,22 @@ public:
 	/** Seconds a hero stays dead: BaseRespawnTime + RespawnTimePerLevel * Level. */
 	float GetRespawnDelay(const AHero* Hero) const;
 
+	// ---- Main menu ----
+
+	/** The start screen is showing. Nobody can move; Player 1 picks a mode. */
+	bool IsMainMenu() const;
+
+	/**
+	 * Player 1 picked a mode on the main menu. Adds Player 2 (split-screen) or
+	 * the bot, then goes on to hero select. Ignored outside the main menu.
+	 */
+	void StartFromMainMenu(EMatchMode Mode);
+
+	EMatchMode GetMatchMode() const { return MatchMode; }
+
+	/** True if this level was opened with the third-person controls remembered (see RestartMatch). */
+	bool ShouldStartWithAlternateControls() const;
+
 	// ---- Hero select ----
 
 	/** A player has chosen. Swaps their hero to HeroClass; starts the match once every player has locked in. */
@@ -86,8 +110,11 @@ public:
 
 	bool IsMatchOver() const;
 
-	/** Reloads the current level for a fresh match. */
+	/** Reloads the current level for a fresh match in the same mode (skips the main menu). */
 	void RestartMatch();
+
+	/** Reloads the current level and shows the main menu again. */
+	void ReturnToMainMenu();
 
 	// ---- Bases ----
 
@@ -118,6 +145,10 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+
+	/** Show the start screen when the level opens. Untick to go straight to hero select (Spawn Second Local Player decides the mode). */
+	UPROPERTY(EditAnywhere, Category = "Match|Main Menu")
+	bool bShowMainMenu = true;
 
 	UPROPERTY(EditAnywhere, Category = "Match")
 	TSubclassOf<AHero> Player1Hero;
@@ -170,7 +201,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Match|Rewards", meta = (ClampMin = "0"))
 	int32 PassiveGoldPerSecond = 3;
 
-	/** Seconds after the match ends before the level restarts. 0 = never (use the RestartMatch command). */
+	/** Seconds after the match ends before a new match starts in the same mode. 0 = never (players press Enter / A, or type RestartMatch). */
 	UPROPERTY(EditAnywhere, Category = "Match|End", meta = (ClampMin = "0"))
 	float RestartDelay = 15.f;
 
@@ -197,6 +228,20 @@ private:
 	void GivePassiveGold();
 	void HealHeroesInBase();
 	void SpawnBotOpponent();
+
+	/** Adds Player 2 or the bot for this mode (and removes a Player 2 left over from an earlier split-screen match). */
+	void SetUpPlayersForMode(EMatchMode Mode);
+
+	/** Hero select if it is on, otherwise straight into the match. */
+	void BeginHeroSelectOrMatch();
+
+	/** Next tick after the level opens: freeze every hero and show the menu cursor. */
+	void OpenMainMenu();
+
+	/** Reopens this level with these URL options ("Mode=VsBot", "AltControls"...). */
+	void ReloadLevel(bool bKeepMatchMode);
+
+	EMatchMode MatchMode = EMatchMode::VsBot;
 
 	/** Everyone locked in (or hero select is off): unfreeze heroes, start the clock, gold and healing. */
 	void StartMatch();

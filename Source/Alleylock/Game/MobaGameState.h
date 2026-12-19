@@ -8,6 +8,7 @@
 UENUM(BlueprintType)
 enum class EMatchPhase : uint8
 {
+	MainMenu,   // start screen: Player 1 chooses vs bot or two players
 	HeroSelect, // players pick heroes; nobody can move or fight yet
 	InProgress,
 	Ended
@@ -17,13 +18,13 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnMatchStarted);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMatchEnded, ETeam, WinningTeam);
 
 /**
- * What everyone can see about the match: hero select, playing or over,
+ * What everyone can see about the match: main menu, hero select, playing or over,
  * who won, and how long it has lasted. The rules that decide these live in AMobaGameMode;
  * this class only stores and reports them (HUD, minions and towers read it).
  *
  * OOP: ENCAPSULATION + FRIEND CLASS. The phase and winner are private and
  * there is no public setter. Only AMobaGameMode, declared a friend, can
- * call BeginHeroSelect() / StartMatch() / EndMatch(), so nothing else can
+ * call BeginMainMenu() / BeginHeroSelect() / StartMatch() / EndMatch(), so nothing else can
  * change the phase by accident.
  *
  * OOP: OBSERVER. OnMatchEnded lets UI or other systems react to the end
@@ -41,6 +42,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Match")
 	bool IsMatchOver() const { return MatchPhase == EMatchPhase::Ended; }
 
+	/** The start screen is showing; the match hasn't been set up yet. */
+	UFUNCTION(BlueprintPure, Category = "Match")
+	bool IsMainMenu() const { return MatchPhase == EMatchPhase::MainMenu; }
+
 	UFUNCTION(BlueprintPure, Category = "Match")
 	bool IsHeroSelect() const { return MatchPhase == EMatchPhase::HeroSelect; }
 
@@ -52,9 +57,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Match")
 	ETeam GetWinningTeam() const { return WinningTeam; }
 
-	/** Seconds since the match started (0 during hero select); stops counting when it ends. */
+	/** Seconds since the match started (0 in the menu and hero select); stops counting when it ends. */
 	UFUNCTION(BlueprintPure, Category = "Match")
 	float GetMatchTime() const;
+
+	/** Seconds since the match ended (0 while it is still going). */
+	UFUNCTION(BlueprintPure, Category = "Match")
+	float GetTimeSinceMatchEnded() const;
 
 	/** Seconds until the level restarts after the match (0 if no restart is scheduled). */
 	UFUNCTION(BlueprintPure, Category = "Match")
@@ -72,9 +81,11 @@ protected:
 private:
 	friend class AMobaGameMode;
 
+	void BeginMainMenu();
+
 	void BeginHeroSelect();
 
-	/** Hero select is over: the clock starts. */
+	/** Hero select (or the menu, if hero select is off) is over: the clock starts. */
 	void StartMatch();
 
 	/** RestartDelay <= 0 means no automatic restart. */

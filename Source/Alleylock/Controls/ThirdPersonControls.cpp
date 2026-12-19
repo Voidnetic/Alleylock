@@ -134,9 +134,9 @@ void UThirdPersonControls::OnStickLook(const FInputActionValue& Value)
 void UThirdPersonControls::AddLook(float YawDelta, float PitchDelta)
 {
 	AMobaPlayerController* PC = GetController();
-	if (!PC)
+	if (!PC || PC->IsLookInputIgnored())
 	{
-		return;
+		return; // e.g. on the main menu, where the mouse moves a cursor instead
 	}
 
 	FRotator Rotation = PC->GetControlRotation();
