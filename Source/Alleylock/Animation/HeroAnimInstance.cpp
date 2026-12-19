@@ -31,7 +31,7 @@ void UHeroAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 void UHeroAnimInstance::UpdateIdleTilt(float DeltaSeconds)
 {
 	USkeletalMeshComponent* Mesh = GetSkelMeshComponent();
-	if (!Mesh || (IdleTiltBack == 0.f && IdleTiltSide == 0.f))
+	if (!Mesh || (IdleTiltBack == 0.f && IdleTiltSide == 0.f && IdleTurn == 0.f))
 	{
 		return;
 	}
@@ -50,9 +50,10 @@ void UHeroAnimInstance::UpdateIdleTilt(float DeltaSeconds)
 	}
 
 	// Pitch about the capsule's right axis (positive leans the top of the model backwards)
-	// and roll about its forward axis (positive leans it to its right).
+	// roll about its forward axis (positive leans it to its right) and yaw about the vertical
+	// axis (positive turns it to its right).
 	// The mesh pivots at its origin (the feet), so the feet stay planted.
-	const FQuat Tilt = FRotator(IdleTiltBack * CurrentIdleAmount, 0.f, IdleTiltSide * CurrentIdleAmount).Quaternion();
+	const FQuat Tilt = FRotator(IdleTiltBack * CurrentIdleAmount, IdleTurn * CurrentIdleAmount, IdleTiltSide * CurrentIdleAmount).Quaternion();
 	Mesh->SetRelativeRotation(Tilt * BaseMeshRotation);
 }
 
