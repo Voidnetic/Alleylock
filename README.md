@@ -26,14 +26,14 @@ The main map is `Content/Maps/Alley` (editor startup map and game default map). 
 | What | X position (cm) | Notes |
 |---|---|---|
 | Spawn / fountain (Player Start `Blue` / `Red`) | ±9100 | inside the base, 3600 cm wide |
-| Core spot | ±8400 | big flat cylinder |
-| Final tower (`Tower4_Final`) | ±7000 | guards the base entrance, floating guardian model |
+| Final tower (`FinalTower`, on the core spot) | ±8400 | floating guardian model |
+| Base gate tower (`Tower4_BaseGate`) | ±7000 | guards the base entrance, monolith |
 | Inner tower (`Tower3_Inner`) | ±4400 | in the lane, monolith |
 | Middle tower (`Tower2_Middle`) | ±2200 | in the lane, monolith |
 | Outer tower (`Tower1_Outer`) | ±1100 | in the lane closest to mid, monolith |
 | Mid lane | 0 | lane is 1800 cm wide, walls 400 cm high |
 
-The towers (Outliner folder `Blockout/TowerSpots`) use the real models but are still plain static mesh actors with no gameplay: `SM_Monolith` (`Content/Structures/Monolith`, from `Assets/monolith/`) for the three lane towers and `SM_FinalTower` (`Content/Structures/FinalTower`, from `Assets/final tower/`) for the final tower. The cores are still coloured cylinders. When `ATower` / `ACore` exist, give them these meshes, drop them on the same spots and delete the static mesh actors. Blockout materials live in `Content/Maps/Blockout`. The older `Content/Maps/protoype` test map is still there. Press **P** in the viewport to check the nav mesh (floor turns green), then **Play**.
+The towers (Outliner folder `Blockout/TowerSpots`) use the real models but are still plain static mesh actors with no gameplay: `SM_Monolith` (`Content/Structures/Monolith`, from `Assets/monolith/`) for the four small towers and `SM_FinalTower` (`Content/Structures/FinalTower`, from `Assets/final tower/`) for the final tower on the core spot (the actor `ACore` should replace). When `ATower` / `ACore` exist, give them these meshes, drop them on the same spots and delete the static mesh actors. Blockout materials live in `Content/Maps/Blockout`. The older `Content/Maps/protoype` test map is still there. Press **P** in the viewport to check the nav mesh (floor turns green), then **Play**.
 
 | | Top-down (default) | Third-person |
 |---|---|---|
