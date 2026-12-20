@@ -8,6 +8,7 @@
 
 class UHealthComponent;
 class UStaticMeshComponent;
+class UBoxComponent;
 class UTextRenderComponent;
 
 /**
@@ -27,6 +28,10 @@ class UTextRenderComponent;
  * OOP: ABSTRACTION. UCLASS(Abstract): only the concrete subclasses go in the level.
  * OOP: POLYMORPHISM. HandleDestroyed() is virtual: ACore overrides it to end the match.
  * OOP: COMPOSITION. Has a UHealthComponent (the same one heroes use) and a mesh.
+ *
+ * Collision: the tall mesh has none, so mouse clicks aimed at the floor behind
+ * a tower reach the floor. A short invisible box at its base (Blocker) stops
+ * heroes, catches right-click attacks and projectiles, and carves the nav mesh.
  */
 UCLASS(Abstract)
 class ALLEYLOCK_API AStructure : public AActor, public IDamageable
@@ -54,8 +59,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Structure")
 	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
 
-	/** Places the health text whenever the actor is placed, moved or edited in the level. */
+	/** Places the blocker and health text whenever the actor is placed, moved or edited in the level. */
 	virtual void OnConstruction(const FTransform& Transform) override;
+
+	/** Size used for attack range ("distance to the edge"): the blocker's footprint, not the tall mesh. */
+	virtual void GetSimpleCollisionCylinder(float& CollisionRadius, float& CollisionHalfHeight) const override;
 
 protected:
 	virtual void BeginPlay() override;
@@ -86,6 +94,17 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> Mesh;
 
+	/** Height of the invisible box at the base. Taller = easier to right-click, but it hides more floor behind it from clicks. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Collision", meta = (ClampMin = "10"))
+	float BlockerHeight = 300.f;
+
+	/** Added to each side of the box's footprint (which is sized from the mesh). Negative shrinks it. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Collision")
+	float BlockerPadding = 0.f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UBoxComponent> Blocker;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UHealthComponent> HealthComponent;
 
@@ -104,6 +123,9 @@ private:
 
 	/** Puts the text HealthTextHeight above the actor, unaffected by the mesh scale. */
 	void PlaceHealthText();
+
+	/** Sizes the box to the mesh footprint and stands it on the floor under the actor (the core's model floats). */
+	void PlaceBlocker();
 
 	/** A structure died, so the next one in line may have become active: refresh every structure's text. */
 	void RefreshAllStructures() const;

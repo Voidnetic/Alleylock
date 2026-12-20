@@ -1,7 +1,9 @@
 #include "Structures/Structure.h"
 #include "Alleylock.h"
 #include "Combat/HealthComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Components/TextRenderComponent.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -13,8 +15,20 @@ AStructure::AStructure()
 
 	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
 	RootComponent = Mesh;
-	Mesh->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
-	Mesh->SetCanEverAffectNavigation(true);
+	// The model itself has no collision, so it never blocks mouse clicks; Blocker does the real work.
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetCanEverAffectNavigation(false);
+
+	Blocker = CreateDefaultSubobject<UBoxComponent>(TEXT("Blocker"));
+	Blocker->SetupAttachment(Mesh);
+	Blocker->SetUsingAbsoluteLocation(true); // placed in PlaceBlocker, not scaled with the mesh
+	Blocker->SetUsingAbsoluteScale(true);
+	// WorldDynamic so projectiles overlap it (they stop at WorldStatic walls), and it blocks pawns.
+	Blocker->SetCollisionProfileName(UCollisionProfile::BlockAllDynamic_ProfileName);
+	Blocker->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore); // cursor-to-floor traces pass through
+	Blocker->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	Blocker->SetCanEverAffectNavigation(true);
+	Blocker->SetHiddenInGame(true);
 
 	HealthComponent = CreateDefaultSubobject<UHealthComponent>(TEXT("HealthComponent"));
 
@@ -38,6 +52,7 @@ void AStructure::BeginPlay()
 	HealthComponent->OnDeath.AddDynamic(this, &AStructure::OnHealthDepleted);
 	HealthComponent->OnHealthChanged.AddDynamic(this, &AStructure::OnHealthChanged);
 
+	PlaceBlocker(); // again now the whole level is loaded (the floor may not have been when the actor was constructed)
 	PlaceHealthText();
 	HealthText->SetVisibility(bShowHealthText);
 	UpdateHealthText();
@@ -46,8 +61,48 @@ void AStructure::BeginPlay()
 void AStructure::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
+	PlaceBlocker();
 	PlaceHealthText();
 	UpdateHealthText();
+}
+
+void AStructure::PlaceBlocker()
+{
+	// Footprint from the mesh's own box, scaled like the mesh (in the actor's local axes).
+	FVector HalfSize(100.f, 100.f, 0.f);
+	if (const UStaticMesh* StaticMesh = Mesh->GetStaticMesh())
+	{
+		HalfSize = StaticMesh->GetBoundingBox().GetExtent() * Mesh->GetComponentScale().GetAbs();
+	}
+	HalfSize.X = FMath::Max(10.f, HalfSize.X + BlockerPadding);
+	HalfSize.Y = FMath::Max(10.f, HalfSize.Y + BlockerPadding);
+	HalfSize.Z = BlockerHeight * 0.5f;
+	Blocker->SetBoxExtent(HalfSize);
+
+	// Stand it on the floor under the actor.
+	float FloorZ = GetActorLocation().Z;
+	if (const UWorld* World = GetWorld())
+	{
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(StructureFloor), false, this);
+		const FVector Start = GetActorLocation() + FVector(0.f, 0.f, 50.f);
+		const FVector End = GetActorLocation() - FVector(0.f, 0.f, 5000.f);
+		if (World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params)) // Blocker ignores Visibility, so it never finds itself
+		{
+			FloorZ = Hit.ImpactPoint.Z;
+		}
+	}
+	FVector Location = GetActorLocation();
+	Location.Z = FloorZ + HalfSize.Z;
+	Blocker->SetWorldLocation(Location);
+}
+
+void AStructure::GetSimpleCollisionCylinder(float& CollisionRadius, float& CollisionHalfHeight) const
+{
+	// Heroes measure attack range to this radius, so use the footprint (average of its two half-widths).
+	const FVector Extent = Blocker->GetUnscaledBoxExtent();
+	CollisionRadius = (Extent.X + Extent.Y) * 0.5f;
+	CollisionHalfHeight = Extent.Z;
 }
 
 void AStructure::PlaceHealthText()
