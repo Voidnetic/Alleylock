@@ -72,6 +72,30 @@ AStructure::AStructure()
 			Orb->SetStaticMesh(Sphere.Object);
 		}
 	}
+
+	// Range rings: the engine's flat 100 cm plane, laid on the floor and scaled to the range.
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> RingMat(TEXT("/Game/Structures/VFX/M_TowerRange.M_TowerRange"));
+	if (RingMat.Succeeded())
+	{
+		RangeRingMaterial = RingMat.Object;
+	}
+	FriendlyRing = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FriendlyRing"));
+	EnemyRing = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EnemyRing"));
+	for (UStaticMeshComponent* Ring : { FriendlyRing.Get(), EnemyRing.Get() })
+	{
+		Ring->SetupAttachment(Mesh);
+		Ring->SetUsingAbsoluteLocation(true); // placed in PlaceRings, not moved or scaled with the mesh
+		Ring->SetUsingAbsoluteRotation(true);
+		Ring->SetUsingAbsoluteScale(true);
+		Ring->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Ring->SetCanEverAffectNavigation(false);
+		Ring->SetCastShadow(false);
+		if (Plane.Succeeded())
+		{
+			Ring->SetStaticMesh(Plane.Object);
+		}
+	}
 }
 
 void AStructure::BeginPlay()
@@ -87,6 +111,8 @@ void AStructure::BeginPlay()
 	HealthText->SetVisibility(bShowHealthText);
 	UpdateHealthText();
 
+	PlaceRings();
+	SetRingLit(false);
 	PlaceOrbs();
 	FriendlyOrb->SetVisibility(bCanAttack);
 	EnemyOrb->SetVisibility(bCanAttack);
@@ -102,6 +128,7 @@ void AStructure::BeginPlay()
 void AStructure::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	ATowerLaser::ClearPerViewer(GetWorld(), FriendlyOrb, EnemyOrb);
+	ATowerLaser::ClearPerViewer(GetWorld(), FriendlyRing, EnemyRing);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -146,6 +173,7 @@ void AStructure::UpdateOrbs()
 {
 	// Players and their heroes can appear after the towers start, so this is redone each time.
 	ATowerLaser::ShowPerViewer(GetWorld(), Team, FriendlyOrb, EnemyOrb);
+	ATowerLaser::ShowPerViewer(GetWorld(), Team, FriendlyRing, EnemyRing);
 
 	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
 	const bool bPlaying = !GameMode || GameMode->IsMatchInProgress();
@@ -154,6 +182,44 @@ void AStructure::UpdateOrbs()
 	{
 		bOrbLit = bShouldLight;
 		SetOrbGlow(bOrbLit ? OrbActiveGlow : OrbIdleGlow);
+		SetRingLit(bOrbLit);
+	}
+}
+
+// ---------------------------------------------------------------- Range ring
+
+void AStructure::PlaceRings()
+{
+	const bool bShow = bCanAttack && bShowRangeRing;
+	const FVector Centre(GetActorLocation().X, GetActorLocation().Y, FloorZ + 3.f); // just above the floor, so it doesn't flicker
+	for (UStaticMeshComponent* Ring : { FriendlyRing.Get(), EnemyRing.Get() })
+	{
+		Ring->SetWorldLocation(Centre);
+		Ring->SetWorldRotation(FRotator::ZeroRotator);
+		Ring->SetWorldScale3D(FVector(AttackRange * 2.f / 100.f, AttackRange * 2.f / 100.f, 1.f)); // the plane is 100 cm across
+		Ring->SetVisibility(bShow);
+	}
+}
+
+void AStructure::SetRingLit(bool bLit)
+{
+	if (!RangeRingMaterial)
+	{
+		return;
+	}
+	const float RingDiameter = FMath::Max(1.f, AttackRange * 2.f);
+	const TPair<UStaticMeshComponent*, FLinearColor> Rings[] = { { FriendlyRing.Get(), FriendlyLaserColour }, { EnemyRing.Get(), EnemyLaserColour } };
+	for (const TPair<UStaticMeshComponent*, FLinearColor>& Ring : Rings)
+	{
+		UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Ring.Key->GetMaterial(0));
+		if (!Material)
+		{
+			Material = Ring.Key->CreateDynamicMaterialInstance(0, RangeRingMaterial);
+		}
+		Material->SetVectorParameterValue(TEXT("Colour"), Ring.Value);
+		Material->SetScalarParameterValue(TEXT("Alpha"), bLit ? RangeRingActiveAlpha : RangeRingIdleAlpha);
+		// The material's width is a share of the ring's radius; convert from cm.
+		Material->SetScalarParameterValue(TEXT("RingWidth"), RangeRingWidth * 2.f / RingDiameter);
 	}
 }
 
@@ -210,6 +276,12 @@ void AStructure::OnConstruction(const FTransform& Transform)
 	FriendlyOrb->SetVisibility(bCanAttack);
 	EnemyOrb->SetVisibility(bCanAttack);
 	SetOrbGlow(OrbActiveGlow); // lit in the editor so it's easy to see where the laser starts
+	PlaceRings();
+	SetRingLit(true);
+	if (!GetWorld() || !GetWorld()->IsGameWorld())
+	{
+		EnemyRing->SetVisibility(false); // in the editor show one ring, not both on top of each other
+	}
 	PlaceHealthText();
 	UpdateHealthText();
 }
@@ -313,6 +385,22 @@ bool AStructure::IsActive() const
 		}
 	}
 	return true;
+}
+
+AStructure* AStructure::FindActiveStructure(const UWorld* World, ETeam ForTeam)
+{
+	if (!World)
+	{
+		return nullptr;
+	}
+	for (TActorIterator<AStructure> It(World); It; ++It)
+	{
+		if (It->Team == ForTeam && It->IsActive())
+		{
+			return *It;
+		}
+	}
+	return nullptr;
 }
 
 FVector AStructure::GetLaneCentre() const

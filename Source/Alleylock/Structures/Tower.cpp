@@ -5,7 +5,7 @@
 
 ATower::ATower()
 {
-	MaxHealth = 3000.f;
+	MaxHealth = 1000.f;
 	Armor = 50.f;
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> MonolithMesh(TEXT("/Game/Structures/Monolith/SM_Monolith.SM_Monolith"));

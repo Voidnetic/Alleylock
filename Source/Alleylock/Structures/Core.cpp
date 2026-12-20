@@ -7,7 +7,7 @@
 
 ACore::ACore()
 {
-	MaxHealth = 5000.f;
+	MaxHealth = 1500.f;
 	Armor = 50.f;
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> FinalTowerMesh(TEXT("/Game/Structures/FinalTower/SM_FinalTower.SM_FinalTower"));
