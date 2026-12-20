@@ -39,6 +39,10 @@ The towers are real gameplay actors now (Outliner folder `Structures`): each tea
 
 **To test:** Play, lock in a hero, walk to the nearest Red tower and attack it: its HP drops. Walk past it to the next one and attack: nothing happens (grey text). Kill the front tower and the next one turns red and can be hit. Then attack your own Blue tower: no damage.
 
+**Minions** (`Source/Alleylock/Characters/Minions/`, models in `Content/Minions/`): a `MinionWaveSpawner` actor is placed in the Alley map (Outliner, near the middle). Once the match starts (after hero select) it sends the first wave after 3 seconds, then one every 20 seconds. Each team's wave appears in a row 450 cm in front of that team's **active** tower (the one that can be damaged, so the spawn point moves back as towers fall) and walks toward the enemy's active tower, stopping just inside its attack range. Waves alternate: **3 small**, then **2 small + 1 big** (big in the middle). Small minion: 200 HP, 30 damage, 0.8 shots/s. Big minion: 350 HP, 60 damage, 0.4 shots/s (slow, heavy hitter). Both 550 range, 325 walk speed, so a wave stays together. Both models hover and bob slightly; the big one loops `SK_BigMinion_Anim`. **Targeting and attacking are not in yet**: for now minions only spawn and walk, and enemy towers will shoot them when they arrive. Tweak timing, the wave line-ups and spacing on the placed spawner (Details > **Minions**); untick **Spawn Waves** to test without minions. Minion stats are in the `ASmallMinion` / `ABigMinion` constructors (`BaseStats`).
+
+**To test minions:** Play, lock in a hero, wait 3 s: three small minions appear in front of each team's front tower and walk toward each other's tower. 20 s later a 2 small + 1 big wave follows.
+
 | | Top-down (default) | Third-person |
 |---|---|---|
 | Move | Right-click / hold right mouse | W A S D |
@@ -192,7 +196,7 @@ Source/Alleylock/
   Abilities/     Ability (abstract), ProjectileAbility, DashAbility, AreaAbility, StatusAbility
   Characters/    MobaCharacter (abstract), Hero (abstract)
     Heroes/      Tank, Fighter, Mage, Assassin
-    Minions/     (Rayyan) AMinion, AMeleeMinion, ARangedMinion
+    Minions/     (Rayyan) AMinion (abstract), ASmallMinion, ABigMinion, AMinionAIController, AMinionWaveSpawner
   Structures/    (Rayyan) AStructure, ATower, ACore
   Controls/      ControlScheme (abstract), TopDownControls, ThirdPersonControls
   Player/        MobaPlayerController (also shop keys), MobaPlayerState (gold, XP, level, K/D, inventory), HeroBotController (bot opponent)

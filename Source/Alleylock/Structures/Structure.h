@@ -63,6 +63,9 @@ public:
 	/** Middle of the lane: halfway between the two teams' Player Starts (world origin if the level has none). */
 	FVector GetLaneCentre() const;
 
+	/** The structure of this team that can be damaged right now (its front one), or null if the team has none left. Minions walk to the enemy one and spawn at their own. */
+	static AStructure* FindActiveStructure(const UWorld* World, ETeam ForTeam);
+
 	UFUNCTION(BlueprintPure, Category = "Structure")
 	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
 

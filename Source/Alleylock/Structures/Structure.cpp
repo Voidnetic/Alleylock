@@ -315,6 +315,22 @@ bool AStructure::IsActive() const
 	return true;
 }
 
+AStructure* AStructure::FindActiveStructure(const UWorld* World, ETeam ForTeam)
+{
+	if (!World)
+	{
+		return nullptr;
+	}
+	for (TActorIterator<AStructure> It(World); It; ++It)
+	{
+		if (It->Team == ForTeam && It->IsActive())
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
 FVector AStructure::GetLaneCentre() const
 {
 	if (const UWorld* World = GetWorld())
