@@ -86,6 +86,12 @@ To skip it while testing, untick **Hero Select** in a Blueprint child of `MobaGa
 
 The text on these screens comes from the heroes themselves: **Hero Title**, **Hero Lore** and **Theme Colour** on each hero (Class Defaults > Hero > Select Screen) and **Description** on each ability. Edit them there instead of in the HUD.
 
+**The stage behind the hero.** In the lobby and hero select the level behind your hero is hidden by a small stage that the showcase camera carries: a dark backdrop wall, a dark floor, a ring round the hero's feet and a light behind the hero, both in the hero's **Theme Colour**, plus a soft light from the front. It uses Unreal's basic shapes, so no art is needed. Its colours, distances and light strengths are on `AHeroShowcaseCamera` (Showcase > Stage); **Stage Material** can be swapped for a nicer material later if it has a colour parameter called `Color`.
+
+**Text** uses Unreal's Roboto font with real Bold / Italic typefaces. To restyle every label at once, import a font, set its Font Cache Type to Runtime, and set it as **Text Font** on `MobaMenuHUD`.
+
+**Split-screen:** each half of the screen is tall and narrow, so every page switches to a stacked layout there: shorter top bar, hero tiles in a row on top, the hero on the left and details on the right.
+
 **Check once in the editor:** `BP_MobaGameMode` > **HUD Class** must be `MobaMenuHUD` (or None, which uses the C++ default). If it still says `MobaPrototypeHUD` you get the plain screens. Its **Hero Classes** list should point at the hero Blueprints so the ability icons show up.
 
 **After the match**, a gold-winged VICTORY / DEFEAT banner shows the match time, your K/D, level and gold, with **PLAY AGAIN** (click, Enter, gamepad A: same mode and controls, straight to hero select) (same mode and controls, straight to hero select) and **MAIN MENU** (click, Backspace, gamepad B). These work after 2 seconds, so a button you were still mashing in the fight doesn't skip the result. Without input, a new match in the same mode starts after **Restart Delay** (15 s). The console command `MainMenu` also goes back to the menu.

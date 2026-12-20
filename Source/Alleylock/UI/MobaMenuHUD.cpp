@@ -5,6 +5,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "Fonts/CompositeFont.h"
 #include "Engine/Texture2D.h"
 #include "Game/MobaGameMode.h"
 #include "Game/MobaGameState.h"
@@ -12,6 +13,7 @@
 #include "Player/MobaPlayerState.h"
 #include "RenderUtils.h"
 #include "Styling/CoreStyle.h"
+#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
@@ -35,11 +37,26 @@ namespace
 	}
 }
 
+AMobaMenuHUD::AMobaMenuHUD()
+{
+	static ConstructorHelpers::FObjectFinder<UFont> Roboto(TEXT("/Engine/EngineFonts/Roboto.Roboto"));
+	TextFont = Roboto.Object;
+}
+
+void AMobaMenuHUD::UpdateLayout(float WideDesignWidth)
+{
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	bNarrow = W / H < 1.3f; // half of a side-by-side split screen
+	// Narrow: designed for 1000 px wide (a 1080p half is 960), so text keeps its size.
+	UIScale = FMath::Clamp(FMath::Min(H / 1080.f, W / (bNarrow ? 1000.f : WideDesignWidth)), 0.5f, 2.5f);
+}
+
 // ================================================================ Lobby
 
 void AMobaMenuHUD::DrawMainMenu(AMobaPlayerController* PC)
 {
-	UIScale = FMath::Clamp(FMath::Min(Canvas->ClipY / 1080.f, Canvas->ClipX / 1450.f), 0.5f, 2.5f);
+	UpdateLayout(1450.f);
 	const float BarHeight = Px(64.f);
 
 	// Player 2's half (left over from a split-screen match) only waits.
@@ -71,19 +88,22 @@ void AMobaMenuHUD::DrawTopBar(AMobaPlayerController* PC, float BarHeight)
 	const bool bOnHome = PC->GetMenuPage() == EMenuPage::Home;
 	const EMenuButton Focused = PC->GetFocusedMenuButton();
 
-	// Logo
-	float X = Px(28.f);
-	const FSlateFontInfo LogoFont = MenuFont(22.f, TEXT("Black"));
-	const FVector2D LogoSize = MeasureText(TEXT("ALLEYLOCK"), LogoFont);
-	DrawLabel(TEXT("ALLEYLOCK"), X, (BarHeight - LogoSize.Y) * 0.5f, LogoFont, GoldBright);
-	X += LogoSize.X + Px(28.f);
+	// Logo (left out on half a split screen, where the bar is short of room)
+	float X = Px(bNarrow ? 16.f : 28.f);
+	if (!bNarrow)
+	{
+		const FSlateFontInfo LogoFont = MenuFont(22.f, TEXT("Black"));
+		const FVector2D LogoSize = MeasureText(TEXT("ALLEYLOCK"), LogoFont);
+		DrawLabel(TEXT("ALLEYLOCK"), X, (BarHeight - LogoSize.Y) * 0.5f, LogoFont, GoldBright);
+		X += LogoSize.X + Px(28.f);
+	}
 
 	// PLAY
-	const float PlayWidth = Px(150.f);
+	const float PlayWidth = Px(bNarrow ? 120.f : 150.f);
 	const float PlayHeight = Px(40.f);
 	DrawButton(X, (BarHeight - PlayHeight) * 0.5f, PlayWidth, PlayHeight, TEXT("PLAY"), EMenuButton::TabPlay, EMenuButtonStyle::Primary,
 		PC->GetMenuPage() == EMenuPage::Play || (bOnHome && Focused == EMenuButton::TabPlay));
-	X += PlayWidth + Px(36.f);
+	X += PlayWidth + Px(bNarrow ? 22.f : 36.f);
 
 	// Page tabs: text with a gold line under the open page.
 	struct FTab
@@ -102,7 +122,7 @@ void AMobaMenuHUD::DrawTopBar(AMobaPlayerController* PC, float BarHeight)
 	for (const FTab& Tab : Tabs)
 	{
 		const FVector2D Size = MeasureText(Tab.Label, TabFont);
-		const float Pad = Px(14.f);
+		const float Pad = Px(bNarrow ? 9.f : 14.f);
 		const bool bHovered = AddMenuButton(X - Pad, 0.f, Size.X + Pad * 2.f, BarHeight, Tab.Button);
 		const bool bOpen = PC->GetMenuPage() == Tab.Page;
 		const bool bFocused = bOnHome && Focused == Tab.Button;
@@ -111,20 +131,22 @@ void AMobaMenuHUD::DrawTopBar(AMobaPlayerController* PC, float BarHeight)
 		{
 			DrawRect(bOpen ? Gold : Teal, X - Pad * 0.5f, BarHeight - Px(3.f), Size.X + Pad, Px(3.f));
 		}
-		X += Size.X + Pad * 2.f + Px(8.f);
+		X += Size.X + Pad * 2.f + Px(bNarrow ? 2.f : 8.f);
 	}
 
 	// Right side: controls switch and quit.
 	const float SmallHeight = Px(34.f);
 	const float SmallY = (BarHeight - SmallHeight) * 0.5f;
-	const float QuitWidth = Px(90.f);
-	const float QuitX = W - Px(24.f) - QuitWidth;
+	const float QuitWidth = Px(bNarrow ? 70.f : 90.f);
+	const float QuitX = W - Px(bNarrow ? 12.f : 24.f) - QuitWidth;
 	DrawButton(QuitX, SmallY, QuitWidth, SmallHeight, TEXT("QUIT"), EMenuButton::Quit, EMenuButtonStyle::Secondary,
 		bOnHome && Focused == EMenuButton::Quit);
 
-	const FString ControlsLabel = PC->IsUsingAlternateControls() ? TEXT("CONTROLS: THIRD-PERSON") : TEXT("CONTROLS: TOP-DOWN");
-	const float ControlsWidth = MeasureText(ControlsLabel, MenuFont(13.f, TEXT("Bold"))).X + Px(36.f);
-	DrawButton(QuitX - Px(12.f) - ControlsWidth, SmallY, ControlsWidth, SmallHeight, ControlsLabel, EMenuButton::ToggleControls,
+	const FString ControlsLabel = bNarrow
+		? (PC->IsUsingAlternateControls() ? TEXT("3RD PERSON") : TEXT("TOP-DOWN"))
+		: (PC->IsUsingAlternateControls() ? TEXT("CONTROLS: THIRD-PERSON") : TEXT("CONTROLS: TOP-DOWN"));
+	const float ControlsWidth = MeasureText(ControlsLabel, MenuFont(13.f, TEXT("Bold"))).X + Px(bNarrow ? 20.f : 36.f);
+	DrawButton(QuitX - Px(bNarrow ? 8.f : 12.f) - ControlsWidth, SmallY, ControlsWidth, SmallHeight, ControlsLabel, EMenuButton::ToggleControls,
 		EMenuButtonStyle::Secondary, bOnHome && Focused == EMenuButton::ToggleControls);
 }
 
@@ -134,22 +156,23 @@ void AMobaMenuHUD::DrawHomePage(AMobaPlayerController* PC, float Top)
 	const float H = Canvas->ClipY;
 
 	// The hero stands on the right; the left fades to dark for the text.
-	PC->SetShowcaseScreenPosition(FVector2D(0.36f, 0.08f));
-	DrawGradient(0.f, Top, W * 0.62f, H - Top, WithAlpha(Navy, 0.93f), WithAlpha(Navy, 0.f), true);
+	PC->SetShowcaseScreenPosition(FVector2D(bNarrow ? 0.5f : 0.36f, 0.08f));
+	DrawGradient(0.f, Top, W * (bNarrow ? 0.75f : 0.62f), H - Top, WithAlpha(Navy, 0.93f), WithAlpha(Navy, 0.f), true);
 	DrawGradient(0.f, H * 0.7f, W, H * 0.3f, WithAlpha(Navy, 0.f), WithAlpha(Navy, 0.85f), false);
 
-	const float X = Px(80.f);
+	const float X = Px(bNarrow ? 40.f : 80.f);
+	const float TextWidth = bNarrow ? W * 0.52f - X : Px(560.f);
 	float Y = Top + H * 0.09f;
 
 	DrawLabel(TEXT("A 1V1 ALLEY BRAWLER"), X, Y, MenuFont(15.f, TEXT("Bold")), Teal);
 	Y += Px(26.f);
-	const FSlateFontInfo TitleFont = MenuFont(92.f, TEXT("Black"));
+	const FSlateFontInfo TitleFont = MenuFont(bNarrow ? 60.f : 92.f, TEXT("Black"));
 	DrawLabel(TEXT("ALLEYLOCK"), X, Y, TitleFont, GoldBright, true);
 	Y += MeasureText(TEXT("ALLEYLOCK"), TitleFont).Y + Px(4.f);
 	DrawRect(Gold, X, Y, Px(120.f), Px(3.f));
 	Y += Px(18.f);
 	Y += DrawWrapped(TEXT("Two heroes, one alley, one core each. Push through the towers and break theirs first."),
-		X, Y, Px(560.f), MenuFont(18.f), TextGrey);
+		X, Y, TextWidth, MenuFont(18.f), TextGrey);
 	Y += Px(30.f);
 
 	DrawButton(X, Y, Px(260.f), Px(58.f), TEXT("PLAY NOW"), EMenuButton::TabPlay, EMenuButtonStyle::Primary,
@@ -163,12 +186,12 @@ void AMobaMenuHUD::DrawHomePage(AMobaPlayerController* PC, float Top)
 		DrawLabel(TEXT("HERO SPOTLIGHT"), X, SpotY, MenuFont(13.f, TEXT("Bold")), Gold);
 		DrawRect(GoldDark, X + Px(150.f), SpotY + Px(9.f), Px(220.f), 1.f);
 		SpotY += Px(24.f);
-		const FSlateFontInfo NameFont = MenuFont(46.f, TEXT("Black"));
+		const FSlateFontInfo NameFont = MenuFont(bNarrow ? 36.f : 46.f, TEXT("Black"));
 		DrawLabel(UpperName(Hero), X, SpotY, NameFont, GoldBright, true);
 		SpotY += MeasureText(TEXT("A"), NameFont).Y;
 		DrawLabel(Hero->GetHeroTitle().ToString(), X, SpotY, MenuFont(19.f, TEXT("Italic")), Hero->GetThemeColour());
 		SpotY += Px(32.f);
-		SpotY += DrawWrapped(Hero->GetHeroLore().ToString(), X, SpotY, Px(520.f), MenuFont(15.f), TextGrey);
+		SpotY += DrawWrapped(Hero->GetHeroLore().ToString(), X, SpotY, bNarrow ? TextWidth : Px(520.f), MenuFont(15.f), TextGrey);
 		SpotY += Px(18.f);
 
 		// One diamond per hero: the current one bright; click to jump to it.
@@ -182,6 +205,11 @@ void AMobaMenuHUD::DrawHomePage(AMobaPlayerController* PC, float Top)
 		}
 		DrawButton(DotX + Px(16.f), SpotY - Px(17.f), Px(170.f), Px(34.f), TEXT("VIEW HEROES"), EMenuButton::TabHeroes,
 			EMenuButtonStyle::Secondary, PC->GetFocusedMenuButton() == EMenuButton::TabHeroes);
+	}
+
+	if (bNarrow)
+	{
+		return; // no room for the players panel and footer on half a split screen
 	}
 
 	// Local players, top right.
@@ -220,17 +248,17 @@ void AMobaMenuHUD::DrawPlayPage(AMobaPlayerController* PC, float Top)
 	const float W = Canvas->ClipX;
 	const float H = Canvas->ClipY;
 
-	PC->SetShowcaseScreenPosition(FVector2D(0.55f, 0.08f));
-	DrawGradient(0.f, Top, W * 0.8f, H - Top, WithAlpha(Navy, 0.95f), WithAlpha(Navy, 0.35f), true);
+	PC->SetShowcaseScreenPosition(FVector2D(bNarrow ? 0.62f : 0.55f, 0.08f));
+	DrawGradient(0.f, Top, W * (bNarrow ? 1.f : 0.8f), H - Top, WithAlpha(Navy, 0.95f), WithAlpha(Navy, bNarrow ? 0.6f : 0.35f), true);
 
-	const float X = Px(80.f);
+	const float X = Px(bNarrow ? 40.f : 80.f);
 	float Y = Top + Px(44.f);
 	DrawLabel(TEXT("CHOOSE A MODE"), X, Y, MenuFont(30.f, TEXT("Bold")), GoldBright);
 	Y += Px(46.f);
-	DrawLabel(TEXT("Both modes are played on this computer, on one alley, to the first core."), X, Y, MenuFont(15.f), TextGrey);
-	Y += Px(50.f);
+	Y += DrawWrapped(TEXT("Both modes are played on this computer, on one alley, to the first core."), X, Y, W - X * 2.f, MenuFont(15.f), TextGrey);
+	Y += Px(30.f);
 
-	const float CardWidth = Px(320.f);
+	const float CardWidth = FMath::Min(Px(320.f), (W - X * 2.f - Px(32.f)) * 0.5f);
 	const float CardHeight = FMath::Min(Px(420.f), H - Y - Px(150.f));
 	const float Gap = Px(32.f);
 	DrawModeCard(PC, X, Y, CardWidth, CardHeight, EMatchMode::VsBot);
@@ -243,7 +271,8 @@ void AMobaMenuHUD::DrawPlayPage(AMobaPlayerController* PC, float Top)
 	const float ButtonHeight = Px(50.f);
 	DrawButton(RightEdge - ConfirmWidth, RowY, ConfirmWidth, ButtonHeight, TEXT("CONFIRM"), EMenuButton::Confirm, EMenuButtonStyle::Primary, true);
 	DrawButton(RightEdge - ConfirmWidth - Px(16.f) - Px(150.f), RowY, Px(150.f), ButtonHeight, TEXT("CANCEL"), EMenuButton::Back, EMenuButtonStyle::Secondary);
-	DrawLabel(TEXT("Up/Down or 1-2: choose     Enter: confirm     Backspace: back"), X, RowY + Px(14.f), MenuFont(13.f), WithAlpha(TextGrey, 0.8f));
+	const float HelpY = bNarrow ? RowY + ButtonHeight + Px(18.f) : RowY + Px(14.f);
+	DrawLabel(TEXT("Up/Down or 1-2: choose     Enter: confirm     Backspace: back"), X, HelpY, MenuFont(13.f), WithAlpha(TextGrey, 0.8f));
 }
 
 void AMobaMenuHUD::DrawModeCard(AMobaPlayerController* PC, float X, float Y, float Width, float Height, EMatchMode Mode)
@@ -290,6 +319,29 @@ void AMobaMenuHUD::DrawHeroesPage(AMobaPlayerController* PC, float Top)
 {
 	const float W = Canvas->ClipX;
 	const float H = Canvas->ClipY;
+	const AHero* Hero = GetHeroDefaults(PC->GetSelectedHeroIndex());
+
+	if (bNarrow)
+	{
+		// Half a split screen: tiles in a row on top, the hero on the left, details on the right.
+		const float TileSize = Px(78.f);
+		const float RowWidth = TileSize * 4.f + Px(12.f) * 3.f;
+		const float RowX = (W - RowWidth) * 0.5f;
+		const float RowY = Top + Px(46.f);
+		const float PanelX = W * 0.47f;
+		const float HeroCentreX = W * 0.23f;
+		PC->SetShowcaseScreenPosition(FVector2D(HeroCentreX / W * 2.f - 1.f, 0.14f));
+
+		DrawGradient(0.f, Top, W, Px(170.f), WithAlpha(Navy, 0.9f), WithAlpha(Navy, 0.f), false);
+		DrawGradient(PanelX - W * 0.08f, Top, W - PanelX + W * 0.08f, H - Top, WithAlpha(Navy, 0.f), WithAlpha(Navy, 0.94f), true);
+		DrawGhostName(Hero, HeroCentreX, H * 0.5f);
+
+		DrawLabelCentred(TEXT("HEROES"), W * 0.5f, Top + Px(16.f), MenuFont(13.f, TEXT("Bold")), Gold);
+		DrawHeroTiles(PC, RowX, RowY, TileSize, false);
+		DrawHeroDetails(PC, Hero, PanelX, RowY + TileSize + Px(36.f), W * 0.5f, H - Px(24.f), true);
+		DrawButton(HeroCentreX - Px(75.f), H - Px(90.f), Px(150.f), Px(46.f), TEXT("BACK"), EMenuButton::Back, EMenuButtonStyle::Secondary);
+		return;
+	}
 
 	// Tiles on the left, the hero in the middle, its details on the right.
 	const float TileSize = Px(92.f);
@@ -301,7 +353,6 @@ void AMobaMenuHUD::DrawHeroesPage(AMobaPlayerController* PC, float Top)
 	DrawGradient(W * 0.48f, Top, W * 0.52f, H - Top, WithAlpha(Navy, 0.f), WithAlpha(Navy, 0.94f), true);
 	DrawGradient(0.f, Top, Px(260.f), H - Top, WithAlpha(Navy, 0.85f), WithAlpha(Navy, 0.f), true);
 
-	const AHero* Hero = GetHeroDefaults(PC->GetSelectedHeroIndex());
 	DrawGhostName(Hero, HeroCentreX, H * 0.42f);
 
 	DrawLabel(TEXT("HEROES"), TilesX, Top + Px(28.f), MenuFont(13.f, TEXT("Bold")), Gold);
@@ -317,7 +368,7 @@ void AMobaMenuHUD::DrawHowToPlayPage(AMobaPlayerController* PC, float Top)
 	const float W = Canvas->ClipX;
 	const float H = Canvas->ClipY;
 	PC->SetShowcaseScreenPosition(FVector2D(0.6f, 0.08f));
-	DrawGradient(0.f, Top, W * 0.85f, H - Top, WithAlpha(Navy, 0.95f), WithAlpha(Navy, 0.4f), true);
+	DrawGradient(0.f, Top, W * (bNarrow ? 1.f : 0.85f), H - Top, WithAlpha(Navy, 0.95f), WithAlpha(Navy, bNarrow ? 0.75f : 0.4f), true);
 
 	struct FHelpLine
 	{
@@ -342,7 +393,8 @@ void AMobaMenuHUD::DrawHowToPlayPage(AMobaPlayerController* PC, float Top)
 		{ TEXT("B (gamepad View) opens it in your base or while dead. 1-6 buy, Backspace sells."), false },
 	};
 
-	const float X = Px(80.f);
+	const float X = Px(bNarrow ? 40.f : 80.f);
+	const float WrapWidth = FMath::Min(Px(900.f), W - X - Px(56.f));
 	float Y = Top + Px(44.f);
 	DrawLabel(TEXT("HOW TO PLAY"), X, Y, MenuFont(30.f, TEXT("Bold")), GoldBright);
 	Y += Px(60.f);
@@ -356,7 +408,7 @@ void AMobaMenuHUD::DrawHowToPlayPage(AMobaPlayerController* PC, float Top)
 		}
 		else
 		{
-			Y += DrawWrapped(Line.Text, X + Px(16.f), Y, Px(900.f), MenuFont(15.f), GoldBright) + Px(6.f);
+			Y += DrawWrapped(Line.Text, X + Px(16.f), Y, WrapWidth, MenuFont(15.f), GoldBright) + Px(6.f);
 		}
 	}
 	DrawButton(X, FMath::Max(Y + Px(24.f), H - Px(110.f)), Px(150.f), Px(46.f), TEXT("BACK"), EMenuButton::Back, EMenuButtonStyle::Secondary, true);
@@ -368,8 +420,7 @@ void AMobaMenuHUD::DrawHeroSelect(AMobaPlayerController* PC)
 {
 	const float W = Canvas->ClipX;
 	const float H = Canvas->ClipY;
-	UIScale = FMath::Clamp(FMath::Min(H / 1080.f, W / 1000.f), 0.5f, 2.5f);
-	const bool bNarrow = W / H < 1.3f; // half of a split screen
+	UpdateLayout(1000.f);
 
 	const int32 PlayerIndex = PC->GetLocalPlayerIndex();
 	const ETeam Team = AMobaGameMode::GetTeamForPlayerIndex(PlayerIndex);
@@ -735,7 +786,7 @@ void AMobaMenuHUD::DrawMatchResult(AMobaPlayerController* PC, ETeam WinningTeam)
 {
 	const float W = Canvas->ClipX;
 	const float H = Canvas->ClipY;
-	UIScale = FMath::Clamp(FMath::Min(H / 1080.f, W / 1100.f), 0.5f, 2.5f);
+	UpdateLayout(1100.f);
 
 	const bool bWon = AMobaGameMode::GetTeamForPlayerIndex(PC->GetLocalPlayerIndex()) == WinningTeam;
 	const FLinearColor Glow = bWon ? FLinearColor(FColor(60, 150, 255)) : FLinearColor(FColor(200, 50, 40));
@@ -830,19 +881,49 @@ void AMobaMenuHUD::DrawMatchResult(AMobaPlayerController* PC, ETeam WinningTeam)
 
 FSlateFontInfo AMobaMenuHUD::MenuFont(float Size, FName Typeface) const
 {
-	return FCoreStyle::GetDefaultFontStyle(Typeface, FMath::Max(1, FMath::RoundToInt(Size * UIScale)));
+	// Never smaller than about 11 px, so text stays readable on half a split screen.
+	return FCoreStyle::GetDefaultFontStyle(Typeface, FMath::Max(8, FMath::RoundToInt(Size * UIScale)));
 }
 
-UFont* AMobaMenuHUD::GetCanvasFont() const
+UFont* AMobaMenuHUD::GetCanvasFont(const FSlateFontInfo& Font, bool& bOutHasTypeface)
 {
-	return GEngine ? GEngine->GetLargeFont() : nullptr;
+	bOutHasTypeface = false;
+	UFont* Base = TextFont ? TextFont.Get() : (GEngine ? GEngine->GetLargeFont() : nullptr);
+	if (!Base || Base->FontCacheType != EFontCacheType::Runtime)
+	{
+		return Base; // an old-style font has one look only
+	}
+
+	// "Black" is the heaviest look: Bold, drawn twice.
+	const FName Wanted = Font.TypefaceFontName == TEXT("Black") ? FName(TEXT("Bold")) : Font.TypefaceFontName;
+	if (const TObjectPtr<UFont>* Cached = TypefaceFonts.Find(Wanted))
+	{
+		bOutHasTypeface = *Cached != nullptr;
+		return bOutHasTypeface ? Cached->Get() : Base;
+	}
+
+	// First use of this typeface: copy the font and point the copy at it
+	// (the canvas always draws a font's "legacy" typeface).
+	UFont* Copy = nullptr;
+	const FCompositeFont* Composite = Base->GetCompositeFont();
+	for (const FTypefaceEntry& Entry : Composite ? Composite->DefaultTypeface.Fonts : TArray<FTypefaceEntry>())
+	{
+		if (Entry.Name == Wanted)
+		{
+			Copy = DuplicateObject<UFont>(Base, this);
+			Copy->LegacyFontName = Wanted;
+			break;
+		}
+	}
+	TypefaceFonts.Add(Wanted, Copy);
+	bOutHasTypeface = Copy != nullptr;
+	return Copy ? Copy : Base;
 }
 
-float AMobaMenuHUD::GetTextScale(const FSlateFontInfo& Font) const
+float AMobaMenuHUD::GetTextScale(UFont* CanvasFont, const FSlateFontInfo& Font)
 {
-	// Slate font sizes are points (1 pt = 4/3 px); scale the engine font so one
-	// line is as tall as a Slate line of that size would be.
-	UFont* CanvasFont = GetCanvasFont();
+	// Slate sizes are points (1 pt = 4/3 px); scale the font so one line is as
+	// tall as a Slate line of that size would be.
 	if (!CanvasFont || !Canvas)
 	{
 		return 1.f;
@@ -853,54 +934,54 @@ float AMobaMenuHUD::GetTextScale(const FSlateFontInfo& Font) const
 	return BaseHeight > 0.f ? (Font.Size * 4.f / 3.f * 1.2f) / BaseHeight : 1.f;
 }
 
-bool AMobaMenuHUD::IsHeavyFont(const FSlateFontInfo& Font)
+float AMobaMenuHUD::GetBoldOffset(const FSlateFontInfo& Font, bool bHasTypeface) const
 {
-	return Font.TypefaceFontName == TEXT("Bold") || Font.TypefaceFontName == TEXT("Black");
+	const bool bBlack = Font.TypefaceFontName == TEXT("Black");
+	const bool bBold = Font.TypefaceFontName == TEXT("Bold");
+	if (bBlack || (bBold && !bHasTypeface))
+	{
+		return FMath::Max(1.f, Font.Size * 0.035f);
+	}
+	return 0.f;
 }
 
-FVector2D AMobaMenuHUD::MeasureText(const FString& Text, const FSlateFontInfo& Font) const
+FVector2D AMobaMenuHUD::MeasureText(const FString& Text, const FSlateFontInfo& Font)
 {
-	UFont* CanvasFont = GetCanvasFont();
+	bool bHasTypeface = false;
+	UFont* CanvasFont = GetCanvasFont(Font, bHasTypeface);
 	if (!CanvasFont || !Canvas)
 	{
 		return FVector2D(Text.Len() * Font.Size * 0.6f, Font.Size * 1.3f); // rough guess
 	}
-	const float Scale = GetTextScale(Font);
+	const float Scale = GetTextScale(CanvasFont, Font);
 	float Width = 0.f;
 	float Height = 0.f;
 	Canvas->TextSize(CanvasFont, Text, Width, Height, Scale, Scale);
-	if (IsHeavyFont(Font))
-	{
-		Width += GetHeavyOffset(Font);
-	}
-	return FVector2D(Width, Height);
-}
-
-float AMobaMenuHUD::GetHeavyOffset(const FSlateFontInfo& Font)
-{
-	// Bold look: the text is drawn twice, this far apart.
-	return FMath::Max(1.f, Font.Size * (Font.TypefaceFontName == TEXT("Black") ? 0.06f : 0.035f));
+	return FVector2D(Width + GetBoldOffset(Font, bHasTypeface), Height);
 }
 
 void AMobaMenuHUD::DrawLabel(const FString& Text, float X, float Y, const FSlateFontInfo& Font, const FLinearColor& Colour, bool bShadow)
 {
-	UFont* CanvasFont = GetCanvasFont();
+	bool bHasTypeface = false;
+	UFont* CanvasFont = GetCanvasFont(Font, bHasTypeface);
 	if (!CanvasFont || !Canvas || Text.IsEmpty())
 	{
 		return;
 	}
-	const float Scale = GetTextScale(Font);
-	FCanvasTextItem Item(FVector2D(X, Y), FText::FromString(Text), CanvasFont, Colour);
+	const float Scale = GetTextScale(CanvasFont, Font);
+	FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(X), FMath::RoundToFloat(Y)), FText::FromString(Text), CanvasFont, Colour);
 	Item.Scale = FVector2D(Scale, Scale);
-	if (bShadow)
-	{
-		Item.EnableShadow(FLinearColor(0.f, 0.f, 0.f, 0.75f), FVector2D(Px(2.f), Px(2.f)));
-	}
+
+	// Every label gets a soft shadow so it reads over the 3D scene; big titles a deeper one.
+	const float ShadowOffset = bShadow ? FMath::Max(2.f, Px(3.f)) : FMath::Max(1.f, Px(1.5f));
+	Item.EnableShadow(FLinearColor(0.f, 0.f, 0.f, (bShadow ? 0.8f : 0.55f) * Colour.A), FVector2D(ShadowOffset, ShadowOffset));
 	Canvas->DrawItem(Item);
-	if (IsHeavyFont(Font))
+
+	const float BoldOffset = GetBoldOffset(Font, bHasTypeface);
+	if (BoldOffset > 0.f)
 	{
 		Item.DisableShadow();
-		Item.Position.X += GetHeavyOffset(Font);
+		Item.Position.X += BoldOffset;
 		Canvas->DrawItem(Item);
 	}
 }

@@ -45,6 +45,16 @@ class ALLEYLOCK_API AMobaMenuHUD : public AMobaPrototypeHUD
 	GENERATED_BODY()
 
 public:
+	AMobaMenuHUD();
+
+	/**
+	 * Font for every label. Must be a "Runtime" font with Regular / Bold / Italic /
+	 * Light typefaces (Unreal's Roboto, the default, has them); an imported font
+	 * asset can be set here to restyle the whole menu.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Menu Text")
+	TObjectPtr<UFont> TextFont;
+
 	// ---- Colours (sRGB, like a colour picker) ----
 
 	/** Darkest background (panels fade into it). */
@@ -73,7 +83,7 @@ public:
 
 	/** Body text. */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Menu Colours")
-	FLinearColor TextGrey = FLinearColor(FColor(160, 155, 140));
+	FLinearColor TextGrey = FLinearColor(FColor(196, 190, 176));
 
 protected:
 	virtual void DrawMainMenu(AMobaPlayerController* PC) override;
@@ -116,12 +126,18 @@ private:
 
 	/** Unreal's default font (Roboto) at Size, scaled with the screen. Typefaces: Regular, Bold, Italic, Light, Black. */
 	FSlateFontInfo MenuFont(float Size, FName Typeface = TEXT("Regular")) const;
-	FVector2D MeasureText(const FString& Text, const FSlateFontInfo& Font) const;
-	/** Text is drawn with the engine font (scaled) because Slate fonts don't show on the HUD canvas. */
-	UFont* GetCanvasFont() const;
-	float GetTextScale(const FSlateFontInfo& Font) const;
-	static bool IsHeavyFont(const FSlateFontInfo& Font);
-	static float GetHeavyOffset(const FSlateFontInfo& Font);
+	FVector2D MeasureText(const FString& Text, const FSlateFontInfo& Font);
+
+	/**
+	 * Slate fonts don't show on the HUD canvas, so text is drawn with a UFont.
+	 * Returns TextFont set to the typeface Font asks for, and whether that
+	 * typeface really exists (if not, bold is faked by drawing twice).
+	 */
+	UFont* GetCanvasFont(const FSlateFontInfo& Font, bool& bOutHasTypeface);
+	float GetTextScale(UFont* CanvasFont, const FSlateFontInfo& Font);
+
+	/** How far apart the two copies of faked bold text are drawn (0 = drawn once). */
+	float GetBoldOffset(const FSlateFontInfo& Font, bool bHasTypeface) const;
 	void DrawLabel(const FString& Text, float X, float Y, const FSlateFontInfo& Font, const FLinearColor& Colour, bool bShadow = false);
 	void DrawLabelCentred(const FString& Text, float CentreX, float Y, const FSlateFontInfo& Font, const FLinearColor& Colour, bool bShadow = false);
 
@@ -145,7 +161,17 @@ private:
 	/** A thin gold line with a small diamond in the middle. */
 	void DrawDivider(float X, float Y, float Width);
 
+	/** Copies of TextFont, one per typeface (Bold, Italic...), made the first time each is used. */
+	UPROPERTY(Transient)
+	TMap<FName, TObjectPtr<UFont>> TypefaceFonts;
+
 	/** Pixels per "design pixel" (the screens are designed for 1920 x 1080). */
 	float UIScale = 1.f;
+
+	/** True on half of a split screen (taller than wide): pages stack instead of sitting side by side. */
+	bool bNarrow = false;
+
+	/** Sets UIScale and bNarrow for this player's part of the screen. */
+	void UpdateLayout(float WideDesignWidth);
 	float Px(float DesignPixels) const { return DesignPixels * UIScale; }
 };
