@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "5.8",
+	"EngineAssociation": "{AD10C300-4CB3-DBFC-E045-6987E59C4F30}",
 	"Category": "",
 	"Description": "Alleylock - a 1v1 single-alley MOBA (OOP course project)",
 	"Modules": [
