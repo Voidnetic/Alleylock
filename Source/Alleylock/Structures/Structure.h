@@ -39,6 +39,9 @@ class UMaterialInterface;
  * ATowerLaser, blue for its own team's screens and red for the other team's.
  * The laser leaves from a glowing orb (same colours) that stays dim with no
  * enemy in range and lights up while there is one.
+ *
+ * Range ring: a flat ring on the floor at AttackRange (same per-screen
+ * blue/red), faint normally and bright while an enemy is in range.
  */
 UCLASS(Abstract)
 class ALLEYLOCK_API AStructure : public AActor, public IDamageable
@@ -186,6 +189,36 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> EnemyOrb;
 
+	// ---- Range ring ----
+
+	/** Draw a ring on the floor at AttackRange, so players can see where the tower starts shooting. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Range Ring", meta = (EditCondition = "bCanAttack"))
+	bool bShowRangeRing = true;
+
+	/** Needs vector "Colour" and scalars "Glow", "Alpha", "RingWidth", "Fill" (M_TowerRange). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Range Ring")
+	TObjectPtr<UMaterialInterface> RangeRingMaterial;
+
+	/** Ring opacity while no enemy is in range. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Range Ring", meta = (ClampMin = "0", ClampMax = "1"))
+	float RangeRingIdleAlpha = 0.35f;
+
+	/** Ring opacity while an enemy is in range (it lights up with the orb). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Range Ring", meta = (ClampMin = "0", ClampMax = "1"))
+	float RangeRingActiveAlpha = 0.9f;
+
+	/** Ring line width (cm). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Range Ring", meta = (ClampMin = "1"))
+	float RangeRingWidth = 20.f;
+
+	/** The ring in the colour this structure's own team sees (same colours as the laser). */
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> FriendlyRing;
+
+	/** The ring in the colour the other team sees. */
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> EnemyRing;
+
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
@@ -206,6 +239,12 @@ private:
 
 	/** Sets the orbs' material: team colours at the given brightness. */
 	void SetOrbGlow(float Glow);
+
+	/** Lays the rings flat on the floor under the structure, sized to AttackRange. */
+	void PlaceRings();
+
+	/** Sets the rings' material: team colours, bright (an enemy is in range) or faint. */
+	void SetRingLit(bool bLit);
 
 	FVector GetLaserStart() const;
 

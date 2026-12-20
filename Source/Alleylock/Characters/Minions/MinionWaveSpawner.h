@@ -47,11 +47,11 @@ protected:
 
 	/** Seconds after the match starts before the first wave. */
 	UPROPERTY(EditAnywhere, Category = "Minions", meta = (ClampMin = "0"))
-	float FirstWaveDelay = 3.f;
+	float FirstWaveDelay = 15.f;
 
 	/** Seconds between waves. */
 	UPROPERTY(EditAnywhere, Category = "Minions", meta = (ClampMin = "1"))
-	float WaveInterval = 20.f;
+	float WaveInterval = 25.f;
 
 	/** The waves, used in order and then repeated. */
 	UPROPERTY(EditAnywhere, Category = "Minions")
