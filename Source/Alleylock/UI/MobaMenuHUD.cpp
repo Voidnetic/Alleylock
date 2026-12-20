@@ -556,12 +556,12 @@ void AMobaMenuHUD::DrawHeroDetails(const AMobaPlayerController* PC, const AHero*
 	float Y = Top;
 
 	// Role chip: MAGE | RANGED
-	const FString Role = FString::Printf(TEXT("%s  |  %s"), *UpperName(Hero), Hero->HasRangedBasicAttack() ? TEXT("RANGED") : TEXT("MELEE"));
+	const FString RoleChip = FString::Printf(TEXT("%s  |  %s"), *UpperName(Hero), Hero->HasRangedBasicAttack() ? TEXT("RANGED") : TEXT("MELEE"));
 	const FSlateFontInfo ChipFont = MenuFont(11.f, TEXT("Bold"));
-	const FVector2D ChipSize = MeasureText(Role, ChipFont);
+	const FVector2D ChipSize = MeasureText(RoleChip, ChipFont);
 	DrawRect(WithAlpha(Navy, 0.7f), X, Y, ChipSize.X + Px(20.f), ChipSize.Y + Px(8.f));
 	DrawFrame(X, Y, ChipSize.X + Px(20.f), ChipSize.Y + Px(8.f), GoldDark, 1.f);
-	DrawLabel(Role, X + Px(10.f), Y + Px(4.f), ChipFont, Gold);
+	DrawLabel(RoleChip, X + Px(10.f), Y + Px(4.f), ChipFont, Gold);
 	Y += ChipSize.Y + Px(16.f);
 
 	// Name and title
