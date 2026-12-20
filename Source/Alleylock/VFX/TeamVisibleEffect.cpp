@@ -9,21 +9,17 @@
 #include "NiagaraSystem.h"
 #include "TimerManager.h"
 
-namespace
+ETeam ATeamVisibleEffect::GetViewerTeam(const APlayerController* Controller)
 {
-	/** The team a local player is on: their hero's team, or whatever their camera is looking at. */
-	ETeam GetViewerTeam(const APlayerController* Controller)
+	if (const IDamageable* Pawn = Cast<IDamageable>(Controller->GetPawn()))
 	{
-		if (const IDamageable* Pawn = Cast<IDamageable>(Controller->GetPawn()))
-		{
-			return Pawn->GetTeam();
-		}
-		if (const IDamageable* ViewTarget = Cast<IDamageable>(Controller->GetViewTarget()))
-		{
-			return ViewTarget->GetTeam();
-		}
-		return ETeam::Neutral;
+		return Pawn->GetTeam();
 	}
+	if (const IDamageable* ViewTarget = Cast<IDamageable>(Controller->GetViewTarget()))
+	{
+		return ViewTarget->GetTeam();
+	}
+	return ETeam::Neutral;
 }
 
 ATeamVisibleEffect::ATeamVisibleEffect()

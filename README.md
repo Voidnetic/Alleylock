@@ -26,13 +26,18 @@ The main map is `Content/Maps/Alley` (editor startup map and game default map). 
 | What | X position (cm) | Notes |
 |---|---|---|
 | Spawn / fountain (Player Start `Blue` / `Red`) | ±9100 | inside the base, 3600 cm wide |
-| Core spot | ±8400 | big flat cylinder |
-| Final tower spot | ±7000 | guards the base entrance |
-| Inner tower spot | ±4400 | in the lane |
-| Outer tower spot | ±2200 | in the lane |
+| Final tower (`FinalTower`, on the core spot) | ±8400 | floating guardian model |
+| Base gate tower (`Tower4_BaseGate`) | ±7000 | guards the base entrance, monolith |
+| Inner tower (`Tower3_Inner`) | ±4400 | in the lane, monolith |
+| Middle tower (`Tower2_Middle`) | ±2200 | in the lane, monolith |
+| Outer tower (`Tower1_Outer`) | ±1100 | in the lane closest to mid, monolith |
 | Mid lane | 0 | lane is 1800 cm wide, walls 400 cm high |
 
-The coloured cylinders (Outliner folder `Blockout/TowerSpots`) are only placeholders: when `ATower` / `ACore` exist, drop them on the same spots and delete the cylinders. Blockout materials live in `Content/Maps/Blockout`. The older `Content/Maps/protoype` test map is still there. Press **P** in the viewport to check the nav mesh (floor turns green), then **Play**.
+The towers are real gameplay actors now (Outliner folder `Structures`): each team has `ATower`s (`SM_Monolith`, from `Content/Structures/Monolith`) and an `ACore` on the core spot (`SM_FinalTower`, from `Content/Structures/FinalTower`). Blockout materials live in `Content/Maps/Blockout`. The older `Content/Maps/protoype` test map is still there. Press **P** in the viewport to check the nav mesh (floor turns green), then **Play**.
+
+**Tower rules** (`Source/Alleylock/Structures/`): every tower and core has a **Team** (Blue/Red, set on the placed actor in the Details panel), **Max Health** and **Armor**. Only the other team can damage it. Only a team's front structure is **active**: the living one closest to mid (halfway between the two Player Starts). The others ignore all damage until the ones in front fall, so a team loses its towers from mid outward and the core last. Destroying a core ends the match (same as `DestroyCore`). Above each structure a placeholder text shows its HP in team colour, or grey with "(invulnerable)" while it isn't active. **Towers shoot:** every second each tower (and core) fires a short laser at the nearest enemy hero or minion within 800 cm, for 100 damage, and keeps shooting the same target while it stays in range. The laser is **blue on the screen of a player on the tower's team and red for the other team**, decided per screen, so in split-screen each half sees its own colours. The laser leaves from a **glowing orb on top of the tower** (same blue/red per screen) that stays dim while no enemy is in range and lights up while one is. Tweak it on a placed tower under **Structure > Attack** (range, damage, interval, colours, laser thickness; orb size, brightness and **Orb Height Above Model**). The laser material is `Content/Structures/VFX/M_TowerLaser`. The tall model has no collision (so clicks behind a tower reach the floor); a short invisible box at its base (**Blocker Height**, default 300) blocks heroes and catches right-click attacks, so right-click near a tower's base to attack it.
+
+**To test:** Play, lock in a hero, walk to the nearest Red tower and attack it: its HP drops. Walk past it to the next one and attack: nothing happens (grey text). Kill the front tower and the next one turns red and can be hit. Then attack your own Blue tower: no damage.
 
 | | Top-down (default) | Third-person |
 |---|---|---|
@@ -100,7 +105,7 @@ You need an enemy to hit. Either:
 
 Right-click the enemy to walk up and basic-attack it. Abilities are hold-to-aim: **hold** Q/W/E (or R for the ultimate) to see where it will go, and **release** to cast toward the cursor. While held, a white circle on the ground shows the ability's range and a cyan line/circle shows where it will land (dash: line + arrival circle; projectile: line to full range; ground area: the area circle; self-centred area or self-buff: a ring around the hero; target buff/debuff: the snap circle it picks a target from). The preview turns red when the ability is on cooldown or you don't have the mana. Each ability type draws its own shape by overriding `UAbility::GetAimPreview`. After a cast the hero stands still for a moment: **Cast Lock Duration**, 0.35 s by default, set per ability under **Hero > Abilities**. Dashes lock for the whole dash. A move or attack order isn't cancelled, only paused: the hero carries on once the lock ends. Set it to 0 to cast on the move. The top-left of the screen shows health, mana and shield. The ability bar at the bottom shows Q/W/E/R: the icon is grey until the ability is learned and blue-ish when you lack the mana. While on cooldown a dark shade drains downward with the seconds left on top. A cyan **+** means a skill point can go into it, and the diamonds underneath show its rank (one bright diamond per rank, faint ones for ranks still to learn).
 
-Ability icons: import the PNG into `Content/Heros/<Class>/Icons/` (Fighter's are there, imported from `Assets/fighter/ability/`), set **Compression Settings** = `UserInterface2D` and **Texture Group** = `UI`, then open the hero Blueprint (e.g. `BP_Fighter`) > **Class Defaults** > **Hero > Abilities**, expand each entry and set its **Icon**. An ability without an icon shows its name in a plain box.
+Ability icons: import the PNG into `Content/Heros/<Class>/Icons/` (Fighter's came from `Assets/fighter/ability/`, Mage's from `Assets/UI/mage icons/`), set **Compression Settings** = `UserInterface2D` and **Texture Group** = `UI`, then open the hero Blueprint (e.g. `BP_Fighter`) > **Class Defaults** > **Hero > Abilities**, expand each entry and set its **Icon**. An ability without an icon shows its name in a plain box.
 
 Ability effects (Niagara): every ability has three settings under **Hero > Abilities > (ability) > Ability|Effects**:
 - **Cast Effect**: plays at the hero's feet when the ability goes off and follows the hero (a dash trail or an aura).
@@ -126,6 +131,18 @@ All the Fighter effects are blue with a red outline, like the Assassin's green w
 | W Venom | `NS_Assassin_VenomStrike`, an upward slash at 0.45 s into the backflip | "Hero Effect" notify in `AM_Assassin_W` |
 | E Smoke Veil | `NS_Assassin_SmokeFriendly` / `NS_Assassin_SmokeEnemy`, left behind as the animation ends: 350 cm radius, lasts 6 s, and heals her team's heroes standing in it by 4% of max health a second (24% if they stay the whole time) | "Team Effect" notify in `AM_Assassin_E`: **Lifetime**, **Override Radius** / **Radius**, **Heal Per Second** |
 | R Death Mark | `NS_Assassin_DeathSlash`, a sideways slash at 25% of the animation, then `NS_Assassin_DeathMarkSkull` floating above the target's head (20% of its height) for as long as the poison lasts | "Hero Effect" notify in `AM_Assassin_R`; the skull is `BP_Assassin` > Death Mark > **Target Mark Effect** / **Target Mark Delay** / **Target Mark Size Ratio** / **Target Mark Head Gap** |
+
+**Mage effects** (all in `/Game/Heros/Mage/VFX/`, gold with pink accents; Effect Colour gold `(1.0, 0.62, 0.12)`):
+
+| Ability | Effect | Where it's set |
+|---|---|---|
+| Basic attack | `BP_Mage_Orb`: a projectile carrying `NS_Mage_Orb` (glowing gold ball, pink and gold lightning arcs crackling around it, a short trail) | `BP_Mage` > Class Defaults > **Basic Attack Projectile Class** |
+| Q Arc Bolt | `BP_Mage_ArcBolt`: a projectile carrying `NS_Mage_ArcBolt` (long gold beam with a pink edge and a white-hot core, a bright head wrapped in pink arcs) | `BP_Mage` > Arc Bolt > **Projectile Class** |
+| W Static Field | `NS_Mage_StaticField`: a see-through gold half-sphere that pops up to the hit radius and fades over 1.3 s, three pink arcs hopping along its edge, plus flash, sparks and ring | `BP_Mage` > Static Field > **Impact Effect** |
+| E Blink | `NS_Mage_BlinkTrail`: a faint, solid gold streak from where she was to where she landed, with a few sparkles, fading over 0.7 s | `BP_Mage` > Blink > **Teleport Trail Effect** (new on `UDashAbility`, teleports only; the effect gets `User.Radius` = blink distance and draws along +X) |
+| R Thunderstorm | `NS_Mage_Thunderbolt`: a giant gold lightning bolt from 24 m up that strikes three times, two pink branches forking into the area, plus the Fighter-style flashes, pillar, shockwave rings and embers recoloured gold | `BP_Mage` > Thunderstorm > **Impact Effect** |
+
+The pink outline is the **OutlineColour** parameter of `M_VFX_MageSprite`, `M_VFX_MageRibbon` and `M_VFX_MageDome` (the dome's fresnel material). The lightning is Niagara's Dynamic Beam emitter with a **Jitter Position** module, so it crackles every frame; raise **Jitter Amount** for a wilder bolt.
 
 - **Effects timed to an animation:** open the montage, right-click a Notifies track > **Add Notify** > **Hero Effect** (one Niagara system, plus offset, rotation and colour) or **Team Effect** (one system for your team, one for the enemy). Drag the notify to move its timing.
 - **Team visibility:** "Team Effect" and the death-mark skull use `ATeamVisibleEffect` (`VFX/`). It spawns both versions and hides the wrong one on each player's screen, so in split-screen each player sees their own version. Your team sees the smoke faint and see-through; the enemy sees it dark. Only the caster's team sees the skull.
@@ -161,7 +178,7 @@ To play a different hero, make a Blueprint child of `MobaGameMode` and change **
 
 With the shop open: **1-6** buys that item, **Up/Down** chooses one, **Enter** buys it, **Backspace** sells one. On a gamepad: **D-pad up/down** chooses, **right** buys, **left** sells. The orange line on the HUD lists what you own. To change the items or prices, make a Blueprint child of `MobaGameMode` and edit **Shop Items** in its Details panel (Class Defaults).
 
-**Winning:** destroy the enemy team's core. When a core dies the match ends: everyone freezes, gold and respawns stop, and each player's screen shows **VICTORY** or **DEFEAT**. After 15 seconds the level reloads for a new match (change **Restart Delay** in a Blueprint child of `MobaGameMode`; 0 = never). A clock at the top shows how long the match has lasted. Until Rayyan's cores are in, test it with `DestroyCore Red`.
+**Winning:** destroy the enemy team's core. When a core dies the match ends: everyone freezes, gold and respawns stop, and each player's screen shows **VICTORY** or **DEFEAT**. After 15 seconds the level reloads for a new match (change **Restart Delay** in a Blueprint child of `MobaGameMode`; 0 = never). A clock at the top shows how long the match has lasted. The cores are in now (see Tower rules above); `DestroyCore Red` still works as a shortcut.
 
 **Console commands** (press `` ` `` in game):
 
@@ -169,7 +186,7 @@ With the shop open: **1-6** buys that item, **Up/Down** chooses one, **Enter** b
 - `DamageSelf 200`: test health and armor (at 0 HP the hero dies and disappears)
 - `SetHeroLevel 10`: test stat growth
 - `GiveGold 1000`, `GiveXP 500`: test the economy
-- `PickHero Tank` (or `Fighter`, `Mage`, `Assassin`): swap your hero on the spot, keeping level, gold and items. `PickHeroP2 Mage` swaps Player 2's hero. Handy for showing every hero in the demo. `BP_MobaGameMode` > **Hero Classes** points Fighter and Assassin at their animated `BP_` heroes (Tank and Mage still use the plain C++ class until their models are in).
+- `PickHero Tank` (or `Fighter`, `Mage`, `Assassin`): swap your hero on the spot, keeping level, gold and items. `PickHeroP2 Mage` swaps Player 2's hero. Handy for showing every hero in the demo. `BP_MobaGameMode` > **Hero Classes** points every hero (Tank, Fighter, Mage, Assassin) at its animated `BP_` hero.
 - `DestroyCore Red` (or `Blue`): end the match as if that team's core died
 - `RestartMatch`: reload the level for a new match
 - `SkipHeroSelect`: lock in the highlighted hero and start the match (same as Enter on the hero select screen). Typed into the editor's **Cmd** box while playing, it lets Claude/MCP start a match without a keyboard in the game window
@@ -208,7 +225,7 @@ Source/Alleylock/
 
 Include paths start at `Source/Alleylock/`, e.g. `#include "Characters/Hero.h"`.
 
-**For Rayyan:** minions should inherit `AMobaCharacter` (you get team, health, armor, status effects, `DealDamage` and `IDamageable` for free; override `HandleDeath` to `Destroy()`). When a minion dies, the game mode hands out its `GoldBounty` / `XPBounty` (set them in the minion constructor). Structures should inherit `AActor` + `IDamageable` and own a `UHealthComponent`. For targeting use `MobaQuery::FindNearestEnemy<T>()` / `FindEnemiesInRadius<T>()`. Ranged minions and towers can fire `AProjectile` (spawn it, then call `Launch()`).
+**For Rayyan:** minions should inherit `AMobaCharacter` (you get team, health, armor, status effects, `DealDamage` and `IDamageable` for free; override `HandleDeath` to `Destroy()`). When a minion dies, the game mode hands out its `GoldBounty` / `XPBounty` (set them in the minion constructor). Structures inherit `AStructure` (`AActor` + `IDamageable` + a `UHealthComponent`); override `HandleDestroyed` for what happens on death, like `ACore` does. For targeting use `MobaQuery::FindNearestEnemy<T>()` / `FindEnemiesInRadius<T>()`. Ranged minions and towers can fire `AProjectile` (spawn it, then call `Launch()`).
 
 **Cores and the win condition:** when an `ACore` dies, call this once (e.g. in its death handler) and the game mode does the rest:
 

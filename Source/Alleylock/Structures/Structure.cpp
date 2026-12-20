@@ -1,0 +1,387 @@
+#include "Structures/Structure.h"
+#include "Alleylock.h"
+#include "Combat/HealthComponent.h"
+#include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Components/TextRenderComponent.h"
+#include "EngineUtils.h"
+#include "Engine/World.h"
+#include "Game/MobaGameMode.h"
+#include "Characters/MobaCharacter.h"
+#include "Core/MobaQuery.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
+#include "VFX/TowerLaser.h"
+
+AStructure::AStructure()
+{
+	PrimaryActorTick.bCanEverTick = false;
+
+	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+	RootComponent = Mesh;
+	// The model itself has no collision, so it never blocks mouse clicks; Blocker does the real work.
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetCanEverAffectNavigation(false);
+
+	Blocker = CreateDefaultSubobject<UBoxComponent>(TEXT("Blocker"));
+	Blocker->SetupAttachment(Mesh);
+	Blocker->SetUsingAbsoluteLocation(true); // placed in PlaceBlocker, not scaled with the mesh
+	Blocker->SetUsingAbsoluteScale(true);
+	// WorldDynamic so projectiles overlap it (they stop at WorldStatic walls), and it blocks pawns.
+	Blocker->SetCollisionProfileName(UCollisionProfile::BlockAllDynamic_ProfileName);
+	Blocker->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore); // cursor-to-floor traces pass through
+	Blocker->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	Blocker->SetCanEverAffectNavigation(true);
+	Blocker->SetHiddenInGame(true);
+
+	HealthComponent = CreateDefaultSubobject<UHealthComponent>(TEXT("HealthComponent"));
+
+	HealthText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("HealthText"));
+	HealthText->SetupAttachment(Mesh);
+	HealthText->SetHorizontalAlignment(EHTA_Center);
+	HealthText->SetVerticalAlignment(EVRTA_TextCenter);
+	HealthText->SetWorldSize(80.f);
+	HealthText->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HealthText->SetUsingAbsoluteLocation(true);
+	HealthText->SetUsingAbsoluteScale(true);
+	HealthText->SetUsingAbsoluteRotation(true);
+	HealthText->SetWorldRotation(FRotator(60.f, 180.f, 0.f)); // tilted up toward the top-down camera
+
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> LaserMat(TEXT("/Game/Structures/VFX/M_TowerLaser.M_TowerLaser"));
+	if (LaserMat.Succeeded())
+	{
+		LaserMaterial = LaserMat.Object;
+	}
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	FriendlyOrb = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FriendlyOrb"));
+	EnemyOrb = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EnemyOrb"));
+	for (UStaticMeshComponent* Orb : { FriendlyOrb.Get(), EnemyOrb.Get() })
+	{
+		Orb->SetupAttachment(Mesh);
+		Orb->SetUsingAbsoluteLocation(true); // placed in PlaceOrbs, not scaled with the mesh
+		Orb->SetUsingAbsoluteScale(true);
+		Orb->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Orb->SetCanEverAffectNavigation(false);
+		Orb->SetCastShadow(false);
+		if (Sphere.Succeeded())
+		{
+			Orb->SetStaticMesh(Sphere.Object);
+		}
+	}
+}
+
+void AStructure::BeginPlay()
+{
+	Super::BeginPlay();
+
+	HealthComponent->SetMaxHealth(MaxHealth, /*bKeepRatio=*/true); // starts full
+	HealthComponent->OnDeath.AddDynamic(this, &AStructure::OnHealthDepleted);
+	HealthComponent->OnHealthChanged.AddDynamic(this, &AStructure::OnHealthChanged);
+
+	PlaceBlocker(); // again now the whole level is loaded (the floor may not have been when the actor was constructed)
+	PlaceHealthText();
+	HealthText->SetVisibility(bShowHealthText);
+	UpdateHealthText();
+
+	PlaceOrbs();
+	FriendlyOrb->SetVisibility(bCanAttack);
+	EnemyOrb->SetVisibility(bCanAttack);
+	if (bCanAttack)
+	{
+		bOrbLit = false;
+		SetOrbGlow(OrbIdleGlow);
+		GetWorldTimerManager().SetTimer(AttackTimer, this, &AStructure::TryAttack, AttackInterval, /*bLoop=*/true);
+		GetWorldTimerManager().SetTimer(OrbTimer, this, &AStructure::UpdateOrbs, OrbUpdateInterval, /*bLoop=*/true);
+	}
+}
+
+void AStructure::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	ATowerLaser::ClearPerViewer(GetWorld(), FriendlyOrb, EnemyOrb);
+	Super::EndPlay(EndPlayReason);
+}
+
+// ---------------------------------------------------------------- Orb
+
+FVector AStructure::GetLaserStart() const
+{
+	// Top of the model as placed (its bounds in the world), so it works for any mesh, scale or floating height.
+	const float ModelTopZ = Mesh->GetStaticMesh() ? Mesh->CalcBounds(Mesh->GetComponentTransform()).GetBox().Max.Z : FloorZ + 500.f;
+	return FVector(GetActorLocation().X, GetActorLocation().Y, ModelTopZ + OrbHeightAboveModel);
+}
+
+void AStructure::PlaceOrbs()
+{
+	for (UStaticMeshComponent* Orb : { FriendlyOrb.Get(), EnemyOrb.Get() })
+	{
+		Orb->SetWorldLocation(GetLaserStart());
+		Orb->SetWorldScale3D(FVector(OrbSize / 100.f)); // the engine sphere is 100 cm across
+	}
+}
+
+void AStructure::SetOrbGlow(float Glow)
+{
+	if (!LaserMaterial)
+	{
+		return;
+	}
+	const TPair<UStaticMeshComponent*, FLinearColor> Orbs[] = { { FriendlyOrb.Get(), FriendlyLaserColour }, { EnemyOrb.Get(), EnemyLaserColour } };
+	for (const TPair<UStaticMeshComponent*, FLinearColor>& Orb : Orbs)
+	{
+		UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Orb.Key->GetMaterial(0));
+		if (!Material)
+		{
+			Material = Orb.Key->CreateDynamicMaterialInstance(0, LaserMaterial);
+		}
+		Material->SetVectorParameterValue(TEXT("Colour"), Orb.Value);
+		Material->SetScalarParameterValue(TEXT("Glow"), Glow);
+	}
+}
+
+void AStructure::UpdateOrbs()
+{
+	// Players and their heroes can appear after the towers start, so this is redone each time.
+	ATowerLaser::ShowPerViewer(GetWorld(), Team, FriendlyOrb, EnemyOrb);
+
+	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	const bool bPlaying = !GameMode || GameMode->IsMatchInProgress();
+	const bool bShouldLight = IsAlive() && bPlaying && ChooseTarget() != nullptr;
+	if (bShouldLight != bOrbLit)
+	{
+		bOrbLit = bShouldLight;
+		SetOrbGlow(bOrbLit ? OrbActiveGlow : OrbIdleGlow);
+	}
+}
+
+// ---------------------------------------------------------------- Attack
+
+void AStructure::TryAttack()
+{
+	if (!IsAlive())
+	{
+		return;
+	}
+
+	// Only while the match is being played (not in hero select or after the win).
+	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	if (GameMode && !GameMode->IsMatchInProgress())
+	{
+		CurrentTarget.Reset();
+		return;
+	}
+
+	AActor* Target = ChooseTarget();
+	IDamageable* Damageable = Cast<IDamageable>(Target);
+	if (!Damageable)
+	{
+		return;
+	}
+
+	ATowerLaser::Spawn(GetWorld(), Team, GetLaserStart(), Target, LaserMaterial, FriendlyLaserColour, EnemyLaserColour, LaserDuration, LaserThickness);
+
+	Damageable->ReceiveDamage(AttackDamage, this);
+}
+
+bool AStructure::IsValidTarget(const AActor* Candidate) const
+{
+	// Heroes and minions only (both are AMobaCharacter); never other structures.
+	return Candidate && Candidate->IsA<AMobaCharacter>() && MobaQuery::IsValidEnemy(this, Candidate)
+		&& FVector::DistSquared2D(GetActorLocation(), Candidate->GetActorLocation()) <= FMath::Square(AttackRange);
+}
+
+AActor* AStructure::ChooseTarget()
+{
+	if (!IsValidTarget(CurrentTarget.Get()))
+	{
+		CurrentTarget = MobaQuery::FindNearestEnemy<AMobaCharacter>(this, GetActorLocation(), AttackRange);
+	}
+	return CurrentTarget.Get();
+}
+
+void AStructure::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	PlaceBlocker();
+	PlaceOrbs();
+	FriendlyOrb->SetVisibility(bCanAttack);
+	EnemyOrb->SetVisibility(bCanAttack);
+	SetOrbGlow(OrbActiveGlow); // lit in the editor so it's easy to see where the laser starts
+	PlaceHealthText();
+	UpdateHealthText();
+}
+
+void AStructure::PlaceBlocker()
+{
+	// Footprint from the mesh's own box, scaled like the mesh (in the actor's local axes).
+	FVector HalfSize(100.f, 100.f, 0.f);
+	if (const UStaticMesh* StaticMesh = Mesh->GetStaticMesh())
+	{
+		HalfSize = StaticMesh->GetBoundingBox().GetExtent() * Mesh->GetComponentScale().GetAbs();
+	}
+	HalfSize.X = FMath::Max(10.f, HalfSize.X + BlockerPadding);
+	HalfSize.Y = FMath::Max(10.f, HalfSize.Y + BlockerPadding);
+	HalfSize.Z = BlockerHeight * 0.5f;
+	Blocker->SetBoxExtent(HalfSize);
+
+	// Stand it on the floor under the actor.
+	FloorZ = GetActorLocation().Z;
+	if (const UWorld* World = GetWorld())
+	{
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(StructureFloor), false, this);
+		const FVector Start = GetActorLocation() + FVector(0.f, 0.f, 50.f);
+		const FVector End = GetActorLocation() - FVector(0.f, 0.f, 5000.f);
+		if (World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params)) // Blocker ignores Visibility, so it never finds itself
+		{
+			FloorZ = Hit.ImpactPoint.Z;
+		}
+	}
+	FVector Location = GetActorLocation();
+	Location.Z = FloorZ + HalfSize.Z;
+	Blocker->SetWorldLocation(Location);
+}
+
+void AStructure::GetSimpleCollisionCylinder(float& CollisionRadius, float& CollisionHalfHeight) const
+{
+	// Heroes measure attack range to this radius, so use the footprint (average of its two half-widths).
+	const FVector Extent = Blocker->GetUnscaledBoxExtent();
+	CollisionRadius = (Extent.X + Extent.Y) * 0.5f;
+	CollisionHalfHeight = Extent.Z;
+}
+
+void AStructure::PlaceHealthText()
+{
+	HealthText->SetWorldLocation(GetActorLocation() + FVector(0.f, 0.f, HealthTextHeight));
+	HealthText->SetVisibility(bShowHealthText);
+}
+
+float AStructure::ReceiveDamage(float Amount, AActor* Attacker)
+{
+	if (!IsAlive() || Amount <= 0.f)
+	{
+		return 0.f;
+	}
+
+	// Only the opposing team can hurt a structure (this also blocks neutral attackers).
+	if (!IDamageable::AreEnemies(Attacker, this))
+	{
+		return 0.f;
+	}
+
+	// Structures behind the front one are invulnerable.
+	if (!IsActive())
+	{
+		return 0.f;
+	}
+
+	const float Damage = Amount * 100.f / (100.f + FMath::Max(0.f, Armor));
+	return HealthComponent->ApplyDamage(Damage, Attacker);
+}
+
+bool AStructure::IsAlive() const
+{
+	return HealthComponent && !HealthComponent->IsDead();
+}
+
+bool AStructure::IsActive() const
+{
+	if (!IsAlive())
+	{
+		return false;
+	}
+
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return false;
+	}
+
+	const FVector Centre = GetLaneCentre();
+	const float MyDistSq = FVector::DistSquared2D(Centre, GetActorLocation());
+
+	for (TActorIterator<AStructure> It(World); It; ++It)
+	{
+		const AStructure* Other = *It;
+		if (Other != this && Other->Team == Team && Other->IsAlive()
+			&& FVector::DistSquared2D(Centre, Other->GetActorLocation()) < MyDistSq)
+		{
+			return false; // a teammate structure stands in front of this one
+		}
+	}
+	return true;
+}
+
+FVector AStructure::GetLaneCentre() const
+{
+	if (const UWorld* World = GetWorld())
+	{
+		if (const AMobaGameMode* GameMode = World->GetAuthGameMode<AMobaGameMode>())
+		{
+			FVector BlueBase, RedBase;
+			if (GameMode->GetBaseLocation(ETeam::Blue, BlueBase) && GameMode->GetBaseLocation(ETeam::Red, RedBase))
+			{
+				return (BlueBase + RedBase) * 0.5f;
+			}
+		}
+	}
+	return FVector::ZeroVector;
+}
+
+void AStructure::OnHealthDepleted(AActor* Killer)
+{
+	HandleDestroyed(Killer);
+	RefreshAllStructures();
+}
+
+void AStructure::OnHealthChanged(float NewHealth, float NewMaxHealth)
+{
+	UpdateHealthText();
+}
+
+void AStructure::HandleDestroyed(AActor* Killer)
+{
+	UE_LOG(LogAlleylock, Log, TEXT("%s (%s) was destroyed by %s"), *GetName(), *UEnum::GetValueAsString(Team), *GetNameSafe(Killer));
+
+	// Hidden actors are skipped by MobaQuery, so heroes stop targeting it straight away.
+	SetActorHiddenInGame(true);
+	SetActorEnableCollision(false);
+
+	GetWorldTimerManager().ClearTimer(AttackTimer); // destroyed towers stop shooting
+	GetWorldTimerManager().ClearTimer(OrbTimer);
+	CurrentTarget.Reset();
+}
+
+void AStructure::UpdateHealthText()
+{
+	if (!HealthText)
+	{
+		return;
+	}
+
+	// In the editor (not playing) just show the starting health.
+	const bool bPlaying = GetWorld() && GetWorld()->IsGameWorld();
+	const bool bActive = bPlaying ? IsActive() : true;
+	const float Current = bPlaying ? HealthComponent->GetHealth() : MaxHealth;
+	const float Max = bPlaying ? HealthComponent->GetMaxHealth() : MaxHealth;
+	HealthText->SetText(FText::FromString(FString::Printf(TEXT("%.0f / %.0f%s"),
+		Current, Max, bActive ? TEXT("") : TEXT("  (invulnerable)"))));
+
+	FColor Colour = Team == ETeam::Blue ? FColor(80, 150, 255) : Team == ETeam::Red ? FColor(255, 80, 80) : FColor::White;
+	if (!bActive)
+	{
+		Colour = FColor(140, 140, 140);
+	}
+	HealthText->SetTextRenderColor(Colour);
+}
+
+void AStructure::RefreshAllStructures() const
+{
+	for (TActorIterator<AStructure> It(GetWorld()); It; ++It)
+	{
+		It->UpdateHealthText();
+	}
+}

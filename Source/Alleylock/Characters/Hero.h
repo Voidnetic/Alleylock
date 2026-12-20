@@ -195,6 +195,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (EditCondition = "bRangedBasicAttack", ClampMin = "0"))
 	float FreeShotExtraRange = 150.f;
 
+	/**
+	 * How far through the basic attack montage (0 = start, 1 = end) a ranged hero lets the shot go,
+	 * so it leaves the hand in step with the cast. 0 fires the moment the attack starts.
+	 * Ignored with no montage (the shot is instant) and by melee heroes (they use MeleeHitPoint).
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (EditCondition = "bRangedBasicAttack", ClampMin = "0", ClampMax = "1"))
+	float RangedReleasePoint = 0.f;
+
 	/** Seconds the hero can't walk after each basic attack swing (always at least until the swing lands). Capped at 80% of the time between attacks. */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (ClampMin = "0"))
 	float AttackMoveLockDuration = 0.35f;
@@ -240,9 +248,13 @@ protected:
 
 	// ---- Animation (assigned by Rayyan in each hero's Blueprint child) ----
 
-	/** Played on every basic attack. */
+	/** Played on every basic attack (taking turns with AltBasicAttackMontage if that is set). */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation")
 	TObjectPtr<UAnimMontage> BasicAttackMontage;
+
+	/** Optional: if set, basic attacks alternate between BasicAttackMontage and this (the Mage's two casts). */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation")
+	TObjectPtr<UAnimMontage> AltBasicAttackMontage;
 
 	/** One per ability slot: [0] = Q, [1] = W, [2] = E. Leave empty for no animation. */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation")
@@ -298,7 +310,11 @@ private:
 	void StartAttackLock(float MinDuration = 0.f);
 	void EndAttackLock();
 
-	/** Plays BasicAttackMontage; returns seconds until the blade lands (0 with no montage). */
+	/**
+	 * Plays BasicAttackMontage; returns seconds until the blade lands, or for a ranged hero until the
+	 * shot is released (0 with no montage).
+	 * Alternates with AltBasicAttackMontage when that is set.
+	 */
 	float PlayBasicAttackSwing();
 
 	/** Waits Delay seconds, then lands the melee hit on Target (may be null) and fires the sword wave. */
@@ -308,9 +324,24 @@ private:
 	/** Launches the sword wave along Direction. AlreadyHit (the swing's own target) is passed through, not hit twice. */
 	void FireSwordWave(const FVector& Direction, AActor* AlreadyHit);
 
+	/**
+	 * Waits Delay seconds, then fires the basic attack projectile: at Target if it is still alive
+	 * (aim refreshed as it moves), otherwise straight along Direction. A shot still waiting is fired at once first.
+	 */
+	void QueueRangedShot(AActor* Target, const FVector& Direction, float Delay);
+	void ReleaseRangedShot();
+
+	TWeakObjectPtr<AActor> PendingShotTarget;
+	bool bPendingShotHoming = false;
+	FVector PendingShotDirection = FVector::ForwardVector;
+	FTimerHandle RangedShotTimer;
+
 	TWeakObjectPtr<AActor> PendingHitTarget;
 	FVector PendingHitDirection = FVector::ForwardVector;
 	FTimerHandle MeleeHitTimer;
+
+	/** Counts basic attacks, to alternate BasicAttackMontage and AltBasicAttackMontage. */
+	int32 BasicAttackSwingCount = 0;
 
 	double AttackLockEndTime = 0.0;
 	FTimerHandle AttackLockTimer;

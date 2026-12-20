@@ -49,8 +49,25 @@ protected:
 	 * animation that hunches too far forward. 0 = off. Fades out while
 	 * moving or playing a montage (attacks, abilities), so those look as authored.
 	 */
-	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation|Idle Tilt", meta = (ClampMin = "-30", ClampMax = "30"))
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation|Idle Tilt", meta = (ClampMin = "-60", ClampMax = "60"))
 	float IdleTiltBack = 0.f;
+
+	/**
+	 * Same as IdleTiltBack, but sideways: degrees the whole model leans to its
+	 * own right while standing idle (negative = to its left), for an idle
+	 * animation that stands crooked. 0 = off.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation|Idle Tilt", meta = (ClampMin = "-60", ClampMax = "60"))
+	float IdleTiltSide = 0.f;
+
+	/**
+	 * Degrees the whole model turns about the vertical axis while standing idle
+	 * (positive = to its right, negative = to its left), for an idle animation
+	 * that stands turned sideways. From the top-down camera a turned body looks
+	 * rotated on screen. 0 = off.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation|Idle Tilt", meta = (ClampMin = "-90", ClampMax = "90"))
+	float IdleTurn = 0.f;
 
 	/** At this ground speed (cm/s) the idle tilt is fully gone. */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation|Idle Tilt", meta = (ClampMin = "1"))
@@ -61,11 +78,11 @@ protected:
 	float IdleTiltInterpSpeed = 8.f;
 
 private:
-	/** Leans the mesh back by IdleTiltBack while idle and not playing a montage. */
+	/** Leans / turns the mesh by IdleTiltBack, IdleTiltSide and IdleTurn while idle and not playing a montage. */
 	void UpdateIdleTilt(float DeltaSeconds);
 
-	/** Current tilt in degrees, eased towards the target each frame. */
-	float CurrentIdleTilt = 0.f;
+	/** How much of the idle tilt is applied right now (0..1), eased towards the target each frame. */
+	float CurrentIdleAmount = 0.f;
 
 	/** The mesh's rotation in the Blueprint, before any tilt. */
 	FQuat BaseMeshRotation = FQuat::Identity;

@@ -1,0 +1,234 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Combat/Damageable.h"
+#include "Core/MobaTypes.h"
+#include "Structure.generated.h"
+
+class UHealthComponent;
+class UStaticMeshComponent;
+class UBoxComponent;
+class UTextRenderComponent;
+class UMaterialInterface;
+
+/**
+ * Base class for everything a team has to defend in the lane: towers and the core.
+ *
+ * Rules shared by every structure:
+ *   - It belongs to a team (Blue or Red), set per actor in the Details panel.
+ *   - Only the opposing team can damage it (no friendly fire, no neutral damage).
+ *   - Only the team's "front" structure is active: the living one closest to
+ *     the centre of the lane. Every other structure of that team is
+ *     invulnerable until the ones in front of it are destroyed. So towers
+ *     fall outer -> middle -> inner -> base gate -> core.
+ *
+ * OOP: INHERITANCE. AActor -> AStructure -> ATower / ACore.
+ * OOP: INTERFACE. Implements IDamageable, so heroes, projectiles and abilities
+ *      hit it with the same code they use on heroes and minions.
+ * OOP: ABSTRACTION. UCLASS(Abstract): only the concrete subclasses go in the level.
+ * OOP: POLYMORPHISM. HandleDestroyed() is virtual: ACore overrides it to end the match.
+ * OOP: COMPOSITION. Has a UHealthComponent (the same one heroes use) and a mesh.
+ *
+ * Collision: the tall mesh has none, so mouse clicks aimed at the floor behind
+ * a tower reach the floor. A short invisible box at its base (Blocker) stops
+ * heroes, catches right-click attacks and projectiles, and carves the nav mesh.
+ *
+ * Attack: every AttackInterval it shoots the nearest enemy hero or minion in
+ * AttackRange (sticking to the same target while it stays in range) with an
+ * ATowerLaser, blue for its own team's screens and red for the other team's.
+ * The laser leaves from a glowing orb (same colours) that stays dim with no
+ * enemy in range and lights up while there is one.
+ */
+UCLASS(Abstract)
+class ALLEYLOCK_API AStructure : public AActor, public IDamageable
+{
+	GENERATED_BODY()
+
+public:
+	AStructure();
+
+	// IDamageable
+	virtual float ReceiveDamage(float Amount, AActor* Attacker) override;
+	virtual ETeam GetTeam() const override { return Team; }
+	virtual bool IsAlive() const override;
+
+	/**
+	 * True if this structure can take damage right now: it is alive and no
+	 * living structure of its own team stands closer to the lane centre.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Structure")
+	bool IsActive() const;
+
+	/** Middle of the lane: halfway between the two teams' Player Starts (world origin if the level has none). */
+	FVector GetLaneCentre() const;
+
+	UFUNCTION(BlueprintPure, Category = "Structure")
+	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
+
+	/** Places the blocker and health text whenever the actor is placed, moved or edited in the level. */
+	virtual void OnConstruction(const FTransform& Transform) override;
+
+	/** Size used for attack range ("distance to the edge"): the blocker's footprint, not the tall mesh. */
+	virtual void GetSimpleCollisionCylinder(float& CollisionRadius, float& CollisionHalfHeight) const override;
+
+protected:
+	virtual void BeginPlay() override;
+
+	/** Called once when health reaches 0. Base version hides the mesh and turns off collision. */
+	virtual void HandleDestroyed(AActor* Killer);
+
+	/** Which side owns this structure. Set it on each placed actor. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure")
+	ETeam Team = ETeam::Blue;
+
+	/** Health it starts the match with. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure", meta = (ClampMin = "1"))
+	float MaxHealth = 3000.f;
+
+	/** Same formula as heroes: 100 armor = take half damage. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure", meta = (ClampMin = "0"))
+	float Armor = 0.f;
+
+	/** Show "HP / max" above the structure (placeholder until the real health bars). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Debug")
+	bool bShowHealthText = true;
+
+	/** How high above the actor's origin the health text floats (cm). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Debug")
+	float HealthTextHeight = 900.f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> Mesh;
+
+	/** Height of the invisible box at the base. Taller = easier to right-click, but it hides more floor behind it from clicks. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Collision", meta = (ClampMin = "10"))
+	float BlockerHeight = 300.f;
+
+	/** Added to each side of the box's footprint (which is sized from the mesh). Negative shrinks it. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Collision")
+	float BlockerPadding = 0.f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UBoxComponent> Blocker;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UHealthComponent> HealthComponent;
+
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UTextRenderComponent> HealthText;
+
+	// ---- Attack ----
+
+	/** Shoots enemy heroes and minions in range. Every structure can, even the ones that can't be damaged yet. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack")
+	bool bCanAttack = true;
+
+	/** How far it shoots, from its centre to the target's centre (cm). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack", meta = (ClampMin = "0", EditCondition = "bCanAttack"))
+	float AttackRange = 800.f;
+
+	/** Damage per shot, before the target's armor. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack", meta = (ClampMin = "0", EditCondition = "bCanAttack"))
+	float AttackDamage = 100.f;
+
+	/** Seconds between shots. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack", meta = (ClampMin = "0.1", EditCondition = "bCanAttack"))
+	float AttackInterval = 1.f;
+	/** Where the orb and laser start: this far above the top of the model (cm). Negative sinks the orb into the model. */
+	/** Where the laser starts: this high above the floor under the structure (cm). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser")
+	float OrbHeightAboveModel = 40.f;
+
+	/** Needs a vector parameter "Colour". */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser")
+	TObjectPtr<UMaterialInterface> LaserMaterial;
+
+	/** What players on this structure's team see. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser")
+	FLinearColor FriendlyLaserColour = FLinearColor(0.1f, 0.4f, 1.f);
+
+	/** What the other team sees. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser")
+	FLinearColor EnemyLaserColour = FLinearColor(1.f, 0.08f, 0.05f);
+
+	/** Seconds the laser stays visible. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser", meta = (ClampMin = "0.05"))
+	float LaserDuration = 0.2f;
+
+	/** Laser width when it fires (cm); it thins out over LaserDuration. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser", meta = (ClampMin = "1"))
+	float LaserThickness = 8.f;
+
+	/** Diameter of the orb the laser fires from (cm). It sits OrbHeightAboveModel above the top of the model. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Orb", meta = (ClampMin = "1"))
+	float OrbSize = 60.f;
+
+	/** Orb brightness while no enemy is in range. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Orb", meta = (ClampMin = "0"))
+	float OrbIdleGlow = 0.3f;
+
+	/** Orb brightness while an enemy is in range. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Orb", meta = (ClampMin = "0"))
+	float OrbActiveGlow = 15.f;
+
+	/** The orb in the colour this structure's own team sees. */
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> FriendlyOrb;
+
+	/** The orb in the colour the other team sees. */
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> EnemyOrb;
+
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+	/** Runs every AttackInterval: picks a target and shoots it. */
+	void TryAttack();
+
+	/** Alive, visible, an enemy hero or minion, and within AttackRange. */
+	bool IsValidTarget(const AActor* Candidate) const;
+
+	/** Keeps shooting the same target while it stays valid; otherwise the nearest enemy in range. */
+	AActor* ChooseTarget();
+
+	/** Stands the orbs at the laser start point. */
+	void PlaceOrbs();
+
+	/** Runs a few times a second: lights the orb while an enemy is in range, and keeps each screen's orb colour right. */
+	void UpdateOrbs();
+
+	/** Sets the orbs' material: team colours at the given brightness. */
+	void SetOrbGlow(float Glow);
+
+	FVector GetLaserStart() const;
+
+	TWeakObjectPtr<AActor> CurrentTarget;
+	FTimerHandle AttackTimer;
+	FTimerHandle OrbTimer;
+	bool bOrbLit = false;
+
+	/** Seconds between orb checks (faster than shots, so it lights up as soon as someone walks in). */
+	static constexpr float OrbUpdateInterval = 0.1f;
+
+	/** Floor height under the structure, found by PlaceBlocker. */
+	float FloorZ = 0.f;
+
+	UFUNCTION()
+	void OnHealthDepleted(AActor* Killer);
+
+	UFUNCTION()
+	void OnHealthChanged(float NewHealth, float NewMaxHealth);
+
+	/** Refreshes the text: team colour when active, grey when invulnerable. */
+	void UpdateHealthText();
+
+	/** Puts the text HealthTextHeight above the actor, unaffected by the mesh scale. */
+	void PlaceHealthText();
+
+	/** Sizes the box to the mesh footprint and stands it on the floor under the actor (the core's model floats). */
+	void PlaceBlocker();
+
+	/** A structure died, so the next one in line may have become active: refresh every structure's text. */
+	void RefreshAllStructures() const;
+};

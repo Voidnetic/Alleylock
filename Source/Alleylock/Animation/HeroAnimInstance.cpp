@@ -31,7 +31,7 @@ void UHeroAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 void UHeroAnimInstance::UpdateIdleTilt(float DeltaSeconds)
 {
 	USkeletalMeshComponent* Mesh = GetSkelMeshComponent();
-	if (!Mesh || (IdleTiltBack == 0.f && CurrentIdleTilt == 0.f))
+	if (!Mesh || (IdleTiltBack == 0.f && IdleTiltSide == 0.f && IdleTurn == 0.f))
 	{
 		return;
 	}
@@ -42,16 +42,18 @@ void UHeroAnimInstance::UpdateIdleTilt(float DeltaSeconds)
 	}
 
 	// Full tilt when standing still, none at IdleTiltFadeSpeed or during a montage.
-	const float IdleAmount = (bIsDead || IsAnyMontagePlaying()) ? 0.f : 1.f - FMath::Clamp(Speed / IdleTiltFadeSpeed, 0.f, 1.f);
-	CurrentIdleTilt = FMath::FInterpTo(CurrentIdleTilt, IdleTiltBack * IdleAmount, DeltaSeconds, IdleTiltInterpSpeed);
-	if (FMath::Abs(CurrentIdleTilt) < 0.01f && IdleAmount == 0.f)
+	const float TargetAmount = (bIsDead || IsAnyMontagePlaying()) ? 0.f : 1.f - FMath::Clamp(Speed / IdleTiltFadeSpeed, 0.f, 1.f);
+	CurrentIdleAmount = FMath::FInterpTo(CurrentIdleAmount, TargetAmount, DeltaSeconds, IdleTiltInterpSpeed);
+	if (CurrentIdleAmount < 0.001f && TargetAmount == 0.f)
 	{
-		CurrentIdleTilt = 0.f;
+		CurrentIdleAmount = 0.f;
 	}
 
-	// Pitch about the capsule's right axis: positive leans the top of the model backwards.
+	// Pitch about the capsule's right axis (positive leans the top of the model backwards)
+	// roll about its forward axis (positive leans it to its right) and yaw about the vertical
+	// axis (positive turns it to its right).
 	// The mesh pivots at its origin (the feet), so the feet stay planted.
-	const FQuat Tilt = FRotator(CurrentIdleTilt, 0.f, 0.f).Quaternion();
+	const FQuat Tilt = FRotator(IdleTiltBack * CurrentIdleAmount, IdleTurn * CurrentIdleAmount, IdleTiltSide * CurrentIdleAmount).Quaternion();
 	Mesh->SetRelativeRotation(Tilt * BaseMeshRotation);
 }
 
