@@ -5,6 +5,8 @@
 #include "Fonts/SlateFontInfo.h"
 #include "MobaMenuHUD.generated.h"
 
+class UFont;
+
 class AHero;
 class UAbility;
 
@@ -115,6 +117,11 @@ private:
 	/** Unreal's default font (Roboto) at Size, scaled with the screen. Typefaces: Regular, Bold, Italic, Light, Black. */
 	FSlateFontInfo MenuFont(float Size, FName Typeface = TEXT("Regular")) const;
 	FVector2D MeasureText(const FString& Text, const FSlateFontInfo& Font) const;
+	/** Text is drawn with the engine font (scaled) because Slate fonts don't show on the HUD canvas. */
+	UFont* GetCanvasFont() const;
+	float GetTextScale(const FSlateFontInfo& Font) const;
+	static bool IsHeavyFont(const FSlateFontInfo& Font);
+	static float GetHeavyOffset(const FSlateFontInfo& Font);
 	void DrawLabel(const FString& Text, float X, float Y, const FSlateFontInfo& Font, const FLinearColor& Colour, bool bShadow = false);
 	void DrawLabelCentred(const FString& Text, float CentreX, float Y, const FSlateFontInfo& Font, const FLinearColor& Colour, bool bShadow = false);
 

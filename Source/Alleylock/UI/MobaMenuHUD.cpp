@@ -3,14 +3,13 @@
 #include "CanvasItem.h"
 #include "Characters/Hero.h"
 #include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
 #include "Engine/Texture2D.h"
-#include "Fonts/FontMeasure.h"
-#include "Framework/Application/SlateApplication.h"
 #include "Game/MobaGameMode.h"
 #include "Game/MobaGameState.h"
 #include "Player/MobaPlayerController.h"
 #include "Player/MobaPlayerState.h"
-#include "Rendering/SlateRenderer.h"
 #include "RenderUtils.h"
 #include "Styling/CoreStyle.h"
 
@@ -834,26 +833,76 @@ FSlateFontInfo AMobaMenuHUD::MenuFont(float Size, FName Typeface) const
 	return FCoreStyle::GetDefaultFontStyle(Typeface, FMath::Max(1, FMath::RoundToInt(Size * UIScale)));
 }
 
+UFont* AMobaMenuHUD::GetCanvasFont() const
+{
+	return GEngine ? GEngine->GetLargeFont() : nullptr;
+}
+
+float AMobaMenuHUD::GetTextScale(const FSlateFontInfo& Font) const
+{
+	// Slate font sizes are points (1 pt = 4/3 px); scale the engine font so one
+	// line is as tall as a Slate line of that size would be.
+	UFont* CanvasFont = GetCanvasFont();
+	if (!CanvasFont || !Canvas)
+	{
+		return 1.f;
+	}
+	float BaseWidth = 0.f;
+	float BaseHeight = 0.f;
+	Canvas->TextSize(CanvasFont, TEXT("Ag"), BaseWidth, BaseHeight);
+	return BaseHeight > 0.f ? (Font.Size * 4.f / 3.f * 1.2f) / BaseHeight : 1.f;
+}
+
+bool AMobaMenuHUD::IsHeavyFont(const FSlateFontInfo& Font)
+{
+	return Font.TypefaceFontName == TEXT("Bold") || Font.TypefaceFontName == TEXT("Black");
+}
+
 FVector2D AMobaMenuHUD::MeasureText(const FString& Text, const FSlateFontInfo& Font) const
 {
-	if (FSlateApplication::IsInitialized())
+	UFont* CanvasFont = GetCanvasFont();
+	if (!CanvasFont || !Canvas)
 	{
-		if (const auto Renderer = FSlateApplication::Get().GetRenderer())
-		{
-			return FVector2D(Renderer->GetFontMeasureService()->Measure(Text, Font));
-		}
+		return FVector2D(Text.Len() * Font.Size * 0.6f, Font.Size * 1.3f); // rough guess
 	}
-	return FVector2D(Text.Len() * Font.Size * 0.6f, Font.Size * 1.3f); // rough guess without Slate
+	const float Scale = GetTextScale(Font);
+	float Width = 0.f;
+	float Height = 0.f;
+	Canvas->TextSize(CanvasFont, Text, Width, Height, Scale, Scale);
+	if (IsHeavyFont(Font))
+	{
+		Width += GetHeavyOffset(Font);
+	}
+	return FVector2D(Width, Height);
+}
+
+float AMobaMenuHUD::GetHeavyOffset(const FSlateFontInfo& Font)
+{
+	// Bold look: the text is drawn twice, this far apart.
+	return FMath::Max(1.f, Font.Size * (Font.TypefaceFontName == TEXT("Black") ? 0.06f : 0.035f));
 }
 
 void AMobaMenuHUD::DrawLabel(const FString& Text, float X, float Y, const FSlateFontInfo& Font, const FLinearColor& Colour, bool bShadow)
 {
-	FCanvasTextItem Item(FVector2D(X, Y), FText::FromString(Text), Font, Colour);
+	UFont* CanvasFont = GetCanvasFont();
+	if (!CanvasFont || !Canvas || Text.IsEmpty())
+	{
+		return;
+	}
+	const float Scale = GetTextScale(Font);
+	FCanvasTextItem Item(FVector2D(X, Y), FText::FromString(Text), CanvasFont, Colour);
+	Item.Scale = FVector2D(Scale, Scale);
 	if (bShadow)
 	{
 		Item.EnableShadow(FLinearColor(0.f, 0.f, 0.f, 0.75f), FVector2D(Px(2.f), Px(2.f)));
 	}
 	Canvas->DrawItem(Item);
+	if (IsHeavyFont(Font))
+	{
+		Item.DisableShadow();
+		Item.Position.X += GetHeavyOffset(Font);
+		Canvas->DrawItem(Item);
+	}
 }
 
 void AMobaMenuHUD::DrawLabelCentred(const FString& Text, float CentreX, float Y, const FSlateFontInfo& Font, const FLinearColor& Colour, bool bShadow)
@@ -918,15 +967,25 @@ void AMobaMenuHUD::DrawGradient(float X, float Y, float Width, float Height, con
 	for (int32 Step = 0; Step < Steps; ++Step)
 	{
 		const FLinearColor Colour = FMath::Lerp(From, To, (Step + 0.5f) / Steps);
+		// Snap each strip to whole pixels with no overlap, so see-through
+		// colours don't double up into visible lines where strips meet.
 		if (bLeftToRight)
 		{
-			const float StripWidth = Width / Steps;
-			DrawRect(Colour, X + Step * StripWidth, Y, StripWidth + 0.5f, Height);
+			const float Start = FMath::RoundToFloat(X + Width * Step / Steps);
+			const float End = FMath::RoundToFloat(X + Width * (Step + 1) / Steps);
+			if (End > Start)
+			{
+				DrawRect(Colour, Start, Y, End - Start, Height);
+			}
 		}
 		else
 		{
-			const float StripHeight = Height / Steps;
-			DrawRect(Colour, X, Y + Step * StripHeight, Width, StripHeight + 0.5f);
+			const float Start = FMath::RoundToFloat(Y + Height * Step / Steps);
+			const float End = FMath::RoundToFloat(Y + Height * (Step + 1) / Steps);
+			if (End > Start)
+			{
+				DrawRect(Colour, X, Start, Width, End - Start);
+			}
 		}
 	}
 }
