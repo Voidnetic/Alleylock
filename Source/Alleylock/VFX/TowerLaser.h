@@ -7,6 +7,7 @@
 
 class UMaterialInterface;
 class UStaticMeshComponent;
+class UPrimitiveComponent;
 
 /**
  * The short laser a tower fires at its target. A thin glowing beam from the
@@ -39,6 +40,15 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/**
+	 * For a pair of team-coloured parts: each local player sees Friendly if they are on Team,
+	 * otherwise Enemy (the other part goes on that player's hidden list). Safe to call again.
+	 */
+	static void ShowPerViewer(UWorld* World, ETeam Team, UPrimitiveComponent* Friendly, UPrimitiveComponent* Enemy);
+
+	/** Takes both parts off every player's hidden list (call before they are destroyed). */
+	static void ClearPerViewer(UWorld* World, UPrimitiveComponent* Friendly, UPrimitiveComponent* Enemy);
+
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -51,9 +61,6 @@ protected:
 	TObjectPtr<UStaticMeshComponent> EnemyBeam;
 
 private:
-	/** Hides the beam each local player shouldn't see (their PlayerController's hidden list). */
-	void HideFromWrongTeams();
-
 	/** Stretches both beams from Start to the target's current position. */
 	void UpdateBeams();
 

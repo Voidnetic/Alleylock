@@ -68,7 +68,7 @@ ATowerLaser* ATowerLaser::Spawn(UWorld* World, ETeam InTeam, const FVector& InSt
 		Laser->EnemyBeam->CreateDynamicMaterialInstance(0, Material)->SetVectorParameterValue(TEXT("Colour"), EnemyColour);
 	}
 
-	Laser->HideFromWrongTeams();
+	ShowPerViewer(World, InTeam, Laser->FriendlyBeam, Laser->EnemyBeam);
 	Laser->UpdateBeams();
 	return Laser;
 }
@@ -114,32 +114,45 @@ void ATowerLaser::UpdateBeams()
 	}
 }
 
-void ATowerLaser::HideFromWrongTeams()
+void ATowerLaser::ShowPerViewer(UWorld* World, ETeam InTeam, UPrimitiveComponent* Friendly, UPrimitiveComponent* Enemy)
 {
-	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	if (!World)
+	{
+		return;
+	}
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
 	{
 		APlayerController* Controller = It->Get();
 		if (!Controller || !Controller->IsLocalController())
 		{
 			continue;
 		}
-		const bool bFriendly = ATeamVisibleEffect::GetViewerTeam(Controller) == Team;
-		Controller->HiddenPrimitiveComponents.AddUnique(bFriendly ? EnemyBeam.Get() : FriendlyBeam.Get());
+		const bool bFriendly = ATeamVisibleEffect::GetViewerTeam(Controller) == InTeam;
+		UPrimitiveComponent* Shown = bFriendly ? Friendly : Enemy;
+		UPrimitiveComponent* Hidden = bFriendly ? Enemy : Friendly;
+		Controller->HiddenPrimitiveComponents.Remove(Shown); // in case this player's side changed
+		Controller->HiddenPrimitiveComponents.AddUnique(Hidden);
+	}
+}
+
+void ATowerLaser::ClearPerViewer(UWorld* World, UPrimitiveComponent* Friendly, UPrimitiveComponent* Enemy)
+{
+	if (!World)
+	{
+		return;
+	}
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (APlayerController* Controller = It->Get())
+		{
+			Controller->HiddenPrimitiveComponents.Remove(Friendly);
+			Controller->HiddenPrimitiveComponents.Remove(Enemy);
+		}
 	}
 }
 
 void ATowerLaser::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (UWorld* World = GetWorld())
-	{
-		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
-		{
-			if (APlayerController* Controller = It->Get())
-			{
-				Controller->HiddenPrimitiveComponents.Remove(FriendlyBeam.Get());
-				Controller->HiddenPrimitiveComponents.Remove(EnemyBeam.Get());
-			}
-		}
-	}
+	ClearPerViewer(GetWorld(), FriendlyBeam, EnemyBeam);
 	Super::EndPlay(EndPlayReason);
 }

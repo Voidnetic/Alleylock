@@ -10,6 +10,7 @@
 #include "Game/MobaGameMode.h"
 #include "Characters/MobaCharacter.h"
 #include "Core/MobaQuery.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
@@ -54,6 +55,23 @@ AStructure::AStructure()
 	{
 		LaserMaterial = LaserMat.Object;
 	}
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	FriendlyOrb = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FriendlyOrb"));
+	EnemyOrb = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EnemyOrb"));
+	for (UStaticMeshComponent* Orb : { FriendlyOrb.Get(), EnemyOrb.Get() })
+	{
+		Orb->SetupAttachment(Mesh);
+		Orb->SetUsingAbsoluteLocation(true); // placed in PlaceOrbs, not scaled with the mesh
+		Orb->SetUsingAbsoluteScale(true);
+		Orb->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Orb->SetCanEverAffectNavigation(false);
+		Orb->SetCastShadow(false);
+		if (Sphere.Succeeded())
+		{
+			Orb->SetStaticMesh(Sphere.Object);
+		}
+	}
 }
 
 void AStructure::BeginPlay()
@@ -69,9 +87,73 @@ void AStructure::BeginPlay()
 	HealthText->SetVisibility(bShowHealthText);
 	UpdateHealthText();
 
+	PlaceOrbs();
+	FriendlyOrb->SetVisibility(bCanAttack);
+	EnemyOrb->SetVisibility(bCanAttack);
 	if (bCanAttack)
 	{
+		bOrbLit = false;
+		SetOrbGlow(OrbIdleGlow);
 		GetWorldTimerManager().SetTimer(AttackTimer, this, &AStructure::TryAttack, AttackInterval, /*bLoop=*/true);
+		GetWorldTimerManager().SetTimer(OrbTimer, this, &AStructure::UpdateOrbs, OrbUpdateInterval, /*bLoop=*/true);
+	}
+}
+
+void AStructure::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	ATowerLaser::ClearPerViewer(GetWorld(), FriendlyOrb, EnemyOrb);
+	Super::EndPlay(EndPlayReason);
+}
+
+// ---------------------------------------------------------------- Orb
+
+FVector AStructure::GetLaserStart() const
+{
+	// Top of the model as placed (its bounds in the world), so it works for any mesh, scale or floating height.
+	const float ModelTopZ = Mesh->GetStaticMesh() ? Mesh->CalcBounds(Mesh->GetComponentTransform()).GetBox().Max.Z : FloorZ + 500.f;
+	return FVector(GetActorLocation().X, GetActorLocation().Y, ModelTopZ + OrbHeightAboveModel);
+}
+
+void AStructure::PlaceOrbs()
+{
+	for (UStaticMeshComponent* Orb : { FriendlyOrb.Get(), EnemyOrb.Get() })
+	{
+		Orb->SetWorldLocation(GetLaserStart());
+		Orb->SetWorldScale3D(FVector(OrbSize / 100.f)); // the engine sphere is 100 cm across
+	}
+}
+
+void AStructure::SetOrbGlow(float Glow)
+{
+	if (!LaserMaterial)
+	{
+		return;
+	}
+	const TPair<UStaticMeshComponent*, FLinearColor> Orbs[] = { { FriendlyOrb.Get(), FriendlyLaserColour }, { EnemyOrb.Get(), EnemyLaserColour } };
+	for (const TPair<UStaticMeshComponent*, FLinearColor>& Orb : Orbs)
+	{
+		UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Orb.Key->GetMaterial(0));
+		if (!Material)
+		{
+			Material = Orb.Key->CreateDynamicMaterialInstance(0, LaserMaterial);
+		}
+		Material->SetVectorParameterValue(TEXT("Colour"), Orb.Value);
+		Material->SetScalarParameterValue(TEXT("Glow"), Glow);
+	}
+}
+
+void AStructure::UpdateOrbs()
+{
+	// Players and their heroes can appear after the towers start, so this is redone each time.
+	ATowerLaser::ShowPerViewer(GetWorld(), Team, FriendlyOrb, EnemyOrb);
+
+	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	const bool bPlaying = !GameMode || GameMode->IsMatchInProgress();
+	const bool bShouldLight = IsAlive() && bPlaying && ChooseTarget() != nullptr;
+	if (bShouldLight != bOrbLit)
+	{
+		bOrbLit = bShouldLight;
+		SetOrbGlow(bOrbLit ? OrbActiveGlow : OrbIdleGlow);
 	}
 }
 
@@ -99,8 +181,7 @@ void AStructure::TryAttack()
 		return;
 	}
 
-	const FVector LaserStart(GetActorLocation().X, GetActorLocation().Y, FloorZ + LaserHeight);
-	ATowerLaser::Spawn(GetWorld(), Team, LaserStart, Target, LaserMaterial, FriendlyLaserColour, EnemyLaserColour, LaserDuration, LaserThickness);
+	ATowerLaser::Spawn(GetWorld(), Team, GetLaserStart(), Target, LaserMaterial, FriendlyLaserColour, EnemyLaserColour, LaserDuration, LaserThickness);
 
 	Damageable->ReceiveDamage(AttackDamage, this);
 }
@@ -125,6 +206,10 @@ void AStructure::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 	PlaceBlocker();
+	PlaceOrbs();
+	FriendlyOrb->SetVisibility(bCanAttack);
+	EnemyOrb->SetVisibility(bCanAttack);
+	SetOrbGlow(OrbActiveGlow); // lit in the editor so it's easy to see where the laser starts
 	PlaceHealthText();
 	UpdateHealthText();
 }
@@ -266,6 +351,7 @@ void AStructure::HandleDestroyed(AActor* Killer)
 	SetActorEnableCollision(false);
 
 	GetWorldTimerManager().ClearTimer(AttackTimer); // destroyed towers stop shooting
+	GetWorldTimerManager().ClearTimer(OrbTimer);
 	CurrentTarget.Reset();
 }
 

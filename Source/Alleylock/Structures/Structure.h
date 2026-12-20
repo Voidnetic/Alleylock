@@ -37,6 +37,8 @@ class UMaterialInterface;
  * Attack: every AttackInterval it shoots the nearest enemy hero or minion in
  * AttackRange (sticking to the same target while it stays in range) with an
  * ATowerLaser, blue for its own team's screens and red for the other team's.
+ * The laser leaves from a glowing orb (same colours) that stays dim with no
+ * enemy in range and lights up while there is one.
  */
 UCLASS(Abstract)
 class ALLEYLOCK_API AStructure : public AActor, public IDamageable
@@ -133,10 +135,10 @@ protected:
 	/** Seconds between shots. */
 	UPROPERTY(EditAnywhere, Category = "Structure|Attack", meta = (ClampMin = "0.1", EditCondition = "bCanAttack"))
 	float AttackInterval = 1.f;
-
+	/** Where the orb and laser start: this far above the top of the model (cm). Negative sinks the orb into the model. */
 	/** Where the laser starts: this high above the floor under the structure (cm). */
 	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser")
-	float LaserHeight = 850.f;
+	float OrbHeightAboveModel = 40.f;
 
 	/** Needs a vector parameter "Colour". */
 	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser")
@@ -158,6 +160,28 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser", meta = (ClampMin = "1"))
 	float LaserThickness = 8.f;
 
+	/** Diameter of the orb the laser fires from (cm). It sits OrbHeightAboveModel above the top of the model. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Orb", meta = (ClampMin = "1"))
+	float OrbSize = 60.f;
+
+	/** Orb brightness while no enemy is in range. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Orb", meta = (ClampMin = "0"))
+	float OrbIdleGlow = 0.3f;
+
+	/** Orb brightness while an enemy is in range. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Orb", meta = (ClampMin = "0"))
+	float OrbActiveGlow = 15.f;
+
+	/** The orb in the colour this structure's own team sees. */
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> FriendlyOrb;
+
+	/** The orb in the colour the other team sees. */
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> EnemyOrb;
+
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 private:
 	/** Runs every AttackInterval: picks a target and shoots it. */
 	void TryAttack();
@@ -168,8 +192,24 @@ private:
 	/** Keeps shooting the same target while it stays valid; otherwise the nearest enemy in range. */
 	AActor* ChooseTarget();
 
+	/** Stands the orbs at the laser start point. */
+	void PlaceOrbs();
+
+	/** Runs a few times a second: lights the orb while an enemy is in range, and keeps each screen's orb colour right. */
+	void UpdateOrbs();
+
+	/** Sets the orbs' material: team colours at the given brightness. */
+	void SetOrbGlow(float Glow);
+
+	FVector GetLaserStart() const;
+
 	TWeakObjectPtr<AActor> CurrentTarget;
 	FTimerHandle AttackTimer;
+	FTimerHandle OrbTimer;
+	bool bOrbLit = false;
+
+	/** Seconds between orb checks (faster than shots, so it lights up as soon as someone walks in). */
+	static constexpr float OrbUpdateInterval = 0.1f;
 
 	/** Floor height under the structure, found by PlaceBlocker. */
 	float FloorZ = 0.f;
