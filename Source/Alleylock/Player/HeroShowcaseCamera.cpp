@@ -130,14 +130,24 @@ void AHeroShowcaseCamera::Frame(const AActor* Hero, const FVector2D& ScreenPosit
 	const ACharacter* Character = Cast<ACharacter>(Hero);
 	if (Character && Character->GetMesh())
 	{
+		// A mesh's bounds can be far bigger than the model (a loose physics asset or bounds
+		// scale), which would push the camera out through the walls. So the measured height
+		// is only trusted within MinBodyScale..MaxBodyScale of the collision capsule's.
+		float CapsuleRadius = 0.f;
+		float CapsuleHalfHeight = 0.f;
+		Hero->GetSimpleCollisionCylinder(CapsuleRadius, CapsuleHalfHeight);
+		const float CapsuleHeight = FMath::Max(CapsuleHalfHeight * 2.f, 50.f);
+
 		const FBoxSphereBounds& Bounds = Character->GetMesh()->Bounds;
-		const float BodyHeight = Bounds.BoxExtent.Z * 2.f;
-		if (BodyHeight > 10.f)
+		const float MeshHeight = Bounds.BoxExtent.Z * 2.f;
+		const bool bBoundsBelievable = MeshHeight >= CapsuleHeight * MinBodyScale && MeshHeight <= CapsuleHeight * MaxBodyScale;
+		const float BodyHeight = bBoundsBelievable ? MeshHeight : CapsuleHeight;
+		if (bBoundsBelievable)
 		{
-			Centre = FVector(Centre.X, Centre.Y, Bounds.Origin.Z);
-			const float Fill = FillHeight * FMath::Clamp(Aspect, 0.8f, 1.f);
-			WantedDistance = BodyHeight / (Fill * 2.f * FMath::Tan(HalfVertical));
+			Centre.Z = Bounds.Origin.Z;
 		}
+		const float Fill = FillHeight * FMath::Clamp(Aspect, 0.8f, 1.f);
+		WantedDistance = BodyHeight / (Fill * 2.f * FMath::Tan(HalfVertical));
 	}
 	CurrentDistance = bHasDistance ? FMath::FInterpTo(CurrentDistance, WantedDistance, DeltaSeconds, SmoothingSpeed) : WantedDistance;
 	bHasDistance = true;

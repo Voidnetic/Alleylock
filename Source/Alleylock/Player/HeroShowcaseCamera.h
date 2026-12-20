@@ -47,6 +47,13 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Showcase", meta = (ClampMin = "0.2", ClampMax = "1"))
 	float FillHeight = 0.6f;
 
+	/** The model's measured height is trusted only between these multiples of the capsule's height; otherwise the capsule is framed. */
+	UPROPERTY(EditAnywhere, Category = "Showcase", meta = (ClampMin = "0.1"))
+	float MinBodyScale = 0.6f;
+
+	UPROPERTY(EditAnywhere, Category = "Showcase", meta = (ClampMin = "0.1"))
+	float MaxBodyScale = 1.8f;
+
 	/** How far in front of the hero the camera stands (cm) when the hero has no mesh to measure. */
 	UPROPERTY(EditAnywhere, Category = "Showcase", meta = (ClampMin = "50"))
 	float Distance = 430.f;
