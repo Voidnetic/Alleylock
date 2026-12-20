@@ -33,7 +33,11 @@ The main map is `Content/Maps/Alley` (editor startup map and game default map). 
 | Outer tower (`Tower1_Outer`) | ±1100 | in the lane closest to mid, monolith |
 | Mid lane | 0 | lane is 1800 cm wide, walls 400 cm high |
 
-The towers (Outliner folder `Blockout/TowerSpots`) use the real models but are still plain static mesh actors with no gameplay: `SM_Monolith` (`Content/Structures/Monolith`, from `Assets/monolith/`) for the four small towers and `SM_FinalTower` (`Content/Structures/FinalTower`, from `Assets/final tower/`) for the final tower on the core spot (the actor `ACore` should replace). When `ATower` / `ACore` exist, give them these meshes, drop them on the same spots and delete the static mesh actors. Blockout materials live in `Content/Maps/Blockout`. The older `Content/Maps/protoype` test map is still there. Press **P** in the viewport to check the nav mesh (floor turns green), then **Play**.
+The towers are real gameplay actors now (Outliner folder `Structures`): each team has `ATower`s (`SM_Monolith`, from `Content/Structures/Monolith`) and an `ACore` on the core spot (`SM_FinalTower`, from `Content/Structures/FinalTower`). Blockout materials live in `Content/Maps/Blockout`. The older `Content/Maps/protoype` test map is still there. Press **P** in the viewport to check the nav mesh (floor turns green), then **Play**.
+
+**Tower rules** (`Source/Alleylock/Structures/`): every tower and core has a **Team** (Blue/Red, set on the placed actor in the Details panel), **Max Health** and **Armor**. Only the other team can damage it. Only a team's front structure is **active**: the living one closest to mid (halfway between the two Player Starts). The others ignore all damage until the ones in front fall, so a team loses its towers from mid outward and the core last. Destroying a core ends the match (same as `DestroyCore`). Above each structure a placeholder text shows its HP in team colour, or grey with "(invulnerable)" while it isn't active. Towers don't shoot back yet.
+
+**To test:** Play, lock in a hero, walk to the nearest Red tower and attack it: its HP drops. Walk past it to the next one and attack: nothing happens (grey text). Kill the front tower and the next one turns red and can be hit. Then attack your own Blue tower: no damage.
 
 | | Top-down (default) | Third-person |
 |---|---|---|
@@ -156,7 +160,7 @@ To play a different hero, make a Blueprint child of `MobaGameMode` and change **
 
 With the shop open: **1-6** buys that item, **Up/Down** chooses one, **Enter** buys it, **Backspace** sells one. On a gamepad: **D-pad up/down** chooses, **right** buys, **left** sells. The orange line on the HUD lists what you own. To change the items or prices, make a Blueprint child of `MobaGameMode` and edit **Shop Items** in its Details panel (Class Defaults).
 
-**Winning:** destroy the enemy team's core. When a core dies the match ends: everyone freezes, gold and respawns stop, and each player's screen shows **VICTORY** or **DEFEAT**. After 15 seconds the level reloads for a new match (change **Restart Delay** in a Blueprint child of `MobaGameMode`; 0 = never). A clock at the top shows how long the match has lasted. Until Rayyan's cores are in, test it with `DestroyCore Red`.
+**Winning:** destroy the enemy team's core. When a core dies the match ends: everyone freezes, gold and respawns stop, and each player's screen shows **VICTORY** or **DEFEAT**. After 15 seconds the level reloads for a new match (change **Restart Delay** in a Blueprint child of `MobaGameMode`; 0 = never). A clock at the top shows how long the match has lasted. The cores are in now (see Tower rules above); `DestroyCore Red` still works as a shortcut.
 
 **Console commands** (press `` ` `` in game):
 
@@ -203,7 +207,7 @@ Source/Alleylock/
 
 Include paths start at `Source/Alleylock/`, e.g. `#include "Characters/Hero.h"`.
 
-**For Rayyan:** minions should inherit `AMobaCharacter` (you get team, health, armor, status effects, `DealDamage` and `IDamageable` for free; override `HandleDeath` to `Destroy()`). When a minion dies, the game mode hands out its `GoldBounty` / `XPBounty` (set them in the minion constructor). Structures should inherit `AActor` + `IDamageable` and own a `UHealthComponent`. For targeting use `MobaQuery::FindNearestEnemy<T>()` / `FindEnemiesInRadius<T>()`. Ranged minions and towers can fire `AProjectile` (spawn it, then call `Launch()`).
+**For Rayyan:** minions should inherit `AMobaCharacter` (you get team, health, armor, status effects, `DealDamage` and `IDamageable` for free; override `HandleDeath` to `Destroy()`). When a minion dies, the game mode hands out its `GoldBounty` / `XPBounty` (set them in the minion constructor). Structures inherit `AStructure` (`AActor` + `IDamageable` + a `UHealthComponent`); override `HandleDestroyed` for what happens on death, like `ACore` does. For targeting use `MobaQuery::FindNearestEnemy<T>()` / `FindEnemiesInRadius<T>()`. Ranged minions and towers can fire `AProjectile` (spawn it, then call `Launch()`).
 
 **Cores and the win condition:** when an `ACore` dies, call this once (e.g. in its death handler) and the game mode does the rest:
 
