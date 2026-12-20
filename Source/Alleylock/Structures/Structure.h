@@ -75,6 +75,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Structure")
 	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
 
+	/** The tower/core model itself (not the orb, range ring or hit box). The enemy outline marks only this. */
+	UStaticMeshComponent* GetModelMesh() const { return Mesh; }
+
 	/** Places the blocker and health text whenever the actor is placed, moved or edited in the level. */
 	virtual void OnConstruction(const FTransform& Transform) override;
 

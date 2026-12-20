@@ -56,6 +56,18 @@ The towers are real gameplay actors now (Outliner folder `Structures`): each tea
 
 Zoom keeps its level after the hero respawns. To change how close or far it can go, make a Blueprint child of `TopDownControls` / `ThirdPersonControls` and change **Camera > Zoom > Min Zoom Distance**, **Max Zoom Distance** or **Zoom Step** (defaults: top-down 800-2500, third-person 150-800). The camera starts fully zoomed in, at 800 (top-down) / 150 (third-person): change **Camera > Camera Distance** in the same Blueprint child to move it.
 
+**Enemy outline:** enemy minions, towers and the core get a thin red outline on your screen, so you can tell them apart from your own side at a glance (your own units get none). It's decided per screen, so in split-screen each half outlines its own enemies; nothing shows during hero select. The outline also shows through walls. How: `VFX/EnemyOutlineSubsystem` marks every minion and structure model with a custom-depth stencil number per team (Blue 1, Red 2), and a camera modifier runs the post-process material `Content/VFX/Outline/M_EnemyOutline` on each player's view for the other team's number. Needs `r.CustomDepth=3` (already in `Config/DefaultEngine.ini`). Nothing to place. To tune it, add to `Config/DefaultGame.ini`:
+
+```ini
+[/Script/Alleylock.EnemyOutlineSubsystem]
+OutlineColour=(R=1.0,G=0.05,B=0.03,A=1.0)
+OutlineThickness=2.0
+OutlineOpacity=1.0
+bOutlineHeroes=False
+```
+
+`OutlineThickness` is in screen pixels. `bOutlineHeroes=True` also outlines the enemy hero; `bOutlineMinions=False` / `bOutlineStructures=False` turn those off, `bEnabled=False` turns the whole thing off.
+
 **Camera fade:** a wall or prop only fades while it actually hides part of your hero from the camera, and it fades in step with how much of the hero it hides: walk behind it and it fades as you go, walk out and it comes back. Standing next to something doesn't fade it, and floors never fade (`Camera/CameraFadeSubsystem`). It runs by itself in every game world and for both split-screen players, with nothing to place or set up. To tune it, add to `Config/DefaultGame.ini`:
 
 ```ini
