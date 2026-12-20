@@ -43,17 +43,21 @@ public:
 	 */
 	void Frame(const AActor* Hero, const FVector2D& ScreenPosition, float Aspect, bool bOrbit, float DeltaSeconds);
 
-	/** How far in front of the hero the camera stands (cm). */
+	/** How much of the screen's height the hero's model fills (0.6 = 60%). The camera moves back or forward to match. */
+	UPROPERTY(EditAnywhere, Category = "Showcase", meta = (ClampMin = "0.2", ClampMax = "1"))
+	float FillHeight = 0.6f;
+
+	/** How far in front of the hero the camera stands (cm) when the hero has no mesh to measure. */
 	UPROPERTY(EditAnywhere, Category = "Showcase", meta = (ClampMin = "50"))
 	float Distance = 430.f;
 
-	/** Camera height above the middle of the hero's capsule (cm). */
+	/** Camera height above the middle of the hero's model (cm). */
 	UPROPERTY(EditAnywhere, Category = "Showcase")
-	float CameraHeight = 45.f;
+	float CameraHeight = 30.f;
 
-	/** The point the camera aims at, above the middle of the capsule (cm). */
+	/** The point the camera aims at, above the middle of the model (cm). */
 	UPROPERTY(EditAnywhere, Category = "Showcase")
-	float LookHeight = 15.f;
+	float LookHeight = 5.f;
 
 	/** Top-to-bottom view angle in degrees; the side-to-side angle follows the screen shape. */
 	UPROPERTY(EditAnywhere, Category = "Showcase", meta = (ClampMin = "10", ClampMax = "90"))
@@ -138,6 +142,10 @@ private:
 	bool bStageReady = false;
 
 	float OrbitTime = 0.f;
+
+	/** Smoothed distance from the hero, so swapping to a bigger hero glides the camera back. */
+	float CurrentDistance = 0.f;
+	bool bHasDistance = false;
 
 	/** False until the first Frame(), which jumps straight to the shot instead of gliding there. */
 	bool bHasFramed = false;

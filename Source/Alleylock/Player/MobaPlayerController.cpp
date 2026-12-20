@@ -519,6 +519,45 @@ void AMobaPlayerController::PlayerTick(float DeltaTime)
 		const bool bOrbit = IsMainMenu() && MenuPage == EMenuPage::Home;
 		ShowcaseCamera->Frame(GetHero(), ShowcaseScreenPosition, Aspect, bOrbit, DeltaTime);
 	}
+	UpdateShowcaseHiddenActors();
+}
+
+void AMobaPlayerController::UpdateShowcaseHiddenActors()
+{
+	// Heroes get swapped during hero select, so the list is rebuilt every frame.
+	ClearShowcaseHiddenActors();
+	const AHero* MyHero = GetHero();
+	for (TActorIterator<AHero> It(GetWorld()); It; ++It)
+	{
+		if (*It != MyHero)
+		{
+			ShowcaseHiddenActors.Add(*It);
+		}
+	}
+	for (TActorIterator<AHeroShowcaseCamera> It(GetWorld()); It; ++It)
+	{
+		if (*It != ShowcaseCamera.Get())
+		{
+			ShowcaseHiddenActors.Add(*It);
+		}
+	}
+	for (const TWeakObjectPtr<AActor>& Actor : ShowcaseHiddenActors)
+	{
+		HiddenActors.AddUnique(Actor.Get());
+	}
+}
+
+void AMobaPlayerController::ClearShowcaseHiddenActors()
+{
+	for (const TWeakObjectPtr<AActor>& Actor : ShowcaseHiddenActors)
+	{
+		if (AActor* Hidden = Actor.Get())
+		{
+			HiddenActors.Remove(Hidden);
+		}
+	}
+	HiddenActors.RemoveAll([](const TObjectPtr<AActor>& Actor) { return Actor == nullptr; });
+	ShowcaseHiddenActors.Reset();
 }
 
 void AMobaPlayerController::EnterShowcase()
@@ -546,6 +585,7 @@ void AMobaPlayerController::LeaveShowcase()
 	bInShowcase = false;
 	MenuPage = EMenuPage::Home;
 	ResetIgnoreLookInput();
+	ClearShowcaseHiddenActors(); // both heroes show again in the match
 
 	if (APawn* MyPawn = GetPawn())
 	{

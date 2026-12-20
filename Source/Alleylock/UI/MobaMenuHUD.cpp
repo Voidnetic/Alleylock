@@ -642,9 +642,10 @@ void AMobaMenuHUD::DrawHeroDetails(const AMobaPlayerController* PC, const AHero*
 		{ TEXT("ARMOR"), &FStatBlock::Armor },
 		{ TEXT("SPEED"), &FStatBlock::MoveSpeed },
 	};
-	const float LabelWidth = Px(78.f);
-	const float ValueWidth = Px(48.f);
-	const float RowHeight = Px(bCompact ? 19.f : 22.f);
+	const FSlateFontInfo StatFont = MenuFont(11.f, TEXT("Bold"));
+	const float LabelWidth = MeasureText(TEXT("HEALTH"), StatFont).X + Px(14.f);
+	const float ValueWidth = MeasureText(TEXT("0000"), StatFont).X + Px(12.f);
+	const float RowHeight = FMath::Max(Px(bCompact ? 19.f : 22.f), MeasureText(TEXT("A"), StatFont).Y + Px(3.f));
 	const float BarWidth = Width - LabelWidth - ValueWidth;
 	for (const FStatRow& Row : Rows)
 	{
@@ -658,11 +659,11 @@ void AMobaMenuHUD::DrawHeroDetails(const AMobaPlayerController* PC, const AHero*
 		}
 		const float Value = Hero->GetBaseStats().*Row.Stat;
 		const float Fill = FMath::Clamp(Value / Best, 0.05f, 1.f);
-		DrawLabel(Row.Label, X, Y, MenuFont(11.f, TEXT("Bold")), TextGrey);
-		const float BarY = Y + Px(5.f);
+		DrawLabel(Row.Label, X, Y, StatFont, TextGrey);
+		const float BarY = Y + (RowHeight - Px(7.f)) * 0.5f - Px(1.f);
 		DrawRect(WithAlpha(NavyLight, 0.9f), X + LabelWidth, BarY, BarWidth, Px(7.f));
 		DrawGradient(X + LabelWidth, BarY, BarWidth * Fill, Px(7.f), WithAlpha(Hero->GetThemeColour(), 0.55f), Hero->GetThemeColour(), true);
-		DrawLabel(FString::Printf(TEXT("%.0f"), Value), X + LabelWidth + BarWidth + Px(10.f), Y, MenuFont(11.f), GoldBright);
+		DrawLabel(FString::Printf(TEXT("%.0f"), Value), X + LabelWidth + BarWidth + Px(10.f), Y, StatFont, GoldBright);
 		Y += RowHeight;
 	}
 	Y += Px(8.f);
@@ -677,12 +678,14 @@ void AMobaMenuHUD::DrawHeroDetails(const AMobaPlayerController* PC, const AHero*
 		PassiveText = Hero->GetPassiveDescription().ToString();
 	}
 	DrawDiamond(X + Px(7.f), Y + Px(8.f), Px(6.f), Hero->GetThemeColour());
-	DrawLabel(TEXT("PASSIVE"), X + Px(22.f), Y, MenuFont(11.f, TEXT("Bold")), Gold);
+	const FSlateFontInfo PassiveLabelFont = MenuFont(11.f, TEXT("Bold"));
+	const FSlateFontInfo PassiveNameFont = MenuFont(15.f, TEXT("Bold"));
+	DrawLabel(TEXT("PASSIVE"), X + Px(22.f), Y + Px(2.f), PassiveLabelFont, Gold);
 	if (!PassiveName.IsEmpty())
 	{
-		DrawLabel(PassiveName, X + Px(92.f), Y - Px(2.f), MenuFont(15.f, TEXT("Bold")), GoldBright);
+		DrawLabel(PassiveName, X + Px(22.f) + MeasureText(TEXT("PASSIVE"), PassiveLabelFont).X + Px(10.f), Y - Px(1.f), PassiveNameFont, GoldBright);
 	}
-	Y += Px(20.f);
+	Y += MeasureText(TEXT("A"), PassiveNameFont).Y;
 	Y += DrawWrapped(PassiveText.TrimStartAndEnd(), X + Px(22.f), Y, Width - Px(22.f), MenuFont(13.f), TextGrey) + Px(12.f);
 
 	// Abilities
@@ -734,9 +737,10 @@ float AMobaMenuHUD::DrawAbilityRow(const UAbility* Ability, const FString& Key, 
 		DrawLabel(TEXT("ULTIMATE"), TextX + MeasureText(Name, NameFont).X + Px(10.f), TextY + Px(3.f), MenuFont(10.f, TEXT("Bold")), UltimateColour);
 	}
 	TextY += MeasureText(Name, NameFont).Y;
+	const FSlateFontInfo NumbersFont = MenuFont(11.f, TEXT("Bold"));
 	DrawLabel(FString::Printf(TEXT("Cooldown %.0fs   |   %.0f mana"), Ability->Cooldown, Ability->ManaCost), TextX, TextY,
-		MenuFont(11.f), Teal);
-	TextY += Px(17.f);
+		NumbersFont, Teal);
+	TextY += MeasureText(TEXT("A"), NumbersFont).Y + Px(1.f);
 	if (!Ability->Description.IsEmpty())
 	{
 		TextY += DrawWrapped(Ability->Description.ToString(), TextX, TextY, TextWidth, MenuFont(bCompact ? 11.5f : 13.f), TextGrey);
@@ -881,8 +885,10 @@ void AMobaMenuHUD::DrawMatchResult(AMobaPlayerController* PC, ETeam WinningTeam)
 
 FSlateFontInfo AMobaMenuHUD::MenuFont(float Size, FName Typeface) const
 {
-	// Never smaller than about 11 px, so text stays readable on half a split screen.
-	return FCoreStyle::GetDefaultFontStyle(Typeface, FMath::Max(8, FMath::RoundToInt(Size * UIScale)));
+	// Small print grows a little on half a split screen (the whole layout is scaled down
+	// there), and nothing goes below 10 pt (about 13 px), so it all stays readable.
+	const float Boost = bNarrow && Size < 16.f ? 1.5f : 0.f;
+	return FCoreStyle::GetDefaultFontStyle(Typeface, FMath::Max(10, FMath::RoundToInt((Size + Boost) * UIScale)));
 }
 
 UFont* AMobaMenuHUD::GetCanvasFont(const FSlateFontInfo& Font, bool& bOutHasTypeface)

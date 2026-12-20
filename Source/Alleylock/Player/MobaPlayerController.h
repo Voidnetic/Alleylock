@@ -382,6 +382,15 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<AHeroShowcaseCamera> ShowcaseCamera;
 
+	/**
+	 * In split-screen both heroes wait near each other, so each player's showcase
+	 * would also film the other hero (and their stage). Those actors are hidden
+	 * from this player's view only (Unreal's HiddenActors list) while in the showcase.
+	 */
+	void UpdateShowcaseHiddenActors();
+	void ClearShowcaseHiddenActors();
+	TArray<TWeakObjectPtr<AActor>> ShowcaseHiddenActors;
+
 	bool bHeroLockedIn = false;
 	int32 SelectedHeroIndex = 1; // Fighter
 	static constexpr int32 NumHeroChoices = 4;
