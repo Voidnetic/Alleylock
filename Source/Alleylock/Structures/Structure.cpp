@@ -8,6 +8,12 @@
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "Game/MobaGameMode.h"
+#include "Characters/MobaCharacter.h"
+#include "Core/MobaQuery.h"
+#include "Materials/MaterialInterface.h"
+#include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
+#include "VFX/TowerLaser.h"
 
 AStructure::AStructure()
 {
@@ -42,6 +48,12 @@ AStructure::AStructure()
 	HealthText->SetUsingAbsoluteScale(true);
 	HealthText->SetUsingAbsoluteRotation(true);
 	HealthText->SetWorldRotation(FRotator(60.f, 180.f, 0.f)); // tilted up toward the top-down camera
+
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> LaserMat(TEXT("/Game/Structures/VFX/M_TowerLaser.M_TowerLaser"));
+	if (LaserMat.Succeeded())
+	{
+		LaserMaterial = LaserMat.Object;
+	}
 }
 
 void AStructure::BeginPlay()
@@ -56,6 +68,57 @@ void AStructure::BeginPlay()
 	PlaceHealthText();
 	HealthText->SetVisibility(bShowHealthText);
 	UpdateHealthText();
+
+	if (bCanAttack)
+	{
+		GetWorldTimerManager().SetTimer(AttackTimer, this, &AStructure::TryAttack, AttackInterval, /*bLoop=*/true);
+	}
+}
+
+// ---------------------------------------------------------------- Attack
+
+void AStructure::TryAttack()
+{
+	if (!IsAlive())
+	{
+		return;
+	}
+
+	// Only while the match is being played (not in hero select or after the win).
+	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	if (GameMode && !GameMode->IsMatchInProgress())
+	{
+		CurrentTarget.Reset();
+		return;
+	}
+
+	AActor* Target = ChooseTarget();
+	IDamageable* Damageable = Cast<IDamageable>(Target);
+	if (!Damageable)
+	{
+		return;
+	}
+
+	const FVector LaserStart(GetActorLocation().X, GetActorLocation().Y, FloorZ + LaserHeight);
+	ATowerLaser::Spawn(GetWorld(), Team, LaserStart, Target, LaserMaterial, FriendlyLaserColour, EnemyLaserColour, LaserDuration, LaserThickness);
+
+	Damageable->ReceiveDamage(AttackDamage, this);
+}
+
+bool AStructure::IsValidTarget(const AActor* Candidate) const
+{
+	// Heroes and minions only (both are AMobaCharacter); never other structures.
+	return Candidate && Candidate->IsA<AMobaCharacter>() && MobaQuery::IsValidEnemy(this, Candidate)
+		&& FVector::DistSquared2D(GetActorLocation(), Candidate->GetActorLocation()) <= FMath::Square(AttackRange);
+}
+
+AActor* AStructure::ChooseTarget()
+{
+	if (!IsValidTarget(CurrentTarget.Get()))
+	{
+		CurrentTarget = MobaQuery::FindNearestEnemy<AMobaCharacter>(this, GetActorLocation(), AttackRange);
+	}
+	return CurrentTarget.Get();
 }
 
 void AStructure::OnConstruction(const FTransform& Transform)
@@ -80,7 +143,7 @@ void AStructure::PlaceBlocker()
 	Blocker->SetBoxExtent(HalfSize);
 
 	// Stand it on the floor under the actor.
-	float FloorZ = GetActorLocation().Z;
+	FloorZ = GetActorLocation().Z;
 	if (const UWorld* World = GetWorld())
 	{
 		FHitResult Hit;
@@ -201,6 +264,9 @@ void AStructure::HandleDestroyed(AActor* Killer)
 	// Hidden actors are skipped by MobaQuery, so heroes stop targeting it straight away.
 	SetActorHiddenInGame(true);
 	SetActorEnableCollision(false);
+
+	GetWorldTimerManager().ClearTimer(AttackTimer); // destroyed towers stop shooting
+	CurrentTarget.Reset();
 }
 
 void AStructure::UpdateHealthText()

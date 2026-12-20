@@ -7,6 +7,7 @@
 
 class UNiagaraComponent;
 class UNiagaraSystem;
+class APlayerController;
 
 /**
  * A visual effect that looks different depending on whose screen it is on.
@@ -50,6 +51,9 @@ public:
 	void StartHealingArea(float Radius, float HealFractionPerSecond);
 
 	virtual void Tick(float DeltaSeconds) override;
+
+	/** The team a local player is on: their hero's team, or whatever their camera is looking at. Neutral if neither. */
+	static ETeam GetViewerTeam(const APlayerController* Controller);
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

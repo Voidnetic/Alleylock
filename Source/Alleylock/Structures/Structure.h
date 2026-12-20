@@ -10,6 +10,7 @@ class UHealthComponent;
 class UStaticMeshComponent;
 class UBoxComponent;
 class UTextRenderComponent;
+class UMaterialInterface;
 
 /**
  * Base class for everything a team has to defend in the lane: towers and the core.
@@ -32,6 +33,10 @@ class UTextRenderComponent;
  * Collision: the tall mesh has none, so mouse clicks aimed at the floor behind
  * a tower reach the floor. A short invisible box at its base (Blocker) stops
  * heroes, catches right-click attacks and projectiles, and carves the nav mesh.
+ *
+ * Attack: every AttackInterval it shoots the nearest enemy hero or minion in
+ * AttackRange (sticking to the same target while it stays in range) with an
+ * ATowerLaser, blue for its own team's screens and red for the other team's.
  */
 UCLASS(Abstract)
 class ALLEYLOCK_API AStructure : public AActor, public IDamageable
@@ -111,7 +116,64 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<UTextRenderComponent> HealthText;
 
+	// ---- Attack ----
+
+	/** Shoots enemy heroes and minions in range. Every structure can, even the ones that can't be damaged yet. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack")
+	bool bCanAttack = true;
+
+	/** How far it shoots, from its centre to the target's centre (cm). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack", meta = (ClampMin = "0", EditCondition = "bCanAttack"))
+	float AttackRange = 800.f;
+
+	/** Damage per shot, before the target's armor. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack", meta = (ClampMin = "0", EditCondition = "bCanAttack"))
+	float AttackDamage = 100.f;
+
+	/** Seconds between shots. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack", meta = (ClampMin = "0.1", EditCondition = "bCanAttack"))
+	float AttackInterval = 1.f;
+
+	/** Where the laser starts: this high above the floor under the structure (cm). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser")
+	float LaserHeight = 850.f;
+
+	/** Needs a vector parameter "Colour". */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser")
+	TObjectPtr<UMaterialInterface> LaserMaterial;
+
+	/** What players on this structure's team see. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser")
+	FLinearColor FriendlyLaserColour = FLinearColor(0.1f, 0.4f, 1.f);
+
+	/** What the other team sees. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser")
+	FLinearColor EnemyLaserColour = FLinearColor(1.f, 0.08f, 0.05f);
+
+	/** Seconds the laser stays visible. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser", meta = (ClampMin = "0.05"))
+	float LaserDuration = 0.2f;
+
+	/** Laser width when it fires (cm); it thins out over LaserDuration. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser", meta = (ClampMin = "1"))
+	float LaserThickness = 8.f;
+
 private:
+	/** Runs every AttackInterval: picks a target and shoots it. */
+	void TryAttack();
+
+	/** Alive, visible, an enemy hero or minion, and within AttackRange. */
+	bool IsValidTarget(const AActor* Candidate) const;
+
+	/** Keeps shooting the same target while it stays valid; otherwise the nearest enemy in range. */
+	AActor* ChooseTarget();
+
+	TWeakObjectPtr<AActor> CurrentTarget;
+	FTimerHandle AttackTimer;
+
+	/** Floor height under the structure, found by PlaceBlocker. */
+	float FloorZ = 0.f;
+
 	UFUNCTION()
 	void OnHealthDepleted(AActor* Killer);
 
