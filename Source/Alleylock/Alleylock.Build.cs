@@ -21,7 +21,8 @@ public class Alleylock : ModuleRules
 			"Niagara",           // ability visual effects
 			"UMG",               // HUD widgets (Rayyan)
 			"Slate",
-			"SlateCore"
+			"SlateCore",
+			"RenderCore"         // GWhiteTexture for the menu HUD's triangles
 		});
 	}
 }

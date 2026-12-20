@@ -12,14 +12,6 @@ class AMobaPlayerState;
 class AHeroBotController;
 class AMobaPlayerController;
 
-/** Chosen on the main menu: who Player 1 plays against. */
-UENUM(BlueprintType)
-enum class EMatchMode : uint8
-{
-	VsBot,      // one player against the computer
-	TwoPlayers  // split-screen; Player 2 uses a gamepad
-};
-
 /**
  * The match rules. Everything about "how a match works" lives here so that
  * online play could be added later without touching gameplay classes.
@@ -235,7 +227,7 @@ private:
 	/** Hero select if it is on, otherwise straight into the match. */
 	void BeginHeroSelectOrMatch();
 
-	/** Next tick after the level opens: freeze every hero and show the menu cursor. */
+	/** Next tick after the level opens: freeze every hero (spawned by then). */
 	void OpenMainMenu();
 
 	/** Reopens this level with these URL options ("Mode=VsBot", "AltControls"...). */

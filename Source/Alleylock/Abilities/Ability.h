@@ -125,6 +125,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability")
 	FText AbilityName;
 
+	/** One or two sentences for the hero select screen. Set in the hero's constructor. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability", meta = (MultiLine = true))
+	FText Description;
+
 	/** Picture on the HUD's ability bar. Set it in the hero Blueprint: Class Defaults > Hero > Abilities. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability")
 	TObjectPtr<UTexture2D> Icon;

@@ -24,12 +24,14 @@
 #include "InputModifiers.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "TimerManager.h"
+#include "Player/HeroShowcaseCamera.h"
 #include "UI/MobaPrototypeHUD.h"
 
 AMobaPlayerController::AMobaPlayerController()
 {
 	DefaultControlScheme = UTopDownControls::StaticClass();
 	AlternateControlScheme = UThirdPersonControls::StaticClass();
+	ShowcaseCameraClass = AHeroShowcaseCamera::StaticClass();
 }
 
 void AMobaPlayerController::SetupInputComponent()
@@ -63,7 +65,13 @@ void AMobaPlayerController::OnPossess(APawn* InPawn)
 		SelectedHeroIndex = static_cast<int32>(Hero->GetHeroClass());
 	}
 
-		// A newly spawned hero gets the stats of the items this player already owns.
+	// Lobby / hero select: keep filming the new hero instead of jumping to its own camera.
+	if (bInShowcase && ShowcaseCamera)
+	{
+		SetViewTarget(ShowcaseCamera.Get());
+	}
+
+	// A newly spawned hero gets the stats of the items this player already owns.
 	if (AMobaPlayerState* MobaPlayerState = GetPlayerState<AMobaPlayerState>())
 	{
 		MobaPlayerState->ApplyItemsToHero();
@@ -264,7 +272,24 @@ bool AMobaPlayerController::IsHeroSelect() const
 	return MobaGameState && MobaGameState->IsHeroSelect();
 }
 
-// ---------------------------------------------------------------- Main menu
+// ---------------------------------------------------------------- Lobby (main menu)
+
+namespace
+{
+	// Top-bar buttons in arrow-key order (Home page).
+	const EMenuButton TopBarOrder[] =
+	{
+		EMenuButton::TabPlay, EMenuButton::TabHeroes, EMenuButton::TabHowToPlay, EMenuButton::ToggleControls, EMenuButton::Quit
+	};
+	constexpr int32 NumTopBarButtons = static_cast<int32>(UE_ARRAY_COUNT(TopBarOrder));
+
+	/** Hero1..Hero4 -> 0..3, anything else -> INDEX_NONE. */
+	int32 GetHeroIndexOfButton(EMenuButton Button)
+	{
+		const int32 Index = static_cast<int32>(Button) - static_cast<int32>(EMenuButton::Hero1);
+		return Index >= 0 && Index < 4 ? Index : INDEX_NONE;
+	}
+}
 
 bool AMobaPlayerController::IsMainMenu() const
 {
@@ -282,131 +307,133 @@ bool AMobaPlayerController::IsUsingAlternateControls() const
 	return ControlScheme && AlternateControlScheme && ControlScheme->IsA(AlternateControlScheme);
 }
 
-void AMobaPlayerController::SetSelectedMenuOption(int32 Option)
+EMenuButton AMobaPlayerController::GetFocusedMenuButton() const
 {
-	if (CanUseMainMenu() && !bShowingHowToPlay && Option >= 0 && Option < NumMenuOptions)
+	return TopBarOrder[FMath::Clamp(FocusedTopBarIndex, 0, NumTopBarButtons - 1)];
+}
+
+void AMobaPlayerController::SetFocusedMenuButton(EMenuButton Button)
+{
+	for (int32 Index = 0; Index < NumTopBarButtons; ++Index)
 	{
-		SelectedMenuOption = Option;
+		if (TopBarOrder[Index] == Button)
+		{
+			FocusedTopBarIndex = Index;
+		}
 	}
 }
 
 void AMobaPlayerController::MoveMenuSelection(int32 Delta)
 {
-	if (!bShowingHowToPlay)
+	switch (MenuPage)
 	{
-		SelectedMenuOption = (SelectedMenuOption + Delta + NumMenuOptions) % NumMenuOptions;
-	}
-}
-
-FText AMobaPlayerController::GetMenuOptionLabel(int32 Option) const
-{
-	switch (static_cast<EMainMenuOption>(Option))
-	{
-	case EMainMenuOption::PlayVsBot:  return INVTEXT("Play vs Bot");
-	case EMainMenuOption::TwoPlayers: return INVTEXT("Two Players (split-screen)");
-	case EMainMenuOption::Controls:
-		return IsUsingAlternateControls() ? INVTEXT("Controls: Third-person") : INVTEXT("Controls: Top-down");
-	case EMainMenuOption::HowToPlay:  return INVTEXT("How to Play");
-	case EMainMenuOption::Quit:       return INVTEXT("Quit");
-	default:                          return FText::GetEmpty();
-	}
-}
-
-void AMobaPlayerController::ActivateMenuOption(int32 Option)
-{
-	if (!CanUseMainMenu() || PendingMenuOption != INDEX_NONE)
-	{
-		return; // not in the menu, or a button was already pressed this frame
-	}
-	PendingMenuOption = Option;
-	GetWorldTimerManager().SetTimerForNextTick(this, &AMobaPlayerController::RunPendingMenuOption);
-}
-
-void AMobaPlayerController::RunPendingMenuOption()
-{
-	const int32 Option = PendingMenuOption;
-	PendingMenuOption = INDEX_NONE;
-
-	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
-	if (!GameMode || !CanUseMainMenu())
-	{
-		return;
-	}
-
-	switch (static_cast<EMainMenuOption>(Option))
-	{
-	case EMainMenuOption::PlayVsBot:
-		GameMode->StartFromMainMenu(EMatchMode::VsBot);
+	case EMenuPage::Home:
+		FocusedTopBarIndex = (FocusedTopBarIndex + Delta + NumTopBarButtons) % NumTopBarButtons;
 		break;
-	case EMainMenuOption::TwoPlayers:
-		GameMode->StartFromMainMenu(EMatchMode::TwoPlayers);
+	case EMenuPage::Play:
+		SelectedMode = SelectedMode == EMatchMode::VsBot ? EMatchMode::TwoPlayers : EMatchMode::VsBot;
 		break;
-	case EMainMenuOption::Controls:
-		SwitchControls();
-		break;
-	case EMainMenuOption::HowToPlay:
-		bShowingHowToPlay = true;
-		break;
-	case EMainMenuOption::Quit:
-		UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, /*bIgnorePlatformRestrictions=*/false);
+	case EMenuPage::Heroes:
+		MoveHeroSelection(Delta);
 		break;
 	default:
 		break;
 	}
 }
 
-void AMobaPlayerController::OnMainMenuOpened()
+void AMobaPlayerController::PressMenuButton(EMenuButton Button)
 {
-	bShopOpen = false;
-	AimingSlot = INDEX_NONE;
-	StopMovement();
-
-	// The camera stays still on the menu (third-person would turn it with the mouse).
-	ResetIgnoreLookInput(); // may be called twice (Controls button), so set it once, not twice
-	SetIgnoreLookInput(true);
-
-	if (UsesGamepad())
+	if (Button == EMenuButton::None || PendingMenuButton != EMenuButton::None)
 	{
-		return; // Player 2 only watches the menu
+		return; // nothing pressed, or a button was already pressed this frame
 	}
-	// A normal arrow cursor that can leave the window, even with third-person controls.
-	SetShowMouseCursor(true);
-	DefaultMouseCursor = EMouseCursor::Default;
-	FInputModeGameAndUI InputMode;
-	InputMode.SetHideCursorDuringCapture(false);
-	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-	SetInputMode(InputMode);
+	PendingMenuButton = Button;
+	GetWorldTimerManager().SetTimerForNextTick(this, &AMobaPlayerController::RunPendingMenuButton);
 }
 
-void AMobaPlayerController::OnMainMenuClosed()
+void AMobaPlayerController::RunPendingMenuButton()
 {
-	bShowingHowToPlay = false;
-	ResetIgnoreLookInput();
-	if (ControlScheme)
-	{
-		// Re-activating the scheme re-applies its cursor and mouse capture rules.
-		SetControlScheme(ControlScheme->GetClass());
-	}
-}
+	const EMenuButton Button = PendingMenuButton;
+	PendingMenuButton = EMenuButton::None;
 
-void AMobaPlayerController::OnMenuClick()
-{
+	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	if (!GameMode)
+	{
+		return;
+	}
+
+	// End screen: any player.
+	if (IsMatchOver())
+	{
+		if (CanLeaveEndScreen() && Button == EMenuButton::PlayAgain)
+		{
+			GameMode->RestartMatch();
+		}
+		else if (CanLeaveEndScreen() && Button == EMenuButton::MainMenu)
+		{
+			GameMode->ReturnToMainMenu();
+		}
+		return;
+	}
+
+	// Hero select: each player picks for themselves.
+	if (IsHeroSelect())
+	{
+		if (Button == EMenuButton::LockIn)
+		{
+			LockInSelectedHero();
+		}
+		else if (GetHeroIndexOfButton(Button) != INDEX_NONE)
+		{
+			SelectHero(GetHeroIndexOfButton(Button));
+		}
+		return;
+	}
+
 	if (!CanUseMainMenu())
 	{
 		return;
 	}
-	if (bShowingHowToPlay)
+
+	switch (Button)
 	{
-		bShowingHowToPlay = false;
-		return;
+	case EMenuButton::TabHome:      MenuPage = EMenuPage::Home; break;
+	case EMenuButton::TabPlay:      MenuPage = EMenuPage::Play; break;
+	case EMenuButton::TabHeroes:    MenuPage = EMenuPage::Heroes; break;
+	case EMenuButton::TabHowToPlay: MenuPage = EMenuPage::HowToPlay; break;
+	case EMenuButton::Back:         MenuPage = EMenuPage::Home; break;
+	case EMenuButton::ToggleControls:
+		SwitchControls();
+		break;
+	case EMenuButton::Quit:
+		UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, /*bIgnorePlatformRestrictions=*/false);
+		break;
+	case EMenuButton::ModeVsBot:
+		SelectedMode = EMatchMode::VsBot;
+		break;
+	case EMenuButton::ModeTwoPlayers:
+		SelectedMode = EMatchMode::TwoPlayers;
+		break;
+	case EMenuButton::Confirm:
+		GameMode->StartFromMainMenu(SelectedMode);
+		break;
+	default:
+		if (GetHeroIndexOfButton(Button) != INDEX_NONE)
+		{
+			SelectHero(GetHeroIndexOfButton(Button));
+		}
+		break;
 	}
-	// The HUD knows where it drew the buttons.
+	SpotlightTimer = 0.f; // the spotlight waits after any click
+}
+
+void AMobaPlayerController::OnMenuClick()
+{
+	// The HUD knows where it drew the buttons this frame (none while playing).
 	const AMobaPrototypeHUD* MenuHUD = GetHUD<AMobaPrototypeHUD>();
-	const int32 Hovered = MenuHUD ? MenuHUD->GetHoveredMenuOption() : INDEX_NONE;
-	if (Hovered != INDEX_NONE)
+	if (MenuHUD)
 	{
-		SelectedMenuOption = Hovered;
-		ActivateMenuOption(Hovered);
+		PressMenuButton(MenuHUD->GetHoveredMenuButton());
 	}
 }
 
@@ -414,15 +441,15 @@ void AMobaPlayerController::OnBack()
 {
 	if (CanUseMainMenu())
 	{
-		bShowingHowToPlay = false;
+		if (MenuPage != EMenuPage::Home)
+		{
+			PressMenuButton(EMenuButton::Back);
+		}
 		return;
 	}
-	if (CanLeaveEndScreen())
+	if (IsMatchOver())
 	{
-		if (AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>())
-		{
-			GameMode->ReturnToMainMenu();
-		}
+		PressMenuButton(EMenuButton::MainMenu);
 	}
 }
 
@@ -441,39 +468,155 @@ void AMobaPlayerController::MainMenu()
 	}
 }
 
+// ---------------------------------------------------------------- Showcase camera (lobby + hero select)
+
+void AMobaPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime); // input is handled in here, so rebinding below is safe
+
+	const bool bWantsShowcase = IsMainMenu() || IsHeroSelect();
+	if (bWantsShowcase && !bInShowcase)
+	{
+		EnterShowcase();
+	}
+	else if (!bWantsShowcase && bInShowcase)
+	{
+		LeaveShowcase();
+	}
+	if (!bInShowcase)
+	{
+		return;
+	}
+
+	// Swapping heroes re-possesses, which points the view back at the hero's own camera.
+	if (ShowcaseCamera && GetViewTarget() != ShowcaseCamera.Get())
+	{
+		SetViewTarget(ShowcaseCamera.Get());
+	}
+
+	// Lobby Home page: the spotlight moves on to the next hero now and then.
+	if (CanUseMainMenu() && MenuPage == EMenuPage::Home && SpotlightInterval > 0.f)
+	{
+		SpotlightTimer += DeltaTime;
+		if (SpotlightTimer >= SpotlightInterval)
+		{
+			SpotlightTimer = 0.f;
+			SelectHero((SelectedHeroIndex + 1) % NumHeroChoices);
+		}
+	}
+
+	if (ShowcaseCamera)
+	{
+		// This player's part of the window (half of it in split-screen).
+		int32 ViewportWidth = 0;
+		int32 ViewportHeight = 0;
+		GetViewportSize(ViewportWidth, ViewportHeight);
+		const ULocalPlayer* LocalPlayer = GetLocalPlayer();
+		const FVector2D Share = LocalPlayer ? FVector2D(LocalPlayer->Size) : FVector2D(1.f, 1.f);
+		const float Height = ViewportHeight * Share.Y;
+		const float Aspect = Height > 0.f ? ViewportWidth * Share.X / Height : 16.f / 9.f;
+
+		const bool bOrbit = IsMainMenu() && MenuPage == EMenuPage::Home;
+		ShowcaseCamera->Frame(GetHero(), ShowcaseScreenPosition, Aspect, bOrbit, DeltaTime);
+	}
+}
+
+void AMobaPlayerController::EnterShowcase()
+{
+	bInShowcase = true;
+	bShopOpen = false;
+	AimingSlot = INDEX_NONE;
+	StopMovement();
+
+	if (!ShowcaseCamera && ShowcaseCameraClass)
+	{
+		FActorSpawnParameters Params;
+		Params.Owner = this;
+		ShowcaseCamera = GetWorld()->SpawnActor<AHeroShowcaseCamera>(ShowcaseCameraClass, Params);
+	}
+	if (ShowcaseCamera)
+	{
+		SetViewTarget(ShowcaseCamera.Get());
+	}
+	ApplyShowcaseInputMode();
+}
+
+void AMobaPlayerController::LeaveShowcase()
+{
+	bInShowcase = false;
+	MenuPage = EMenuPage::Home;
+	ResetIgnoreLookInput();
+
+	if (APawn* MyPawn = GetPawn())
+	{
+		SetViewTarget(MyPawn);
+	}
+	if (ShowcaseCamera)
+	{
+		ShowcaseCamera->Destroy();
+		ShowcaseCamera = nullptr;
+	}
+	if (ControlScheme)
+	{
+		// Re-activating the scheme re-applies its cursor and mouse capture rules.
+		SetControlScheme(ControlScheme->GetClass());
+	}
+}
+
+void AMobaPlayerController::ApplyShowcaseInputMode()
+{
+	// The camera stays put (third-person would turn it with the mouse).
+	ResetIgnoreLookInput(); // may run twice (Controls button), so set it once, not twice
+	SetIgnoreLookInput(true);
+
+	if (UsesGamepad())
+	{
+		return; // only Player 1 has a mouse
+	}
+	SetShowMouseCursor(true);
+	DefaultMouseCursor = EMouseCursor::Default;
+	FInputModeGameAndUI InputMode;
+	InputMode.SetHideCursorDuringCapture(false);
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(InputMode);
+}
+
+void AMobaPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (ShowcaseCamera)
+	{
+		ShowcaseCamera->Destroy();
+		ShowcaseCamera = nullptr;
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
 // ---------------------------------------------------------------- Hero select
 
 void AMobaPlayerController::MoveHeroSelection(int32 Delta)
 {
-	if (!bHeroLockedIn)
+	SelectHero((SelectedHeroIndex + Delta + NumHeroChoices) % NumHeroChoices);
+}
+
+void AMobaPlayerController::SelectHero(int32 HeroIndex)
+{
+	if (bHeroLockedIn || HeroIndex < 0 || HeroIndex >= NumHeroChoices)
 	{
-		SelectedHeroIndex = (SelectedHeroIndex + Delta + NumHeroChoices) % NumHeroChoices;
+		return;
+	}
+	SelectedHeroIndex = HeroIndex;
+
+	// Show the highlighted hero on screen by swapping to it (frozen until the match starts).
+	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	const AHero* Hero = GetHero();
+	if (GameMode && Hero && Hero->GetHeroClass() != static_cast<EHeroClass>(HeroIndex) && (IsMainMenu() || IsHeroSelect()))
+	{
+		GameMode->SwapHero(this, static_cast<EHeroClass>(HeroIndex));
 	}
 }
 
-void AMobaPlayerController::OnConfirm()
+void AMobaPlayerController::LockInSelectedHero()
 {
-	if (CanUseMainMenu())
-	{
-		if (bShowingHowToPlay)
-		{
-			bShowingHowToPlay = false;
-		}
-		else
-		{
-			ActivateMenuOption(SelectedMenuOption);
-		}
-		return;
-	}
-	if (IsMatchOver())
-	{
-		AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
-		if (GameMode && CanLeaveEndScreen())
-		{
-			GameMode->RestartMatch(); // play again, same mode
-		}
-		return;
-	}
 	if (!IsHeroSelect() || bHeroLockedIn)
 	{
 		return;
@@ -482,6 +625,29 @@ void AMobaPlayerController::OnConfirm()
 	{
 		bHeroLockedIn = true; // set first: the game mode checks every player's flag
 		GameMode->LockInHero(this, static_cast<EHeroClass>(SelectedHeroIndex));
+	}
+}
+
+void AMobaPlayerController::OnConfirm()
+{
+	if (CanUseMainMenu())
+	{
+		switch (MenuPage)
+		{
+		case EMenuPage::Home:   PressMenuButton(GetFocusedMenuButton()); break;
+		case EMenuPage::Play:   PressMenuButton(EMenuButton::Confirm); break;
+		default:                PressMenuButton(EMenuButton::Back); break;
+		}
+		return;
+	}
+	if (IsMatchOver())
+	{
+		PressMenuButton(EMenuButton::PlayAgain);
+		return;
+	}
+	if (IsHeroSelect())
+	{
+		PressMenuButton(EMenuButton::LockIn);
 	}
 }
 
@@ -494,9 +660,9 @@ void AMobaPlayerController::SwitchControls()
 		{
 			const bool bOnDefault = PC->ControlScheme && PC->ControlScheme->IsA(PC->DefaultControlScheme);
 			PC->SetControlScheme(bOnDefault ? PC->AlternateControlScheme : PC->DefaultControlScheme);
-			if (PC->IsMainMenu())
+			if (PC->bInShowcase)
 			{
-				PC->OnMainMenuOpened(); // the new scheme hid the cursor; the menu still needs it
+				PC->ApplyShowcaseInputMode(); // the new scheme hid the cursor; the lobby still needs it
 			}
 		}
 	}
@@ -770,18 +936,26 @@ void AMobaPlayerController::OnShopSellSelected()
 
 void AMobaPlayerController::OnShopNumberKey(const FInputActionValue& Value)
 {
+	const int32 Number = FMath::RoundToInt(Value.Get<float>()); // 1-6
 	if (CanUseMainMenu())
 	{
-		SetSelectedMenuOption(FMath::RoundToInt(Value.Get<float>()) - 1);
+		if (MenuPage == EMenuPage::Home && Number <= NumTopBarButtons)
+		{
+			FocusedTopBarIndex = Number - 1;
+		}
+		else if (MenuPage == EMenuPage::Play && Number <= 2)
+		{
+			SelectedMode = Number == 1 ? EMatchMode::VsBot : EMatchMode::TwoPlayers;
+		}
+		else if (MenuPage == EMenuPage::Heroes)
+		{
+			SelectHero(Number - 1);
+		}
 		return;
 	}
 	if (IsHeroSelect())
 	{
-		const int32 HeroIndex = FMath::RoundToInt(Value.Get<float>()) - 1;
-		if (!bHeroLockedIn && HeroIndex >= 0 && HeroIndex < NumHeroChoices)
-		{
-			SelectedHeroIndex = HeroIndex;
-		}
+		SelectHero(Number - 1); // ignores 5 and 6, and does nothing once locked in
 		return;
 	}
 	if (!bShopOpen)

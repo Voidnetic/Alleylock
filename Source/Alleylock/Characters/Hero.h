@@ -45,6 +45,9 @@ public:
 	const FStatBlock& GetGrowthPerLevel() const { return GrowthPerLevel; }
 	bool HasRangedBasicAttack() const { return bRangedBasicAttack; }
 	const FText& GetPassiveDescription() const { return PassiveDescription; }
+	const FText& GetHeroTitle() const { return HeroTitle; }
+	const FText& GetHeroLore() const { return HeroLore; }
+	const FLinearColor& GetThemeColour() const { return ThemeColour; }
 	int32 GetLevel() const { return Level; }
 
 	/** Sets the level (1..MaxLevel) and recalculates stats. */
@@ -165,6 +168,18 @@ protected:
 	/** One line describing the passive, e.g. "Plated: takes 10% less damage". Shown on the hero select screen. */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero")
 	FText PassiveDescription;
+
+	/** Shown under the hero's name on the lobby and hero select screens, e.g. "The Storm Technomancer". */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Select Screen")
+	FText HeroTitle;
+
+	/** Two or three sentences about the hero for the lobby and hero select screens. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Select Screen", meta = (MultiLine = true))
+	FText HeroLore;
+
+	/** Accent colour of this hero on the select screens (stat bars, tile frame, the big name behind the model). */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Select Screen")
+	FLinearColor ThemeColour = FLinearColor(0.78f, 0.67f, 0.43f);
 
 	/** Stats at level 1. */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats")

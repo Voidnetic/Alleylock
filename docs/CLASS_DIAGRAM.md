@@ -228,11 +228,33 @@ classDiagram
         +BuyItem(Index)
         +SellItem(Index)
         +OnMatchEnded(Winner)
-        -int SelectedMenuOption
-        +OnMainMenuOpened()
-        +OnMainMenuClosed()
-        -RunPendingMenuOption()
+        -EMenuPage MenuPage
+        -EMatchMode SelectedMode
+        -AHeroShowcaseCamera ShowcaseCamera
+        +PressMenuButton(Button)
+        +SelectHero(Index)
+        +SetShowcaseScreenPosition(Pos)
+        -RunPendingMenuButton()
     }
+    class AHeroShowcaseCamera {
+        +Frame(Hero, ScreenPosition, Aspect, bOrbit, Delta)
+    }
+    class AMobaPrototypeHUD {
+        +GetHoveredMenuButton()
+        #DrawMainMenu(PC)*
+        #DrawHeroSelect(PC)*
+        #DrawMatchResult(PC, Winner)*
+        #AddMenuButton(X, Y, W, H, Button)
+    }
+    class AMobaMenuHUD {
+        #DrawMainMenu(PC)
+        #DrawHeroSelect(PC)
+        #DrawMatchResult(PC, Winner)
+    }
+    ACameraActor <|-- AHeroShowcaseCamera
+    AHUD <|-- AMobaPrototypeHUD
+    AMobaPrototypeHUD <|-- AMobaMenuHUD
+    AMobaPlayerController --> AHeroShowcaseCamera : films hero in menus
 
     class UControlScheme {
         <<abstract>>
@@ -344,14 +366,6 @@ classDiagram
         -TryCastAbility(Hero, Target)
         -TryBuyItems(Hero, GameMode)
         -SpendSkillPoints(Hero)
-    }
-
-    class AMobaPrototypeHUD {
-        +DrawHUD()
-        +GetHoveredMenuOption() int
-        -DrawMainMenu(PC)
-        -DrawHowToPlay()
-        -DrawHeroSelect(PC)
     }
 
     APlayerController <|-- AMobaPlayerController

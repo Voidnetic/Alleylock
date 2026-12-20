@@ -65,27 +65,32 @@ FullFadeCoverage=0.5
 
 Only static meshes with collision fade (a mesh set to No Collision can't be detected). While faded a mesh is unlit, shows its main texture and drops its shadow. Both players see the fade, since the two halves of the screen share the same meshes.
 
-### Main menu (start screen)
+### Lobby (start screen)
 
-Pressing **Play** opens the **main menu** first: the ALLEYLOCK title over the darkened map and five buttons. Choose with **Up/Down**, **1-5** or by moving the mouse over a button, and press it with **Enter**, **Space** or a **left click**.
+Pressing **Play** opens a League-style **lobby** (`AMobaMenuHUD`): a navy and gold top bar with the ALLEYLOCK logo, a big **PLAY** button, the tabs **HOME / HEROES / HOW TO PLAY**, a **CONTROLS** toggle and **QUIT**. Your real hero model stands on the right, filmed by a showcase camera (`AHeroShowcaseCamera`) that slowly swings around it.
 
-| Button | What it does |
+| Page | What's on it |
 |---|---|
-| Play vs Bot | you (Blue) against the bot (Red), then hero select |
-| Two Players (split-screen) | adds Player 2 on the first gamepad, then hero select for both. No need to tick **Spawn Second Local Player** any more |
-| Controls: Top-down / Third-person | switches the control scheme (the button shows the current one) |
-| How to Play | the goal and every control on one page. **Enter**, **Backspace** or a click goes back |
-| Quit | closes the game (in the editor it stops Play) |
+| Home | title, **PLAY NOW**, a hero spotlight that cycles through the four heroes every 9 s, **VIEW HEROES**, and who is playing |
+| Play | two mode cards: **VS BOT** and **TWO PLAYERS (split-screen, Player 2 on the first gamepad)**, then **CONFIRM** or **CANCEL** |
+| Heroes | the four heroes with role, title, lore, stat bars, passive and every ability (key, cooldown, mana, description). The 3D model swaps to the chosen hero |
+| How to Play | the goal and every control |
 
-Only Player 1 (keyboard and mouse) uses the menu. If Player 2 is still there from an earlier split-screen match, their half says "Player 1 is choosing a mode...".
-
-**After the match**, the VICTORY / DEFEAT screen offers **Enter / gamepad A: play again** (same mode and controls, straight to hero select) and **Backspace / gamepad B: main menu**. These work after 2 seconds, so a button you were still mashing in the fight doesn't skip the result. Without input, a new match in the same mode starts after **Restart Delay** (15 s). The console command `MainMenu` also goes back to the menu.
-
-To skip the menu while testing, untick **Show Main Menu** in `BP_MobaGameMode` (Class Defaults > Match > Main Menu). Then **Spawn Second Local Player** decides between the bot and split-screen, as before.
+Use the mouse (hover + left click), or the keyboard: **Up/Down** or **1-5** to choose, **Enter/Space** to press, **Backspace** to go back. Only Player 1 uses the lobby.
 
 ### Hero select
 
-Every match starts with a **hero select screen**: four cards with each hero's health, stats, passive and abilities. Press **1-4** or **Up/Down** to choose and **Enter** or **Space** to lock in (gamepad: **D-pad up/down** and **A**). Nobody can move, the clock stays at 00:00 and no gold comes in until every player has locked in. The bot then picks a random hero and the match starts. To skip the screen while testing, untick **Hero Select** in a Blueprint child of `MobaGameMode`.
+Every match starts with a **hero select screen** styled like League's champion select: a column of hero tiles, the live 3D hero in the middle, and a details panel with role, title, lore, stat bars (compared with the strongest hero), the passive and all four abilities with their key, cooldown, mana and description. Your opponent shows as a **?** tile until they lock in. Click a tile or press **1-4** / **Up/Down** (gamepad **D-pad**), then **LOCK IN** (click, **Enter/Space**, gamepad **A**). In split-screen each half gets a narrower version of the same screen. Nobody can move and no gold comes in until every player has locked in; the bot then picks a random hero.
+
+To skip it while testing, untick **Hero Select** in a Blueprint child of `MobaGameMode`.
+
+The text on these screens comes from the heroes themselves: **Hero Title**, **Hero Lore** and **Theme Colour** on each hero (Class Defaults > Hero > Select Screen) and **Description** on each ability. Edit them there instead of in the HUD.
+
+**Check once in the editor:** `BP_MobaGameMode` > **HUD Class** must be `MobaMenuHUD` (or None, which uses the C++ default). If it still says `MobaPrototypeHUD` you get the plain screens. Its **Hero Classes** list should point at the hero Blueprints so the ability icons show up.
+
+**After the match**, a gold-winged VICTORY / DEFEAT banner shows the match time, your K/D, level and gold, with **PLAY AGAIN** (click, Enter, gamepad A: same mode and controls, straight to hero select) (same mode and controls, straight to hero select) and **MAIN MENU** (click, Backspace, gamepad B). These work after 2 seconds, so a button you were still mashing in the fight doesn't skip the result. Without input, a new match in the same mode starts after **Restart Delay** (15 s). The console command `MainMenu` also goes back to the menu.
+
+To skip the menu while testing, untick **Show Main Menu** in `BP_MobaGameMode` (Class Defaults > Match > Main Menu). Then **Spawn Second Local Player** decides between the bot and split-screen, as before.
 
 ### Bot opponent
 

@@ -7,6 +7,9 @@ ATank::ATank()
 {
 	HeroClass = EHeroClass::Tank;
 	PassiveDescription = FText::FromString(TEXT("Plated: takes 10% less damage"));
+	HeroTitle = FText::FromString(TEXT("The Alley Mutant"));
+	HeroLore = FText::FromString(TEXT("A hulking brute that soaks up punishment for the whole alley. Hard to kill and harder to get past, it holds the lane and drags enemies into it."));
+	ThemeColour = FLinearColor(1.f, 0.45f, 0.15f);
 
 	// Level 1 stats. First-pass numbers; balance them in week 5.
 	BaseStats.MaxHealth    = 700.f;
@@ -28,6 +31,7 @@ ATank::ATank()
 	// Q: Seismic Slam
 	UAreaAbility* Slam = AddAbility<UAreaAbility>(TEXT("SeismicSlam"));
 	Slam->AbilityName = FText::FromString(TEXT("Seismic Slam"));
+	Slam->Description = FText::FromString(TEXT("Smashes the ground all around, damaging nearby enemies and slowing them by 40% for 1.5 seconds."));
 	Slam->Cooldown = 7.f;
 	Slam->ManaCost = 50.f;
 	Slam->bCenteredOnSelf = true;
@@ -40,6 +44,7 @@ ATank::ATank()
 	// W: Iron Skin
 	UStatusAbility* IronSkin = AddAbility<UStatusAbility>(TEXT("IronSkin"));
 	IronSkin->AbilityName = FText::FromString(TEXT("Iron Skin"));
+	IronSkin->Description = FText::FromString(TEXT("Hardens into iron, gaining a shield that absorbs 200 damage for 3 seconds."));
 	IronSkin->Cooldown = 12.f;
 	IronSkin->ManaCost = 60.f;
 	IronSkin->bTargetSelf = true;
@@ -48,6 +53,7 @@ ATank::ATank()
 	// E: Grapple Bolt
 	UProjectileAbility* Grapple = AddAbility<UProjectileAbility>(TEXT("GrappleBolt"));
 	Grapple->AbilityName = FText::FromString(TEXT("Grapple Bolt"));
+	Grapple->Description = FText::FromString(TEXT("Fires a heavy bolt that damages the first enemy it hits and stuns it for 1 second."));
 	Grapple->Cooldown = 12.f;
 	Grapple->ManaCost = 70.f;
 	Grapple->Range = 900.f;
@@ -60,6 +66,7 @@ ATank::ATank()
 	// R (ultimate): Earthshatter
 	UAreaAbility* Quake = AddUltimate<UAreaAbility>(TEXT("Earthshatter"));
 	Quake->AbilityName = FText::FromString(TEXT("Earthshatter"));
+	Quake->Description = FText::FromString(TEXT("Shatters the ground in a wide ring, dealing heavy damage and stunning every nearby enemy for 1.25 seconds."));
 	Quake->Cooldown = 50.f;
 	Quake->ManaCost = 100.f;
 	Quake->bCenteredOnSelf = true;

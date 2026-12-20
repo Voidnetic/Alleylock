@@ -3,6 +3,14 @@
 #include "CoreMinimal.h"
 #include "MobaTypes.generated.h"
 
+/** Chosen in the lobby: who Player 1 plays against. */
+UENUM(BlueprintType)
+enum class EMatchMode : uint8
+{
+	VsBot,      // one player against the computer
+	TwoPlayers  // split-screen; Player 2 uses a gamepad
+};
+
 /** Which side an actor fights for. Neutral = belongs to nobody (props, test dummies). */
 UENUM(BlueprintType)
 enum class ETeam : uint8

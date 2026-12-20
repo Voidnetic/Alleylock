@@ -19,14 +19,14 @@
 #include "Player/MobaPlayerController.h"
 #include "Player/MobaPlayerState.h"
 #include "Shop/InventoryComponent.h"
-#include "UI/MobaPrototypeHUD.h"
+#include "UI/MobaMenuHUD.h"
 
 AMobaGameMode::AMobaGameMode()
 {
 	PlayerControllerClass = AMobaPlayerController::StaticClass();
 	PlayerStateClass = AMobaPlayerState::StaticClass();
 	GameStateClass = AMobaGameState::StaticClass();
-	HUDClass = AMobaPrototypeHUD::StaticClass();
+	HUDClass = AMobaMenuHUD::StaticClass(); // the prototype HUD plus the lobby, hero select and result screens
 	DefaultPawnClass = AFighter::StaticClass();
 
 	Player1Hero = AFighter::StaticClass();
@@ -98,14 +98,8 @@ bool AMobaGameMode::IsMainMenu() const
 
 void AMobaGameMode::OpenMainMenu()
 {
+	// Each player controller notices the menu phase by itself and switches to its showcase camera.
 	FreezeAllHeroes();
-	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
-	{
-		if (AMobaPlayerController* PC = Cast<AMobaPlayerController>(It->Get()))
-		{
-			PC->OnMainMenuOpened();
-		}
-	}
 }
 
 void AMobaGameMode::StartFromMainMenu(EMatchMode Mode)
@@ -116,15 +110,6 @@ void AMobaGameMode::StartFromMainMenu(EMatchMode Mode)
 	}
 	MatchMode = Mode;
 	SetUpPlayersForMode(Mode);
-
-	// Give everyone their normal controls back (cursor, mouse capture).
-	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
-	{
-		if (AMobaPlayerController* PC = Cast<AMobaPlayerController>(It->Get()))
-		{
-			PC->OnMainMenuClosed();
-		}
-	}
 	BeginHeroSelectOrMatch();
 }
 
@@ -538,7 +523,7 @@ AHero* AMobaGameMode::SwapHero(AController* Player, EHeroClass NewClass)
 	}
 	NewHero->RestoreMana(NewHero->GetStats().MaxMana); // start full after the level-up raised max mana
 	Player->Possess(NewHero); // the controller re-applies controls and item stats on possess
-	if (IsHeroSelect())
+	if (IsHeroSelect() || IsMainMenu())
 	{
 		SetHeroFrozen(NewHero, true);
 	}

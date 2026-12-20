@@ -6,20 +6,52 @@
 #include "MobaPlayerController.generated.h"
 
 class AHero;
+class AHeroShowcaseCamera;
 class UControlScheme;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
 
-/** The buttons on the main menu, top to bottom. */
+/** The pages of the lobby (main menu). The top bar is on every page. */
 UENUM(BlueprintType)
-enum class EMainMenuOption : uint8
+enum class EMenuPage : uint8
 {
-	PlayVsBot,
-	TwoPlayers,
-	Controls,   // toggles top-down / third-person
-	HowToPlay,
-	Quit
+	Home,      // title, hero spotlight, PLAY
+	Play,      // choose vs bot or two players, then CONFIRM
+	Heroes,    // look through the heroes and their abilities
+	HowToPlay  // goal and controls
+};
+
+/**
+ * Every clickable button on the lobby, hero select and end screens. The HUD
+ * draws them and reports which one the mouse is over; the player controller
+ * decides what pressing one does (PressMenuButton).
+ */
+UENUM(BlueprintType)
+enum class EMenuButton : uint8
+{
+	None,
+	// Lobby top bar
+	TabPlay,
+	TabHome,
+	TabHeroes,
+	TabHowToPlay,
+	ToggleControls,
+	Quit,
+	// Lobby pages
+	ModeVsBot,
+	ModeTwoPlayers,
+	Confirm,
+	Back,
+	// Hero tiles (lobby Heroes page and hero select), in EHeroClass order
+	Hero1,
+	Hero2,
+	Hero3,
+	Hero4,
+	LockIn,
+	// End screen
+	PlayAgain,
+	MainMenu
 };
 
 /**
@@ -29,16 +61,20 @@ enum class EMainMenuOption : uint8
  * ability requests to the hero. It never checks which scheme it has; it just
  * calls the virtual methods.
  *
- * Main menu (when the level opens; only Player 1 uses it):
- *     Up/Down arrows, 1-5, mouse hover  choose a button
- *     Enter / Space, left click         press it
- *     Backspace                         close the How to Play page
+ * Lobby (main menu, when the level opens; only Player 1 uses it):
+ *     mouse                            click any button
+ *     Up/Down arrows, 1-5              choose (a top-bar button, a mode, a hero)
+ *     Enter / Space                    press it (on the Play page: CONFIRM)
+ *     Backspace                        back to Home
  *
- * After the match: Enter / gamepad A = play again, Backspace / gamepad B = main menu.
+ * Hero select (start of each match): the hero you highlight appears on screen.
+ *     1-4, Up/Down, D-pad, mouse       choose a hero
+ *     Enter / Space, gamepad A, LOCK IN  lock in
  *
- * Hero select (start of each match):
- *     1-4 or Up/Down arrows, D-pad up/down   choose a hero
- *     Enter / Space, gamepad A               lock in
+ * After the match: Enter / gamepad A / PLAY AGAIN = same mode again,
+ * Backspace / gamepad B / MAIN MENU = back to the lobby.
+ *
+ * In the lobby and hero select an AHeroShowcaseCamera films this player's hero.
  *
  * Abilities: hold the key to see the range and where it will land, release to cast.
  *
@@ -113,32 +149,38 @@ public:
 	/** True while actually playing (not in hero select, not after the end). */
 	bool IsMatchInProgress() const;
 
-	// ---- Main menu ----
+	// ---- Lobby (main menu) ----
 
 	bool IsMainMenu() const;
 
-	/** Button highlighted on the main menu (an EMainMenuOption value). */
-	int32 GetSelectedMenuOption() const { return SelectedMenuOption; }
+	/** Player 1 drives the lobby; Player 2 (left over from a split-screen match) only watches. */
+	bool CanUseMainMenu() const;
 
-	/** Highlights a button (the HUD calls this when the mouse moves over one). */
-	void SetSelectedMenuOption(int32 Option);
+	EMenuPage GetMenuPage() const { return MenuPage; }
 
-	/** The How to Play page is open instead of the buttons. */
-	bool IsShowingHowToPlay() const { return bShowingHowToPlay; }
+	/** Mode card chosen on the Play page. */
+	EMatchMode GetSelectedMode() const { return SelectedMode; }
 
-	/** Text on a main menu button (the Controls button shows the current scheme). */
-	FText GetMenuOptionLabel(int32 Option) const;
+	/** Top-bar button the arrow keys are on (Home page). */
+	EMenuButton GetFocusedMenuButton() const;
 
-	static constexpr int32 NumMenuOptions = 5;
+	/** The HUD calls this when the mouse moves onto a button: the arrow keys continue from there. */
+	void SetFocusedMenuButton(EMenuButton Button);
 
-	/** Called by the game mode: shows the mouse cursor so the menu can be clicked. */
-	void OnMainMenuOpened();
-
-	/** Called by the game mode when a mode was chosen: puts the normal controls back. */
-	void OnMainMenuClosed();
+	/** Does what a lobby, hero select or end screen button says (on the next frame, see RunPendingMenuButton). */
+	void PressMenuButton(EMenuButton Button);
 
 	/** True while on the third-person scheme (remembered when the level reloads). */
 	bool IsUsingAlternateControls() const;
+
+	/** The HUD says where its layout leaves room for the hero (-1..1 on each axis) and the showcase camera puts it there. */
+	void SetShowcaseScreenPosition(const FVector2D& ScreenPosition) { ShowcaseScreenPosition = ScreenPosition; }
+
+	/** Lobby or hero select: the screens that film the hero instead of playing. */
+	bool IsInShowcase() const { return bInShowcase; }
+
+	/** The end screen's buttons work (the match is over and EndScreenInputDelay has passed). */
+	bool CanLeaveEndScreen() const;
 
 	// ---- Hero select ----
 
@@ -146,6 +188,9 @@ public:
 
 	/** Card highlighted on the hero select screen (an EHeroClass value: 0 Tank, 1 Fighter, 2 Mage, 3 Assassin). */
 	int32 GetSelectedHeroIndex() const { return SelectedHeroIndex; }
+
+	/** Highlights a hero and swaps the hero on screen to it (lobby Heroes page and hero select, before locking in). */
+	void SelectHero(int32 HeroIndex);
 
 	// ---- Shop ----
 
@@ -202,6 +247,16 @@ public:
 protected:
 	virtual void SetupInputComponent() override;
 	virtual void OnPossess(APawn* InPawn) override;
+	virtual void PlayerTick(float DeltaTime) override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	/** Camera that films the hero in the lobby and hero select. */
+	UPROPERTY(EditAnywhere, Category = "Lobby")
+	TSubclassOf<AHeroShowcaseCamera> ShowcaseCameraClass;
+
+	/** On the lobby's Home page the spotlight moves to the next hero every this many seconds. 0 = never. */
+	UPROPERTY(EditAnywhere, Category = "Lobby", meta = (ClampMin = "0"))
+	float SpotlightInterval = 9.f;
 
 	/** Scheme used when the game starts. Change it in a Blueprint child or here. */
 	UPROPERTY(EditAnywhere, Category = "Controls")
@@ -231,22 +286,30 @@ private:
 	void OnConfirm();
 	void OnBack();
 	void OnMenuClick();
+
+	/** Up/Down on the lobby: moves along the top bar, the mode cards or the heroes, depending on the page. */
 	void MoveMenuSelection(int32 Delta);
 
 	/**
-	 * Does what the main menu button says, on the next frame: starting a match
-	 * rebuilds the input bindings, which must not happen while a key press is
-	 * still being handled.
+	 * Runs the button pressed last frame. Starting a match or switching
+	 * controls rebuilds the input bindings, which must not happen while a key
+	 * press is still being handled, so presses wait one frame.
 	 */
-	void ActivateMenuOption(int32 Option);
-	void RunPendingMenuOption();
-	int32 PendingMenuOption = INDEX_NONE;
+	void RunPendingMenuButton();
+	EMenuButton PendingMenuButton = EMenuButton::None;
 
-	/** Player 1 drives the menu; Player 2 (left over from a split-screen match) only watches. */
-	bool CanUseMainMenu() const;
+	/** Hero select: lock in the highlighted hero. */
+	void LockInSelectedHero();
 
-	/** The match is over and EndScreenInputDelay has passed. */
-	bool CanLeaveEndScreen() const;
+	/** Lobby / hero select started: camera on the hero, mouse cursor on, mouse-look off. */
+	void EnterShowcase();
+
+	/** The match started: camera back on the hero's own camera and the control scheme's mouse rules. */
+	void LeaveShowcase();
+
+	/** Cursor that can click the screens (Player 1 only), even with third-person controls. */
+	void ApplyShowcaseInputMode();
+
 	void MoveHeroSelection(int32 Delta);
 	bool IsHeroSelect() const;
 	void MoveShopSelection(int32 Delta);
@@ -308,8 +371,16 @@ private:
 	bool bShopOpen = false;
 	int32 SelectedShopItem = 0;
 
-	int32 SelectedMenuOption = 0;
-	bool bShowingHowToPlay = false;
+	EMenuPage MenuPage = EMenuPage::Home;
+	EMatchMode SelectedMode = EMatchMode::VsBot;
+	int32 FocusedTopBarIndex = 0;
+	float SpotlightTimer = 0.f;
+
+	bool bInShowcase = false;
+	FVector2D ShowcaseScreenPosition = FVector2D(0.3f, 0.f);
+
+	UPROPERTY(Transient)
+	TObjectPtr<AHeroShowcaseCamera> ShowcaseCamera;
 
 	bool bHeroLockedIn = false;
 	int32 SelectedHeroIndex = 1; // Fighter

@@ -7,6 +7,9 @@ AAssassin::AAssassin()
 {
 	HeroClass = EHeroClass::Assassin;
 	PassiveDescription = FText::FromString(TEXT("Execute: +25% damage to enemies under 40% HP"));
+	HeroTitle = FText::FromString(TEXT("The Venom Shade"));
+	HeroLore = FText::FromString(TEXT("Strikes from the smoke and is gone before the poison wears off. Nobody finishes off a wounded enemy faster."));
+	ThemeColour = FLinearColor(0.45f, 1.f, 0.3f);
 
 	// Level 1 stats. First-pass numbers; balance them in week 5.
 	BaseStats.MaxHealth    = 450.f;
@@ -28,6 +31,7 @@ AAssassin::AAssassin()
 	// Q: Shadow Strike
 	UDashAbility* Strike = AddAbility<UDashAbility>(TEXT("ShadowStrike"));
 	Strike->AbilityName = FText::FromString(TEXT("Shadow Strike"));
+	Strike->Description = FText::FromString(TEXT("Dashes through the shadows and strikes enemies where the dash ends."));
 	Strike->Cooldown = 7.f;
 	Strike->ManaCost = 40.f;
 	Strike->Range = 550.f;
@@ -39,6 +43,7 @@ AAssassin::AAssassin()
 	// W: Venom
 	UStatusAbility* Venom = AddAbility<UStatusAbility>(TEXT("Venom"));
 	Venom->AbilityName = FText::FromString(TEXT("Venom"));
+	Venom->Description = FText::FromString(TEXT("Poisons an enemy in melee range: instant damage, then 30 damage per second for 4 seconds."));
 	Venom->Cooldown = 9.f;
 	Venom->ManaCost = 45.f;
 	Venom->Range = 250.f;
@@ -50,6 +55,7 @@ AAssassin::AAssassin()
 	// E: Smoke Veil
 	UStatusAbility* Smoke = AddAbility<UStatusAbility>(TEXT("SmokeVeil"));
 	Smoke->AbilityName = FText::FromString(TEXT("Smoke Veil"));
+	Smoke->Description = FText::FromString(TEXT("Drops a smoke cloud: +40% move speed for 2.5 seconds, and allies inside it heal."));
 	Smoke->Cooldown = 12.f;
 	Smoke->ManaCost = 40.f;
 	Smoke->bTargetSelf = true;
@@ -58,6 +64,7 @@ AAssassin::AAssassin()
 	// R (ultimate): Death Mark
 	UStatusAbility* Mark = AddUltimate<UStatusAbility>(TEXT("DeathMark"));
 	Mark->AbilityName = FText::FromString(TEXT("Death Mark"));
+	Mark->Description = FText::FromString(TEXT("Marks an enemy for death: heavy damage, then 50 damage per second for 5 seconds."));
 	Mark->Cooldown = 45.f;
 	Mark->ManaCost = 90.f;
 	Mark->Range = 450.f;
