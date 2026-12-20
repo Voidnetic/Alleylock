@@ -66,6 +66,9 @@ public:
 	/** The structure of this team that can be damaged right now (its front one), or null if the team has none left. Minions walk to the enemy one and spawn at their own. */
 	static AStructure* FindActiveStructure(const UWorld* World, ETeam ForTeam);
 
+	/** The invisible box at the base that takes the hits. Homing shots aim at it rather than the actor origin (the core's model floats high above it). */
+	UBoxComponent* GetHitBox() const { return Blocker; }
+
 	UFUNCTION(BlueprintPure, Category = "Structure")
 	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
 

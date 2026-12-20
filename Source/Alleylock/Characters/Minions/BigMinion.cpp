@@ -19,6 +19,11 @@ ABigMinion::ABigMinion()
 	GoldBounty = 40;
 	XPBounty = 60.f;
 
+	// A bigger, slower ball so its heavy shot reads differently from the small minions'.
+	ProjectileScale = 1.3f;
+	ProjectileSpeed = 1300.f;
+	MuzzleOffset = FVector(80.f, 0.f, 40.f);
+
 	// The model's feet are 28 cm under its pivot; this leaves it floating ~15 cm off the floor.
 	GetMesh()->SetRelativeLocation(FVector(0.f, 0.f, -HalfHeight + 43.f));
 
