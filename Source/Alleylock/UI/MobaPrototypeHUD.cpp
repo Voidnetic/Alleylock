@@ -18,6 +18,18 @@
 #include "Player/MobaPlayerState.h"
 #include "Shop/InventoryComponent.h"
 
+void AMobaPrototypeHUD::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// Engine debug messages (kills, "ability not ready", level ups...) print in the
+	// top-left corner. Hidden unless bShowDebugMessages is ticked on the HUD.
+	if (GEngine)
+	{
+		GEngine->bEnableOnScreenDebugMessages = bShowDebugMessages;
+	}
+}
+
 void AMobaPrototypeHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -44,111 +56,17 @@ void AMobaPrototypeHUD::DrawHUD()
 		DrawLine(CentreX, CentreY - 10.f, CentreX, CentreY + 10.f, FLinearColor::White, 2.f);
 	}
 
-	FString Info = FString::Printf(TEXT("P%d  [%s]"), PC->GetLocalPlayerIndex() + 1,
-		Scheme ? *Scheme->GetClass()->GetName() : TEXT("no controls"));
-
-	if (const AHero* Hero = PC->GetHero())
+	// No text in the top-left corner and no health labels over units: the screen
+	// stays clean. Health/mana/gold come back as proper bars in the final UI.
+	if (const AMobaPlayerState* MobaPlayerState = PC->GetPlayerState<AMobaPlayerState>(); MobaPlayerState && PC->IsShopOpen())
 	{
-		Info += FString::Printf(TEXT("   %s  Lv %d   HP %.0f / %.0f   Mana %.0f / %.0f"),
-			*UEnum::GetDisplayValueAsText(Hero->GetHeroClass()).ToString(),
-			Hero->GetLevel(),
-			Hero->GetHealthComponent()->GetHealth(), Hero->GetHealthComponent()->GetMaxHealth(),
-			Hero->GetMana(), Hero->GetStats().MaxMana);
-
-		const float Shield = Hero->GetStatusComponent()->GetShield();
-		if (Shield > 0.f)
-		{
-			Info += FString::Printf(TEXT("   Shield %.0f"), Shield);
-		}
-		if (Hero->IsStunned())
-		{
-			Info += TEXT("   STUNNED");
-		}
-	}
-	DrawText(Info, FLinearColor::White, 20.f, 20.f);
-
-	if (const AMobaPlayerState* MobaPlayerState = PC->GetPlayerState<AMobaPlayerState>())
-	{
-		const FString Economy = FString::Printf(TEXT("Gold %d   XP %.0f / %.0f   K/D %d / %d"),
-			MobaPlayerState->GetGold(),
-			MobaPlayerState->GetXPIntoLevel(), MobaPlayerState->GetXPNeededForNextLevel(),
-			MobaPlayerState->GetKills(), MobaPlayerState->GetDeaths());
-		DrawText(Economy, FLinearColor::Yellow, 20.f, 130.f);
-
-		const UInventoryComponent* Inventory = MobaPlayerState->GetInventory();
-		FString ItemsLine = FString::Printf(TEXT("Items %d/%d: "), Inventory->GetItems().Num(), Inventory->GetMaxSlots());
-		if (Inventory->GetItems().IsEmpty())
-		{
-			ItemsLine += TEXT("none (press B to open the shop)");
-		}
-		for (int32 Index = 0; Index < Inventory->GetItems().Num(); ++Index)
-		{
-			ItemsLine += (Index > 0 ? TEXT(", ") : TEXT("")) + Inventory->GetItems()[Index].DisplayName.ToString();
-		}
-		DrawText(ItemsLine, FLinearColor(1.f, 0.85f, 0.4f), 20.f, 155.f);
-
-		if (PC->IsShopOpen())
-		{
-			DrawShopPanel(PC, MobaPlayerState);
-		}
-	}
-
-	// A label over every living unit: team, class name and health.
-	// (Stands in for team colours until real models are in.)
-	const AHero* MyHero = PC->GetHero();
-	for (TActorIterator<AMobaCharacter> It(GetWorld()); It; ++It)
-	{
-		const AMobaCharacter* Unit = *It;
-		if (!Unit->IsAlive() || Unit->IsHidden())
-		{
-			continue;
-		}
-		const FVector Screen = Project(Unit->GetActorLocation() + FVector(0.f, 0.f, 130.f), true);
-		if (Screen.Z <= 0.f)
-		{
-			continue; // behind the camera
-		}
-
-		FLinearColor Colour = FLinearColor::White;
-		FString TeamName = TEXT("NEUTRAL");
-		switch (Unit->GetTeam())
-		{
-		case ETeam::Blue: Colour = FLinearColor(0.2f, 0.5f, 1.f); TeamName = TEXT("Blue"); break;
-		case ETeam::Red:  Colour = FLinearColor(1.f, 0.2f, 0.1f); TeamName = TEXT("Red");  break;
-		default: break;
-		}
-
-		FString Label = FString::Printf(TEXT("%s %s  %.0f HP"), *TeamName, *Unit->GetClass()->GetName(),
-			Unit->GetHealthComponent()->GetHealth());
-		if (Unit == MyHero)
-		{
-			Label = TEXT("(you) ") + Label;
-		}
-		else if (MyHero && MyHero->GetAttackTarget() == Unit)
-		{
-			Label = TEXT("> ") + Label + TEXT(" <");
-		}
-		if (Unit->IsStunned())
-		{
-			Label += TEXT("  STUNNED");
-		}
-		if (const AHeroBotController* Bot = Cast<AHeroBotController>(Unit->GetController()))
-		{
-			Label += FString::Printf(TEXT("  [bot: %s]"), *UEnum::GetDisplayValueAsText(Bot->GetBotState()).ToString());
-		}
-		DrawText(Label, Colour, Screen.X - 60.f, Screen.Y);
+		DrawShopPanel(PC, MobaPlayerState);
 	}
 
 	if (const AHero* Hero = PC->GetHero())
 	{
 		DrawAimPreview(PC, Hero);
 		DrawAbilityBar(Hero);
-
-		if (Hero->GetSkillPoints() > 0)
-		{
-			DrawText(FString::Printf(TEXT("Skill points: %d   hold Ctrl (gamepad: LB) + ability key to learn/upgrade"),
-				Hero->GetSkillPoints()), FLinearColor(0.3f, 0.9f, 1.f), 20.f, 180.f);
-		}
 	}
 
 	DrawMatchStatus(PC);

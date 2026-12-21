@@ -8,9 +8,8 @@ class AMobaPlayerController;
 class AMobaPlayerState;
 
 /**
- * Temporary debug HUD for the prototype: crosshair (third-person only), a
- * line of text with the player's hero, level, health and mana, gold/XP,
- * owned items, the shop list while the shop is open (B), the match clock,
+ * Temporary HUD for the prototype: crosshair (third-person only), the shop
+ * list while the shop is open (B), the match clock,
  * VICTORY / DEFEAT when the match ends, and the hero select screen before it starts.
  * At the bottom: the ability bar (each ability's Icon, a cooldown shade in the
  * icon's shape that drains downward, and one diamond per rank).
@@ -22,7 +21,12 @@ class ALLEYLOCK_API AMobaPrototypeHUD : public AHUD
 	GENERATED_BODY()
 
 public:
+	virtual void BeginPlay() override;
 	virtual void DrawHUD() override;
+
+	/** Show the engine's on-screen debug messages (top-left corner). Off for a clean screen. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Debug")
+	bool bShowDebugMessages = false;
 
 	/** Width and height of one ability icon on the bar (pixels). */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar", meta = (ClampMin = "16"))
