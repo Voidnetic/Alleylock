@@ -68,6 +68,21 @@ bOutlineHeroes=False
 
 `OutlineThickness` is in screen pixels. `bOutlineHeroes=True` also outlines the enemy hero; `bOutlineMinions=False` / `bOutlineStructures=False` turn those off, `bEnabled=False` turns the whole thing off.
 
+**Enemy health arcs:** every enemy minion and the enemy hero have an orange half-circle on the floor around the south side of their feet (the side toward the bottom of your screen). It works like the tower health ring: the arc gets shorter as they lose health, draining from the right end, and the lost part isn't drawn. Your own units get none. It's decided per screen like the outline, so in split-screen each half sees only its own enemies' arcs. It's on as soon as a unit spawns (`VFX/EnemyHealthArcSubsystem`, material `Content/VFX/M_UnitHealthArc`), nothing to place. To tune it, add to `Config/DefaultGame.ini`:
+
+```ini
+[/Script/Alleylock.EnemyHealthArcSubsystem]
+ArcColour=(R=2.0,G=0.55,B=0.0,A=1.0)
+ArcThickness=14.0
+ArcGap=15.0
+ArcSpan=0.5
+EmptyAlpha=0.0
+```
+
+`ArcThickness` and `ArcGap` (space between the unit's collision capsule and the arc) are in cm. `ArcSpan` is the share of a full circle at full health (0.5 = half). `EmptyAlpha` above 0 draws the lost part faintly. `bShowOnMinions=False` / `bShowOnHeroes=False` turn those off, `bEnabled=False` turns the whole thing off.
+
+**To test enemy health arcs:** Play, lock in a hero, wait for the first wave. Enemy (Red) minions have an orange half-ring under them, curving toward the bottom of the screen; your Blue minions don't. Shoot one: the arc shrinks from its right end.
+
 **Camera fade:** a wall or prop only fades while it actually hides part of your hero from the camera, and it fades in step with how much of the hero it hides: walk behind it and it fades as you go, walk out and it comes back. Standing next to something doesn't fade it, and floors never fade (`Camera/CameraFadeSubsystem`). It runs by itself in every game world and for both split-screen players, with nothing to place or set up. To tune it, add to `Config/DefaultGame.ini`:
 
 ```ini
