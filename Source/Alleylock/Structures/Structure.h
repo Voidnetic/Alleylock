@@ -246,15 +246,15 @@ protected:
 
 	/** What players on this structure's team see. */
 	UPROPERTY(EditAnywhere, Category = "Structure|Health Ring")
-	FLinearColor FriendlyHealthColour = FLinearColor(0.1f, 0.9f, 0.15f);
+	FLinearColor FriendlyHealthColour = FLinearColor(0.f, 2.f, 0.04f);
 
 	/** What the other team sees. */
 	UPROPERTY(EditAnywhere, Category = "Structure|Health Ring")
-	FLinearColor EnemyHealthColour = FLinearColor(1.f, 0.05f, 0.05f);
+	FLinearColor EnemyHealthColour = FLinearColor(2.5f, 0.f, 0.f);
 
 	/** How wide the health band is (cm). */
 	UPROPERTY(EditAnywhere, Category = "Structure|Health Ring", meta = (ClampMin = "1"))
-	float HealthRingThickness = 35.f;
+	float HealthRingThickness = 70.f;
 
 	/** Space between the range ring's inner edge and the health band (cm). 0 = touching. */
 	UPROPERTY(EditAnywhere, Category = "Structure|Health Ring", meta = (ClampMin = "0"))
