@@ -158,8 +158,6 @@ void AMobaPrototypeHUD::DrawAbilityBar(const AHero* Hero)
 	const float Top = Canvas->ClipY - AbilityBarBottomMargin - DiamondRowHeight - Size;
 	UFont* SmallFont = GEngine ? GEngine->GetSmallFont() : nullptr;
 
-	// Dark strip behind the whole bar.
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), Left - 8.f, Top - 8.f, BarWidth + 16.f, Size + DiamondRowHeight + 12.f);
 
 	for (int32 Slot = 0; Slot < NumSlots; ++Slot)
 	{
@@ -213,20 +211,33 @@ void AMobaPrototypeHUD::DrawAbilityBar(const AHero* Hero)
 			const FString Seconds = Ability->GetCooldownRemaining() >= 1.f
 				? FString::Printf(TEXT("%.0f"), FMath::CeilToFloat(Ability->GetCooldownRemaining()))
 				: FString::Printf(TEXT("%.1f"), Ability->GetCooldownRemaining());
+			// Text scales with the icon (1.4x at the original 56 px).
+			const float CooldownScale = 1.4f * Size / 56.f;
 			float TextWidth = 0.f;
 			float TextHeight = 0.f;
-			GetTextSize(Seconds, TextWidth, TextHeight, nullptr, 1.4f);
-			DrawText(Seconds, FLinearColor::White, X + (Size - TextWidth) * 0.5f, Top + (Size - TextHeight) * 0.5f, nullptr, 1.4f);
+			GetTextSize(Seconds, TextWidth, TextHeight, nullptr, CooldownScale);
+			DrawText(Seconds, FLinearColor::White, X + (Size - TextWidth) * 0.5f, Top + (Size - TextHeight) * 0.5f, nullptr, CooldownScale);
 		}
 
-		// Key letter in the top-left corner; ultimate in orange.
-		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), X, Top, 16.f, 16.f);
-		DrawText(Keys[Slot], Ability->bIsUltimate ? FLinearColor(1.f, 0.6f, 0.2f) : FLinearColor::White, X + 3.f, Top + 1.f, SmallFont);
+		// Key letter in the top-left corner (no box behind it, a drop shadow keeps it readable); ultimate in orange.
+		const FLinearColor KeyColour = Ability->bIsUltimate ? FLinearColor(1.f, 0.6f, 0.2f) : FLinearColor::White;
+		if (BarValueFont)
+		{
+			FCanvasTextItem KeyItem(FVector2D(X + 6.f, Top + 3.f), FText::FromString(Keys[Slot]),
+				FSlateFontInfo(BarValueFont, FMath::RoundToInt(Size * 0.16f), BarValueTypeface), KeyColour);
+			KeyItem.EnableShadow(FLinearColor(0.f, 0.f, 0.f, 0.9f), FVector2D(2.f, 2.f));
+			Canvas->DrawItem(KeyItem);
+		}
+		else
+		{
+			DrawText(Keys[Slot], FLinearColor::Black, X + 5.f, Top + 3.f, SmallFont, 1.5f);
+			DrawText(Keys[Slot], KeyColour, X + 4.f, Top + 2.f, SmallFont, 1.5f);
+		}
 
 		// "+" above the icon when a skill point can go into it.
 		if (Hero->GetSkillPoints() > 0 && Ability->CanRankUp(Hero->GetLevel()))
 		{
-			DrawText(TEXT("+"), FLinearColor(0.3f, 0.9f, 1.f), X + Size * 0.5f - 5.f, Top - 26.f, nullptr, 1.5f);
+			DrawText(TEXT("+"), FLinearColor(0.3f, 0.9f, 1.f), X + Size * 0.5f - 9.f, Top - 40.f, nullptr, 2.5f);
 		}
 
 		// One diamond per rank, centred under the icon: bright for ranks it has, faint for the rest.

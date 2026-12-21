@@ -34,7 +34,7 @@ public:
 
 	/** Width and height of one ability icon on the bar (pixels). */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar", meta = (ClampMin = "16"))
-	float AbilityIconSize = 56.f;
+	float AbilityIconSize = 112.f;
 
 	/** Colour of the cooldown shade over an icon (alpha = how dark). It takes the icon's shape. */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar")
@@ -42,7 +42,7 @@ public:
 
 	/** Gap between two ability icons (pixels). */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar", meta = (ClampMin = "0"))
-	float AbilityIconGap = 10.f;
+	float AbilityIconGap = 16.f;
 
 	/** Space between the bottom of the screen and the rank diamonds (pixels). */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar", meta = (ClampMin = "0"))
@@ -50,7 +50,7 @@ public:
 
 	/** Half the width of one rank diamond (pixels). */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar", meta = (ClampMin = "1"))
-	float RankDiamondRadius = 4.f;
+	float RankDiamondRadius = 6.f;
 
 	/** Colour of a rank the ability has; unlearned ranks are drawn faint. */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar")
