@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "Core/MobaTypes.h"
 #include "MobaPrototypeHUD.generated.h"
 
 class AMobaPlayerController;
@@ -10,7 +11,8 @@ class UFont;
 
 /**
  * Temporary HUD for the prototype: crosshair (third-person only), the shop
- * list while the shop is open (B), the match clock,
+ * list while the shop is open (B), the top bar (match countdown, next wave,
+ * one diamond per tower and core for each team),
  * VICTORY / DEFEAT when the match ends, and the hero select screen before it starts.
  * At the bottom: the ability bar (each ability's Icon, a cooldown shade in the
  * icon's shape that drains downward, and one diamond per rank). Bottom-left:
@@ -31,6 +33,46 @@ public:
 	/** Show the engine's on-screen debug messages (top-left corner). Off for a clean screen. */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Debug")
 	bool bShowDebugMessages = false;
+
+	/** Match length shown by the countdown at the top (seconds). It stops at 0:00; it does not end the match. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Top Bar", meta = (ClampMin = "1"))
+	float MatchDuration = 600.f;
+
+	/** In the last this many seconds the countdown turns red. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Top Bar", meta = (ClampMin = "0"))
+	float TimerWarningSeconds = 60.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Top Bar", meta = (ClampMin = "4"))
+	int32 TimerFontSize = 40;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Top Bar", meta = (ClampMin = "4"))
+	int32 NextWaveFontSize = 15;
+
+	/** Gap between the top of the screen and the countdown (pixels). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Top Bar", meta = (ClampMin = "0"))
+	float TimerTopMargin = 10.f;
+
+	/** Half-width of a small tower diamond and of the big outlined core diamond (pixels). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Top Bar", meta = (ClampMin = "1"))
+	float TowerDiamondRadius = 9.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Top Bar", meta = (ClampMin = "1"))
+	float CoreDiamondRadius = 15.f;
+
+	/** Gap between the countdown and the first diamond, and between diamonds (pixels). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Top Bar", meta = (ClampMin = "0"))
+	float TowerDiamondGap = 14.f;
+
+	/** Your team's structures (left of the countdown) and the enemy's (right). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Top Bar")
+	FLinearColor OwnStructureColour = FLinearColor(0.2f, 0.55f, 1.f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Top Bar")
+	FLinearColor EnemyStructureColour = FLinearColor(1.f, 0.2f, 0.15f);
+
+	/** Opacity of a destroyed structure's diamond. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Top Bar", meta = (ClampMin = "0", ClampMax = "1"))
+	float DestroyedStructureAlpha = 0.18f;
 
 	/** Width and height of one ability icon on the bar (pixels). */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar", meta = (ClampMin = "16"))
@@ -203,8 +245,30 @@ private:
 	/** Four hero cards; replaces the rest of the HUD until the match starts. */
 	void DrawHeroSelect(const AMobaPlayerController* PC);
 
-	/** Match clock at the top, and the result banner once the match is over. */
+	/** Top bar, and the result banner once the match is over. */
 	void DrawMatchStatus(const AMobaPlayerController* PC);
+
+	/**
+	 * Top centre: big countdown, "Next wave: N" under it, and one diamond per structure
+	 * on each side (your team left, enemy right): small ones for towers, a big outlined
+	 * one for the core, faded once destroyed.
+	 */
+	void DrawTopBar(const AMobaPlayerController* PC, const class AMobaGameState* MobaGameState);
+
+	/** One team's diamonds, from the countdown's edge outward (Direction -1 = left, +1 = right). */
+	void DrawStructureDiamonds(ETeam Team, float StartX, float Direction, float CentreY, const FLinearColor& Colour);
+
+	/** The outline of a diamond, Thickness pixels wide. */
+	void DrawDiamondOutline(float CentreX, float CentreY, float Radius, float Thickness, const FLinearColor& Colour);
+
+	/** Width and height of Text in the bold bar font at FontSize. */
+	FVector2D MeasureBoldText(const FString& Text, int32 FontSize) const;
+
+	/** Draws Text in the bold bar font with a shadow; (X, Y) is its top-left corner. */
+	void DrawBoldText(const FString& Text, float X, float Y, int32 FontSize, const FLinearColor& Colour);
+
+	/** The level's minion spawner (for the next-wave time), found on first use. */
+	TWeakObjectPtr<class AMinionWaveSpawner> WaveSpawner;
 
 	/** Draws Text centred horizontally on this player's part of the screen. */
 	void DrawCentredText(const FString& Text, const FLinearColor& Colour, float Y, float Scale);

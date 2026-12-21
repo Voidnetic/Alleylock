@@ -19,6 +19,12 @@
 #include "Player/MobaPlayerState.h"
 #include "Shop/InventoryComponent.h"
 #include "UObject/ConstructorHelpers.h"
+#include "Characters/Minions/MinionWaveSpawner.h"
+#include "Structures/Core.h"
+#include "Structures/Structure.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Fonts/FontMeasure.h"
+#include "Rendering/SlateRenderer.h"
 
 AMobaPrototypeHUD::AMobaPrototypeHUD()
 {
@@ -550,6 +556,140 @@ void AMobaPrototypeHUD::DrawShopPanel(const AMobaPlayerController* PC, const AMo
 	DrawText(TEXT("Gamepad: D-pad up/down choose, right buy, left sell, View close"), FLinearColor::Gray, X, Y);
 }
 
+FVector2D AMobaPrototypeHUD::MeasureBoldText(const FString& Text, int32 FontSize) const
+{
+	if (BarValueFont && FSlateApplication::IsInitialized())
+	{
+		const FSlateFontInfo FontInfo(BarValueFont, FontSize, BarValueTypeface);
+		return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Text, FontInfo);
+	}
+	// Rough guess when the font can't be measured.
+	return FVector2D(Text.Len() * FontSize * 0.75f, FontSize * 1.4f);
+}
+
+void AMobaPrototypeHUD::DrawBoldText(const FString& Text, float X, float Y, int32 FontSize, const FLinearColor& Colour)
+{
+	if (!BarValueFont)
+	{
+		DrawText(Text, Colour, X, Y, nullptr, FontSize / 12.f);
+		return;
+	}
+	FCanvasTextItem Item(FVector2D(X, Y), FText::FromString(Text), FSlateFontInfo(BarValueFont, FontSize, BarValueTypeface), Colour);
+	Item.EnableShadow(FLinearColor(0.f, 0.f, 0.f, 0.85f), FVector2D(2.f, 2.f));
+	Canvas->DrawItem(Item);
+}
+
+void AMobaPrototypeHUD::DrawDiamondOutline(float CentreX, float CentreY, float Radius, float Thickness, const FLinearColor& Colour)
+{
+	const FVector2D Points[4] = {
+		FVector2D(CentreX, CentreY - Radius),
+		FVector2D(CentreX + Radius, CentreY),
+		FVector2D(CentreX, CentreY + Radius),
+		FVector2D(CentreX - Radius, CentreY),
+	};
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		const FVector2D& A = Points[Index];
+		const FVector2D& B = Points[(Index + 1) % 4];
+		FCanvasLineItem Line(A, B);
+		Line.SetColor(Colour);
+		Line.LineThickness = Thickness;
+		Line.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Line);
+	}
+}
+
+void AMobaPrototypeHUD::DrawStructureDiamonds(ETeam Team, float StartX, float Direction, float CentreY, const FLinearColor& Colour)
+{
+	// This team's towers, front one (closest to mid) first, so it sits next to the countdown; the core goes last.
+	TArray<const AStructure*> Towers;
+	const AStructure* Core = nullptr;
+	for (TActorIterator<AStructure> It(GetWorld()); It; ++It)
+	{
+		if (It->GetTeam() != Team)
+		{
+			continue;
+		}
+		if (It->IsA<ACore>())
+		{
+			Core = *It;
+		}
+		else
+		{
+			Towers.Add(*It);
+		}
+	}
+	Towers.Sort([](const AStructure& A, const AStructure& B)
+	{
+		const FVector Centre = A.GetLaneCentre();
+		return FVector::DistSquared2D(A.GetActorLocation(), Centre) < FVector::DistSquared2D(B.GetActorLocation(), Centre);
+	});
+
+	const auto Faded = [this, &Colour](const AStructure* Structure)
+	{
+		FLinearColor Result = Colour;
+		if (!Structure->IsAlive())
+		{
+			Result.A *= DestroyedStructureAlpha;
+		}
+		return Result;
+	};
+
+	float X = StartX;
+	for (const AStructure* Tower : Towers)
+	{
+		X += Direction * TowerDiamondRadius;
+		DrawDiamond(X, CentreY, TowerDiamondRadius, Faded(Tower));
+		X += Direction * (TowerDiamondRadius + TowerDiamondGap);
+	}
+	if (Core)
+	{
+		// Outline plus a faint fill, so it reads as "the big one".
+		X += Direction * CoreDiamondRadius;
+		const FLinearColor CoreColour = Faded(Core);
+		FLinearColor Fill = CoreColour;
+		Fill.A *= 0.25f;
+		DrawDiamond(X, CentreY, CoreDiamondRadius, Fill);
+		DrawDiamondOutline(X, CentreY, CoreDiamondRadius, 3.f, CoreColour);
+	}
+}
+
+void AMobaPrototypeHUD::DrawTopBar(const AMobaPlayerController* PC, const AMobaGameState* MobaGameState)
+{
+	// Countdown from MatchDuration, stopping at 0:00. Turns red near the end.
+	const float Remaining = FMath::Max(MatchDuration - MobaGameState->GetMatchTime(), 0.f);
+	const int32 Seconds = FMath::CeilToInt(Remaining);
+	const FString TimerText = FString::Printf(TEXT("%d:%02d"), Seconds / 60, Seconds % 60);
+	const FLinearColor TimerColour = Remaining <= TimerWarningSeconds ? FLinearColor(1.f, 0.3f, 0.2f) : FLinearColor::White;
+
+	const FVector2D TimerSize = MeasureBoldText(TimerText, TimerFontSize);
+	const float CentreX = Canvas->ClipX * 0.5f;
+	const float TimerTop = TimerTopMargin;
+	DrawBoldText(TimerText, CentreX - TimerSize.X * 0.5f, TimerTop, TimerFontSize, TimerColour);
+
+	// "Next wave: N" under the countdown.
+	if (!WaveSpawner.IsValid())
+	{
+		TActorIterator<AMinionWaveSpawner> It(GetWorld());
+		WaveSpawner = It ? *It : nullptr;
+	}
+	if (const AMinionWaveSpawner* Spawner = WaveSpawner.Get(); Spawner && Spawner->IsSpawningWaves() && !MobaGameState->IsMatchOver())
+	{
+		const FString WaveText = FString::Printf(TEXT("Next wave: %d"), FMath::CeilToInt(FMath::Max(Spawner->GetTimeUntilNextWave(), 0.f)));
+		const FVector2D WaveSize = MeasureBoldText(WaveText, NextWaveFontSize);
+		DrawBoldText(WaveText, CentreX - WaveSize.X * 0.5f, TimerTop + TimerSize.Y - 4.f, NextWaveFontSize, FLinearColor(0.85f, 0.85f, 0.85f));
+	}
+
+	// Structure diamonds level with the countdown: your team on the left, the enemy on the right.
+	const ETeam OwnTeam = AMobaGameMode::GetTeamForPlayerIndex(PC->GetLocalPlayerIndex());
+	const ETeam EnemyTeam = OwnTeam == ETeam::Red ? ETeam::Blue : ETeam::Red;
+	const float DiamondY = TimerTop + TimerSize.Y * 0.5f;
+	// Measured on a fixed "00:00" so the diamonds don't shift as the digits change width.
+	const float HalfWidth = MeasureBoldText(TEXT("00:00"), TimerFontSize).X * 0.5f + TowerDiamondGap + 6.f;
+	DrawStructureDiamonds(OwnTeam, CentreX - HalfWidth, -1.f, DiamondY, OwnStructureColour);
+	DrawStructureDiamonds(EnemyTeam, CentreX + HalfWidth, 1.f, DiamondY, EnemyStructureColour);
+}
+
 void AMobaPrototypeHUD::DrawMatchStatus(const AMobaPlayerController* PC)
 {
 	const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>();
@@ -558,8 +698,7 @@ void AMobaPrototypeHUD::DrawMatchStatus(const AMobaPlayerController* PC)
 		return;
 	}
 
-	const int32 Seconds = FMath::FloorToInt(MobaGameState->GetMatchTime());
-	DrawCentredText(FString::Printf(TEXT("%02d:%02d"), Seconds / 60, Seconds % 60), FLinearColor::White, 15.f, 1.f);
+	DrawTopBar(PC, MobaGameState);
 
 	if (!MobaGameState->IsMatchOver())
 	{
