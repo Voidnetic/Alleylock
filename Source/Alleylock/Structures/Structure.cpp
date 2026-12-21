@@ -80,9 +80,17 @@ AStructure::AStructure()
 	{
 		RangeRingMaterial = RingMat.Object;
 	}
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> HealthMat(TEXT("/Game/Structures/VFX/M_TowerHealthRing.M_TowerHealthRing"));
+	if (HealthMat.Succeeded())
+	{
+		HealthRingMaterial = HealthMat.Object;
+	}
 	FriendlyRing = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FriendlyRing"));
 	EnemyRing = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EnemyRing"));
-	for (UStaticMeshComponent* Ring : { FriendlyRing.Get(), EnemyRing.Get() })
+	// Health rings use the same plane and size; the material only draws the band just inside the range ring.
+	FriendlyHealthRing = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FriendlyHealthRing"));
+	EnemyHealthRing = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EnemyHealthRing"));
+	for (UStaticMeshComponent* Ring : { FriendlyRing.Get(), EnemyRing.Get(), FriendlyHealthRing.Get(), EnemyHealthRing.Get() })
 	{
 		Ring->SetupAttachment(Mesh);
 		Ring->SetUsingAbsoluteLocation(true); // placed in PlaceRings, not moved or scaled with the mesh
@@ -113,6 +121,8 @@ void AStructure::BeginPlay()
 
 	PlaceRings();
 	SetRingLit(false);
+	PlaceHealthRings();
+	UpdateHealthRings();
 	PlaceOrbs();
 	FriendlyOrb->SetVisibility(bCanAttack);
 	EnemyOrb->SetVisibility(bCanAttack);
@@ -129,6 +139,7 @@ void AStructure::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	ATowerLaser::ClearPerViewer(GetWorld(), FriendlyOrb, EnemyOrb);
 	ATowerLaser::ClearPerViewer(GetWorld(), FriendlyRing, EnemyRing);
+	ATowerLaser::ClearPerViewer(GetWorld(), FriendlyHealthRing, EnemyHealthRing);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -174,6 +185,7 @@ void AStructure::UpdateOrbs()
 	// Players and their heroes can appear after the towers start, so this is redone each time.
 	ATowerLaser::ShowPerViewer(GetWorld(), Team, FriendlyOrb, EnemyOrb);
 	ATowerLaser::ShowPerViewer(GetWorld(), Team, FriendlyRing, EnemyRing);
+	UpdateHealthRings();
 
 	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
 	const bool bPlaying = !GameMode || GameMode->IsMatchInProgress();
@@ -220,6 +232,67 @@ void AStructure::SetRingLit(bool bLit)
 		Material->SetScalarParameterValue(TEXT("Alpha"), bLit ? RangeRingActiveAlpha : RangeRingIdleAlpha);
 		// The material's width is a share of the ring's radius; convert from cm.
 		Material->SetScalarParameterValue(TEXT("RingWidth"), RangeRingWidth * 2.f / RingDiameter);
+	}
+}
+
+// ---------------------------------------------------------------- Health ring
+
+void AStructure::PlaceHealthRings()
+{
+	// Same centre and size as the range rings (a hair higher so the two never fight over the same pixels).
+	const FVector Centre(GetActorLocation().X, GetActorLocation().Y, FloorZ + 4.f);
+	for (UStaticMeshComponent* Ring : { FriendlyHealthRing.Get(), EnemyHealthRing.Get() })
+	{
+		Ring->SetWorldLocation(Centre);
+		Ring->SetWorldRotation(FRotator::ZeroRotator);
+		Ring->SetWorldScale3D(FVector(AttackRange * 2.f / 100.f, AttackRange * 2.f / 100.f, 1.f)); // the plane is 100 cm across
+	}
+}
+
+void AStructure::UpdateHealthRings()
+{
+	if (!FriendlyHealthRing || !EnemyHealthRing)
+	{
+		return;
+	}
+
+	// In the editor (not playing) show one full ring so it's easy to see where it sits.
+	const bool bPlaying = GetWorld() && GetWorld()->IsGameWorld();
+	const bool bShow = bShowHealthRing && HealthRingMaterial && AttackRange > 0.f && (bPlaying ? IsActive() : true);
+	const float MaxHP = HealthComponent ? HealthComponent->GetMaxHealth() : 0.f;
+	const float Fraction = !bPlaying ? 1.f : MaxHP > 0.f ? FMath::Clamp(HealthComponent->GetHealth() / MaxHP, 0.f, 1.f) : 0.f;
+
+	if (bPlaying)
+	{
+		ATowerLaser::ShowPerViewer(GetWorld(), Team, FriendlyHealthRing, EnemyHealthRing);
+	}
+	FriendlyHealthRing->SetVisibility(bShow);
+	EnemyHealthRing->SetVisibility(bShow && bPlaying);
+	if (!bShow)
+	{
+		return;
+	}
+
+	// The material's radii are shares of the plane's radius (= AttackRange). The range ring's line
+	// reaches 2 x RangeRingWidth in from the rim, so the health band starts just inside that.
+	const float Radius = AttackRange;
+	const float Outer = FMath::Clamp((Radius - 2.f * RangeRingWidth - HealthRingGap) / Radius, 0.f, 1.f);
+	const float Inner = FMath::Clamp(Outer - HealthRingThickness / Radius, 0.f, Outer);
+
+	const TPair<UStaticMeshComponent*, FLinearColor> Rings[] = { { FriendlyHealthRing.Get(), FriendlyHealthColour }, { EnemyHealthRing.Get(), EnemyHealthColour } };
+	for (const TPair<UStaticMeshComponent*, FLinearColor>& Ring : Rings)
+	{
+		UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Ring.Key->GetMaterial(0));
+		if (!Material)
+		{
+			Material = Ring.Key->CreateDynamicMaterialInstance(0, HealthRingMaterial);
+		}
+		Material->SetVectorParameterValue(TEXT("Colour"), Ring.Value);
+		Material->SetScalarParameterValue(TEXT("Health"), Fraction);
+		Material->SetScalarParameterValue(TEXT("Inner"), Inner);
+		Material->SetScalarParameterValue(TEXT("Outer"), Outer);
+		Material->SetScalarParameterValue(TEXT("EmptyAlpha"), HealthRingEmptyAlpha);
+		Material->SetScalarParameterValue(TEXT("Alpha"), 1.f);
 	}
 }
 
@@ -282,6 +355,8 @@ void AStructure::OnConstruction(const FTransform& Transform)
 	{
 		EnemyRing->SetVisibility(false); // in the editor show one ring, not both on top of each other
 	}
+	PlaceHealthRings();
+	UpdateHealthRings();
 	PlaceHealthText();
 	UpdateHealthText();
 }
@@ -428,6 +503,7 @@ void AStructure::OnHealthDepleted(AActor* Killer)
 void AStructure::OnHealthChanged(float NewHealth, float NewMaxHealth)
 {
 	UpdateHealthText();
+	UpdateHealthRings();
 }
 
 void AStructure::HandleDestroyed(AActor* Killer)
@@ -471,5 +547,6 @@ void AStructure::RefreshAllStructures() const
 	for (TActorIterator<AStructure> It(GetWorld()); It; ++It)
 	{
 		It->UpdateHealthText();
+		It->UpdateHealthRings(); // the next structure in line becomes active and shows its ring
 	}
 }

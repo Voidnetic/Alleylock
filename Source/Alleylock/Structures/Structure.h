@@ -42,6 +42,10 @@ class UMaterialInterface;
  *
  * Range ring: a flat ring on the floor at AttackRange (same per-screen
  * blue/red), faint normally and bright while an enemy is in range.
+ *
+ * Health ring: a solid arc just inside the range ring that shrinks as the
+ * structure loses health, green on its own team's screens and red on the
+ * other team's. Shown only while the structure is active (can be damaged).
  */
 UCLASS(Abstract)
 class ALLEYLOCK_API AStructure : public AActor, public IDamageable
@@ -222,6 +226,44 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> EnemyRing;
 
+	// ---- Health ring ----
+
+	/** Draw this structure's health as an arc just inside the range ring (only while it is active). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Health Ring")
+	bool bShowHealthRing = true;
+
+	/** Needs vector "Colour" and scalars "Health", "Inner", "Outer", "EmptyAlpha", "Alpha" (M_TowerHealthRing). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Health Ring")
+	TObjectPtr<UMaterialInterface> HealthRingMaterial;
+
+	/** What players on this structure's team see. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Health Ring")
+	FLinearColor FriendlyHealthColour = FLinearColor(0.1f, 0.9f, 0.15f);
+
+	/** What the other team sees. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Health Ring")
+	FLinearColor EnemyHealthColour = FLinearColor(1.f, 0.05f, 0.05f);
+
+	/** How wide the health band is (cm). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Health Ring", meta = (ClampMin = "1"))
+	float HealthRingThickness = 35.f;
+
+	/** Space between the range ring's inner edge and the health band (cm). 0 = touching. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Health Ring", meta = (ClampMin = "0"))
+	float HealthRingGap = 0.f;
+
+	/** Opacity of the lost-health part of the circle (0 = not drawn at all). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Health Ring", meta = (ClampMin = "0", ClampMax = "1"))
+	float HealthRingEmptyAlpha = 0.15f;
+
+	/** The health ring in the colour this structure's own team sees (green). */
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> FriendlyHealthRing;
+
+	/** The health ring in the colour the other team sees (red). */
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> EnemyHealthRing;
+
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
@@ -248,6 +290,12 @@ private:
 
 	/** Sets the rings' material: team colours, bright (an enemy is in range) or faint. */
 	void SetRingLit(bool bLit);
+
+	/** Lays the health rings on the floor under the structure, the same size as the range rings. */
+	void PlaceHealthRings();
+
+	/** Shows the health rings only while the structure is active, and sets how much of the circle is filled. */
+	void UpdateHealthRings();
 
 	FVector GetLaserStart() const;
 
