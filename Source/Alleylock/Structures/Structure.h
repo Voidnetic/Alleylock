@@ -138,7 +138,7 @@ protected:
 
 	/** How far it shoots, from its centre to the target's centre (cm). */
 	UPROPERTY(EditAnywhere, Category = "Structure|Attack", meta = (ClampMin = "0", EditCondition = "bCanAttack"))
-	float AttackRange = 800.f;
+	float AttackRange = 1600.f;
 
 	/** Damage per shot, before the target's armor. */
 	UPROPERTY(EditAnywhere, Category = "Structure|Attack", meta = (ClampMin = "0", EditCondition = "bCanAttack"))

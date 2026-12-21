@@ -55,6 +55,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Minion AI", meta = (ClampMin = "0.05"))
 	float ThinkInterval = 0.1f;
 
+	/** Extra gap (cm) past a structure's hit box when picking a walkable spot to march to. */
+	UPROPERTY(EditDefaultsOnly, Category = "Minion AI", meta = (ClampMin = "0"))
+	float GoalSearchPadding = 50.f;
+
+	/** How far (cm) around that spot to look for walkable ground. */
+	UPROPERTY(EditDefaultsOnly, Category = "Minion AI")
+	FVector GoalSearchExtent = FVector(300.f, 300.f, 500.f);
+
 private:
 	void Think();
 
@@ -66,6 +74,9 @@ private:
 
 	/** Walks to Goal until within the minion's stop distance of its edge. Doesn't re-issue an identical order. */
 	void MoveTowards(AActor* Goal, const AMinion* MyMinion);
+
+	/** A walkable spot just outside Goal's footprint, on the minion's side (for structures, whose centre is off the nav mesh). */
+	FVector GetReachablePointNear(const AActor* Goal, const AMinion* MyMinion) const;
 
 	void Halt();
 
@@ -79,4 +90,7 @@ private:
 	EMinionState State = EMinionState::Idle;
 
 	FTimerHandle ThinkTimer;
+
+	/** So a failed move is reported once per minion, not every think. */
+	bool bReportedMoveFailure = false;
 };

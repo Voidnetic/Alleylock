@@ -2,7 +2,9 @@
 #include "Characters/Hero.h"
 #include "Characters/Minions/Minion.h"
 #include "Core/MobaQuery.h"
+#include "Alleylock.h"
 #include "Game/MobaGameMode.h"
+#include "NavigationSystem.h"
 #include "Navigation/PathFollowingComponent.h"
 #include "Structures/Structure.h"
 #include "TimerManager.h"
@@ -48,9 +50,51 @@ void AMinionAIController::MoveTowards(AActor* Goal, const AMinion* MyMinion)
 		return;
 	}
 	// Acceptance radius is measured from the goal's edge (capsule, or a structure's hit box), like attack range.
-	const EPathFollowingRequestResult::Type Result = MoveToActor(Goal, MyMinion->GetStopDistance(),
+	EPathFollowingRequestResult::Type Result = MoveToActor(Goal, MyMinion->GetStopDistance(),
 		/*bStopOnOverlap=*/true, /*bUsePathfinding=*/true, /*bCanStrafe=*/false);
+
+	// A structure's hit box cuts a hole in the nav mesh, so its centre can be too far from walkable ground
+	// for the path search to find. Then walk to the nearest walkable spot on our side of it instead;
+	// Think() stops the minion as soon as it is in attack range.
+	if (Result == EPathFollowingRequestResult::Failed && Goal->IsA<AStructure>())
+	{
+		Result = MoveToLocation(GetReachablePointNear(Goal, MyMinion), /*AcceptanceRadius=*/10.f,
+			/*bStopOnOverlap=*/true, /*bUsePathfinding=*/true, /*bProjectDestinationToNavigation=*/false,
+			/*bCanStrafe=*/false);
+	}
 	MoveGoal = Result == EPathFollowingRequestResult::RequestSuccessful ? Goal : nullptr;
+
+	// Usually means there is no nav mesh under the minion or the goal: rebuild paths (Build > Build Paths).
+	if (Result == EPathFollowingRequestResult::Failed && !bReportedMoveFailure)
+	{
+		bReportedMoveFailure = true;
+		const UNavigationSystemV1* NavSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+		FNavLocation Unused;
+		const bool bOnNavMesh = NavSystem && NavSystem->ProjectPointToNavigation(MyMinion->GetActorLocation(), Unused);
+		UE_LOG(LogAlleylock, Warning, TEXT("%s can't move to %s: no path (nav data: %s, minion on nav mesh: %s)"),
+			*MyMinion->GetName(), *GetNameSafe(Goal),
+			NavSystem && NavSystem->GetDefaultNavDataInstance() ? TEXT("yes") : TEXT("no"),
+			bOnNavMesh ? TEXT("yes") : TEXT("no"));
+	}
+}
+
+FVector AMinionAIController::GetReachablePointNear(const AActor* Goal, const AMinion* MyMinion) const
+{
+	// Just outside the goal's footprint, on the side facing the minion.
+	const FVector GoalLocation = Goal->GetActorLocation();
+	FVector Away = MyMinion->GetActorLocation() - GoalLocation;
+	Away.Z = 0.f;
+	Away = Away.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+	const float Offset = Goal->GetSimpleCollisionRadius() + MyMinion->GetSimpleCollisionRadius() + GoalSearchPadding;
+	const FVector Point = GoalLocation + Away * Offset;
+
+	const UNavigationSystemV1* NavSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	FNavLocation OnNavMesh;
+	if (NavSystem && NavSystem->ProjectPointToNavigation(Point, OnNavMesh, GoalSearchExtent))
+	{
+		return OnNavMesh.Location;
+	}
+	return Point;
 }
 
 bool AMinionAIController::IsStillValidTarget(const AMinion* MyMinion, const AActor* Candidate) const
