@@ -8,6 +8,7 @@
 class AMobaPlayerController;
 class AMobaPlayerState;
 class UFont;
+class UTexture2D;
 
 /**
  * Temporary HUD for the prototype: crosshair (third-person only), the shop
@@ -182,6 +183,50 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars", meta = (ClampMin = "0"))
 	float BarValueGap = 12.f;
 
+	/** Picture of each hero on its hero select card (a cut-out whose head may stick out of the circle behind it). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select")
+	TMap<EHeroClass, TObjectPtr<UTexture2D>> HeroPortraits;
+
+	/** Each hero card's colour: its glow, border and the circle behind the portrait. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select")
+	TMap<EHeroClass, FLinearColor> HeroAccentColours;
+
+	/** Font of the hero select screen. When it is not set or can't be loaded, the bar font (Roboto) is used. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select")
+	TSoftObjectPtr<UFont> HeroSelectFont;
+
+	/** Typeface of HeroSelectFont to use (a font with a single typeface ignores it). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select")
+	FName HeroSelectTypeface = TEXT("Bold");
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select", meta = (ClampMin = "4"))
+	int32 HeroSelectTitleFontSize = 40;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select", meta = (ClampMin = "4"))
+	int32 HeroNameFontSize = 30;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select", meta = (ClampMin = "4"))
+	int32 HeroAbilityFontSize = 15;
+
+	/** How far the cards lean: horizontal shift per pixel of height (0 = upright). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select", meta = (ClampMin = "0", ClampMax = "0.5"))
+	float HeroCardSlant = 0.1f;
+
+	/** Size of the cut-off top-right and bottom-left corners of a card (fraction of the card's width). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select", meta = (ClampMin = "0", ClampMax = "0.5"))
+	float HeroCardCorner = 0.16f;
+
+	/** Size of the cards not chosen, and of the chosen one (1 = the card's base size). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select", meta = (ClampMin = "0.1"))
+	float HeroCardIdleScale = 0.92f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select", meta = (ClampMin = "0.1"))
+	float HeroCardSelectedScale = 1.04f;
+
+	/** Length of the selection animation (bounce, light sweep, ring burst), in seconds. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select", meta = (ClampMin = "0.05"))
+	float HeroSelectAnimDuration = 0.55f;
+
 	/** Range circle drawn around the hero while an ability key is held. */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Aim Preview")
 	FLinearColor AimRangeColour = FLinearColor(1.f, 1.f, 1.f, 0.6f);
@@ -242,8 +287,37 @@ private:
 	/** Item list on the right of this player's screen while their shop is open. */
 	void DrawShopPanel(const AMobaPlayerController* PC, const AMobaPlayerState* MobaPlayerState);
 
-	/** Four hero cards; replaces the rest of the HUD until the match starts. */
+	/**
+	 * Four leaning, corner-cut hero cards (portrait, bold name, the four abilities with their icons);
+	 * replaces the rest of the HUD until the match starts. The chosen card grows with a bounce,
+	 * a light sweep and a ring burst; the others shrink and dim.
+	 */
 	void DrawHeroSelect(const AMobaPlayerController* PC);
+
+	/** One hero card. Focus: 0 = not chosen, 1 = chosen (eased). Pop: seconds since it was chosen (negative = not chosen). */
+	void DrawHeroCard(const class AHero* Hero, int32 Index, const FVector2D& Centre, const FVector2D& Size,
+		float Focus, float Pop, bool bLockedIn, float LockAge);
+
+	/** Text in the hero select font with a shadow; centred on X when bCentreX, otherwise X is its left edge. Y is its vertical centre. */
+	void DrawSelectText(const FString& Text, float X, float Y, int32 FontSize, float Scale, const FLinearColor& Colour, bool bCentreX);
+
+	/** A circle filled with a top-to-bottom gradient. */
+	void DrawDisc(const FVector2D& Centre, float Radius, const FLinearColor& TopColour, const FLinearColor& BottomColour);
+
+	/** A circle's outline. */
+	void DrawRing(const FVector2D& Centre, float Radius, float Thickness, const FLinearColor& Colour);
+
+	/** Hero select font, loaded from HeroSelectFont on first use. */
+	UPROPERTY(Transient)
+	TObjectPtr<UFont> LoadedHeroSelectFont;
+
+	/** Selection animation state: eased focus of each card, which card was chosen last and when (real seconds). */
+	float HeroCardFocus[4] = { 0.f, 0.f, 0.f, 0.f };
+	int32 LastSelectedHeroIndex = INDEX_NONE;
+	float HeroSelectedAt = 0.f;
+	bool bWasLockedIn = false;
+	float LockedInAt = 0.f;
+	float LastHeroSelectTime = -1.f;
 
 	/** Top bar, and the result banner once the match is over. */
 	void DrawMatchStatus(const AMobaPlayerController* PC);

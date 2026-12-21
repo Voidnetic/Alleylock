@@ -25,6 +25,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Fonts/FontMeasure.h"
 #include "Rendering/SlateRenderer.h"
+#include "Misc/PackageName.h"
 
 AMobaPrototypeHUD::AMobaPrototypeHUD()
 {
@@ -34,6 +35,24 @@ AMobaPrototypeHUD::AMobaPrototypeHUD()
 	{
 		BarValueFont = RobotoFont.Object;
 	}
+
+	// Hero select cards: a portrait and a colour per hero.
+	static ConstructorHelpers::FObjectFinder<UTexture2D> TankPortrait(TEXT("/Game/UI/HeroIcons/T_Hero_Tank.T_Hero_Tank"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> FighterPortrait(TEXT("/Game/UI/HeroIcons/T_Hero_Fighter.T_Hero_Fighter"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> MagePortrait(TEXT("/Game/UI/HeroIcons/T_Hero_Mage.T_Hero_Mage"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> AssassinPortrait(TEXT("/Game/UI/HeroIcons/T_Hero_Assassin.T_Hero_Assassin"));
+	HeroPortraits.Add(EHeroClass::Tank, TankPortrait.Object);
+	HeroPortraits.Add(EHeroClass::Fighter, FighterPortrait.Object);
+	HeroPortraits.Add(EHeroClass::Mage, MagePortrait.Object);
+	HeroPortraits.Add(EHeroClass::Assassin, AssassinPortrait.Object);
+
+	HeroAccentColours.Add(EHeroClass::Tank, FLinearColor(0.15f, 0.95f, 0.75f));     // crystal teal
+	HeroAccentColours.Add(EHeroClass::Fighter, FLinearColor(0.2f, 0.55f, 1.f));     // electric blue
+	HeroAccentColours.Add(EHeroClass::Mage, FLinearColor(0.75f, 0.4f, 1.f));        // violet
+	HeroAccentColours.Add(EHeroClass::Assassin, FLinearColor(1.f, 0.15f, 0.2f));    // blood red
+
+	// Display font for the hero select screen, if it has been imported (Roboto otherwise).
+	HeroSelectFont = TSoftObjectPtr<UFont>(FSoftObjectPath(TEXT("/Game/UI/Fonts/F_HeroSelect.F_HeroSelect")));
 }
 
 void AMobaPrototypeHUD::BeginPlay()
@@ -733,6 +752,119 @@ void AMobaPrototypeHUD::DrawCentredText(const FString& Text, const FLinearColor&
 	DrawText(Text, Colour, (Canvas->ClipX - Width) * 0.5f, Y, Font, Scale);
 }
 
+namespace
+{
+	/** Keeps the part of a convex polygon where Dot(P, Normal) <= Offset. */
+	TArray<FVector2D> ClipPolygonByLine(const TArray<FVector2D>& In, const FVector2D& Normal, float Offset)
+	{
+		TArray<FVector2D> Out;
+		for (int32 Index = 0; Index < In.Num(); ++Index)
+		{
+			const FVector2D& A = In[Index];
+			const FVector2D& B = In[(Index + 1) % In.Num()];
+			const float DistA = FVector2D::DotProduct(A, Normal) - Offset;
+			const float DistB = FVector2D::DotProduct(B, Normal) - Offset;
+			if (DistA <= 0.f)
+			{
+				Out.Add(A);
+			}
+			if ((DistA <= 0.f) != (DistB <= 0.f))
+			{
+				Out.Add(FMath::Lerp(A, B, DistA / (DistA - DistB)));
+			}
+		}
+		return Out;
+	}
+
+	/** Moves every edge of a convex polygon outward by Distance (negative shrinks it), keeping the corners sharp. */
+	TArray<FVector2D> OffsetConvexPolygon(const TArray<FVector2D>& In, float Distance)
+	{
+		const int32 Num = In.Num();
+		FVector2D Centroid = FVector2D::ZeroVector;
+		for (const FVector2D& P : In)
+		{
+			Centroid += P / Num;
+		}
+		// Outward normal of the edge that starts at each point.
+		TArray<FVector2D> Normals;
+		for (int32 Index = 0; Index < Num; ++Index)
+		{
+			const FVector2D& A = In[Index];
+			const FVector2D& B = In[(Index + 1) % Num];
+			FVector2D Normal = FVector2D(B.Y - A.Y, A.X - B.X).GetSafeNormal();
+			if (FVector2D::DotProduct(Normal, (A + B) * 0.5f - Centroid) < 0.f)
+			{
+				Normal = -Normal;
+			}
+			Normals.Add(Normal);
+		}
+		TArray<FVector2D> Out;
+		for (int32 Index = 0; Index < Num; ++Index)
+		{
+			const FVector2D& N1 = Normals[(Index + Num - 1) % Num];
+			const FVector2D& N2 = Normals[Index];
+			// The corner moves along the bisector, far enough that both edges move by Distance.
+			Out.Add(In[Index] + (N1 + N2) * (Distance / FMath::Max(1.f + FVector2D::DotProduct(N1, N2), 0.2f)));
+		}
+		return Out;
+	}
+
+	FLinearColor WithAlpha(FLinearColor Colour, float Alpha)
+	{
+		Colour.A = Alpha;
+		return Colour;
+	}
+}
+
+void AMobaPrototypeHUD::DrawSelectText(const FString& Text, float X, float Y, int32 FontSize, float Scale, const FLinearColor& Colour, bool bCentreX)
+{
+	UFont* Font = LoadedHeroSelectFont ? LoadedHeroSelectFont.Get() : BarValueFont.Get();
+	if (!Font)
+	{
+		float Width = 0.f;
+		float Height = 0.f;
+		GetTextSize(Text, Width, Height, nullptr, Scale * FontSize / 12.f);
+		DrawText(Text, Colour, bCentreX ? X - Width * 0.5f : X, Y - Height * 0.5f, nullptr, Scale * FontSize / 12.f);
+		return;
+	}
+	FSlateFontInfo FontInfo(Font, FontSize, LoadedHeroSelectFont ? HeroSelectTypeface : BarValueTypeface);
+	FontInfo.LetterSpacing = 40; // a little air between letters (thousandths of an em)
+	FCanvasTextItem Item(FVector2D(X, Y), FText::FromString(Text), FontInfo, Colour);
+	Item.Scale = FVector2D(Scale, Scale);
+	Item.bCentreX = bCentreX;
+	Item.bCentreY = true;
+	Item.EnableShadow(FLinearColor(0.f, 0.f, 0.f, 0.85f * Colour.A), FVector2D(2.f, 2.f));
+	Canvas->DrawItem(Item);
+}
+
+void AMobaPrototypeHUD::DrawDisc(const FVector2D& Centre, float Radius, const FLinearColor& TopColour, const FLinearColor& BottomColour)
+{
+	constexpr int32 NumSegments = 48;
+	TArray<FVector2D> Points;
+	for (int32 Index = 0; Index < NumSegments; ++Index)
+	{
+		const float Angle = 2.f * PI * Index / NumSegments;
+		Points.Add(Centre + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * Radius);
+	}
+	DrawConvexPolygon(Points, TopColour, BottomColour);
+}
+
+void AMobaPrototypeHUD::DrawRing(const FVector2D& Centre, float Radius, float Thickness, const FLinearColor& Colour)
+{
+	constexpr int32 NumSegments = 64;
+	for (int32 Index = 0; Index < NumSegments; ++Index)
+	{
+		const float A0 = 2.f * PI * Index / NumSegments;
+		const float A1 = 2.f * PI * (Index + 1) / NumSegments;
+		FCanvasLineItem Line(Centre + FVector2D(FMath::Cos(A0), FMath::Sin(A0)) * Radius,
+			Centre + FVector2D(FMath::Cos(A1), FMath::Sin(A1)) * Radius);
+		Line.SetColor(Colour);
+		Line.LineThickness = Thickness;
+		Line.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Line);
+	}
+}
+
 void AMobaPrototypeHUD::DrawHeroSelect(const AMobaPlayerController* PC)
 {
 	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
@@ -741,18 +873,70 @@ void AMobaPrototypeHUD::DrawHeroSelect(const AMobaPlayerController* PC)
 		return;
 	}
 
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.75f), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
-	DrawCentredText(FString::Printf(TEXT("PLAYER %d - CHOOSE YOUR HERO"), PC->GetLocalPlayerIndex() + 1),
-		FLinearColor::White, Canvas->ClipY * 0.08f, 2.f);
+	// Display font: loaded once, only if it has been imported (no warning when it hasn't).
+	if (!LoadedHeroSelectFont && !HeroSelectFont.IsNull())
+	{
+		LoadedHeroSelectFont = HeroSelectFont.Get();
+		if (!LoadedHeroSelectFont && FPackageName::DoesPackageExist(HeroSelectFont.ToSoftObjectPath().GetLongPackageName()))
+		{
+			LoadedHeroSelectFont = HeroSelectFont.LoadSynchronous();
+		}
+	}
 
-	const int32 NumCards = 4;
-	const float Margin = 20.f;
-	const float CardWidth = (Canvas->ClipX - Margin * (NumCards + 1)) / NumCards;
-	const float CardTop = Canvas->ClipY * 0.2f;
-	const float CardHeight = Canvas->ClipY * 0.6f;
-	const float LineHeight = 20.f;
+	// Animation clock in real seconds, so it runs even if the game is paused or slowed.
+	const float Now = GetWorld()->GetRealTimeSeconds();
+	const float DeltaSeconds = LastHeroSelectTime < 0.f ? 0.f : FMath::Clamp(Now - LastHeroSelectTime, 0.f, 0.1f);
+	LastHeroSelectTime = Now;
 
+	const int32 Selected = PC->GetSelectedHeroIndex();
+	if (Selected != LastSelectedHeroIndex)
+	{
+		LastSelectedHeroIndex = Selected;
+		HeroSelectedAt = Now;
+	}
+	const bool bLockedIn = PC->IsHeroLockedIn();
+	if (bLockedIn && !bWasLockedIn)
+	{
+		LockedInAt = Now;
+	}
+	bWasLockedIn = bLockedIn;
+
+	constexpr int32 NumCards = 4;
+	FLinearColor Wash = FLinearColor::Transparent;
 	for (int32 Index = 0; Index < NumCards; ++Index)
+	{
+		HeroCardFocus[Index] = FMath::FInterpTo(HeroCardFocus[Index], Index == Selected ? 1.f : 0.f, DeltaSeconds, 10.f);
+		if (const FLinearColor* Accent = HeroAccentColours.Find(static_cast<EHeroClass>(Index)))
+		{
+			Wash += *Accent * HeroCardFocus[Index];
+		}
+	}
+
+	// Background: dark, tinted from below by the chosen hero's colour.
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	DrawConvexPolygon({ FVector2D(0.f, 0.f), FVector2D(W, 0.f), FVector2D(W, H), FVector2D(0.f, H) },
+		FLinearColor(0.01f, 0.01f, 0.03f, 0.93f), FMath::Lerp(FLinearColor(0.02f, 0.02f, 0.04f, 0.93f), WithAlpha(Wash * 0.22f, 0.93f), 0.8f));
+
+	// Title: player label in their team colour, then the heading.
+	const ETeam Team = AMobaGameMode::GetTeamForPlayerIndex(PC->GetLocalPlayerIndex());
+	const FLinearColor TeamColour = Team == ETeam::Red ? EnemyStructureColour : OwnStructureColour;
+	DrawSelectText(FString::Printf(TEXT("PLAYER %d"), PC->GetLocalPlayerIndex() + 1), W * 0.5f, H * 0.065f,
+		FMath::RoundToInt(HeroSelectTitleFontSize * 0.45f), 1.f, TeamColour, true);
+	DrawSelectText(TEXT("CHOOSE YOUR HERO"), W * 0.5f, H * 0.11f, HeroSelectTitleFontSize, 1.f, FLinearColor::White, true);
+
+	// Card size: four in a row, at most 2.9 times as tall as they are wide.
+	const float SideMargin = W * 0.05f;
+	const float Gap = W * 0.03f;
+	const float CardWidth = FMath::Min((W - SideMargin * 2.f - Gap * (NumCards - 1)) / NumCards, H * 0.3f);
+	const float CardHeight = FMath::Min(CardWidth * 2.9f, H * 0.62f);
+	const float RowWidth = CardWidth * NumCards + Gap * (NumCards - 1);
+	const float CentreY = H * 0.2f + CardHeight * 0.5f;
+
+	// The chosen card is drawn last, so it grows over its neighbours.
+	TArray<int32> DrawOrder = { 0, 1, 2, 3 };
+	DrawOrder.Sort([this](int32 A, int32 B) { return HeroCardFocus[A] < HeroCardFocus[B]; });
+	for (const int32 Index : DrawOrder)
 	{
 		const TSubclassOf<AHero> HeroClass = GameMode->GetHeroClass(static_cast<EHeroClass>(Index));
 		const AHero* Hero = HeroClass ? HeroClass->GetDefaultObject<AHero>() : nullptr;
@@ -760,55 +944,184 @@ void AMobaPrototypeHUD::DrawHeroSelect(const AMobaPlayerController* PC)
 		{
 			continue;
 		}
+		const FVector2D Centre((W - RowWidth) * 0.5f + CardWidth * 0.5f + Index * (CardWidth + Gap), CentreY);
+		const float Pop = Index == Selected ? Now - HeroSelectedAt : -1.f;
+		DrawHeroCard(Hero, Index, Centre, FVector2D(CardWidth, CardHeight), HeroCardFocus[Index], Pop,
+			bLockedIn && Index == Selected, Now - LockedInAt);
+	}
 
-		const bool bSelected = Index == PC->GetSelectedHeroIndex();
-		const float X = Margin + Index * (CardWidth + Margin);
-		const FLinearColor CardColour = bSelected
-			? (PC->IsHeroLockedIn() ? FLinearColor(0.1f, 0.45f, 0.15f, 0.9f) : FLinearColor(0.35f, 0.3f, 0.05f, 0.9f))
-			: FLinearColor(0.12f, 0.12f, 0.15f, 0.9f);
-		DrawRect(CardColour, X, CardTop, CardWidth, CardHeight);
+	const FString Help = bLockedIn
+		? FString(TEXT("Waiting for the other player..."))
+		: FString(TEXT("1-4 or Up/Down: choose     Enter / Space: lock in     Gamepad: D-pad up/down, A"));
+	DrawSelectText(Help, W * 0.5f, CentreY + CardHeight * 0.5f + H * 0.06f, 14, 1.f, FLinearColor(0.6f, 0.6f, 0.65f), true);
+}
 
-		const FStatBlock& Base = Hero->GetBaseStats();
-		const FStatBlock& Growth = Hero->GetGrowthPerLevel();
-		const FLinearColor TitleColour = bSelected ? FLinearColor::Yellow : FLinearColor::White;
-		float Y = CardTop + 10.f;
-		const float TextX = X + 10.f;
+void AMobaPrototypeHUD::DrawHeroCard(const AHero* Hero, int32 Index, const FVector2D& Centre, const FVector2D& Size,
+	float Focus, float Pop, bool bLockedIn, float LockAge)
+{
+	const EHeroClass HeroClass = static_cast<EHeroClass>(Index);
+	const FLinearColor* AccentPtr = HeroAccentColours.Find(HeroClass);
+	const FLinearColor Accent = AccentPtr ? *AccentPtr : FLinearColor(0.9f, 0.72f, 0.35f);
+	const float W = Size.X;
+	const float H = Size.Y;
+	const float HalfW = W * 0.5f;
+	const float HalfH = H * 0.5f;
 
-		DrawText(FString::Printf(TEXT("%d. %s"), Index + 1, *UEnum::GetDisplayValueAsText(Hero->GetHeroClass()).ToString()),
-			TitleColour, TextX, Y, nullptr, 1.5f);
-		Y += LineHeight * 1.8f;
-		DrawText(Hero->HasRangedBasicAttack() ? TEXT("Ranged") : TEXT("Melee"), FLinearColor::Gray, TextX, Y);
-		Y += LineHeight * 1.5f;
+	// Selection animation, all from Pop (seconds since chosen): a springy bounce in size,
+	// a light sweep across the card and a ring bursting out of the portrait.
+	const bool bAnimating = Pop >= 0.f && Pop < HeroSelectAnimDuration;
+	const float Anim = bAnimating ? Pop / HeroSelectAnimDuration : 1.f;
+	const float Bounce = Pop >= 0.f ? 0.07f * FMath::Exp(-7.f * Pop) * FMath::Sin(16.f * Pop) : 0.f;
+	const float Scale = FMath::Lerp(HeroCardIdleScale, HeroCardSelectedScale, Focus) + Bounce;
+	const float Lift = -H * 0.03f * Focus;
+	const float Dim = FMath::Lerp(0.45f, 1.f, Focus);
 
-		DrawText(FString::Printf(TEXT("HP %.0f (+%.0f/lvl)"), Base.MaxHealth, Growth.MaxHealth), FLinearColor::White, TextX, Y);
-		Y += LineHeight;
-		DrawText(FString::Printf(TEXT("Attack %.0f   Power %.0f"), Base.AttackDamage, Base.AbilityPower), FLinearColor::White, TextX, Y);
-		Y += LineHeight;
-		DrawText(FString::Printf(TEXT("Armor %.0f   Speed %.0f"), Base.Armor, Base.MoveSpeed), FLinearColor::White, TextX, Y);
-		Y += LineHeight * 1.5f;
-
-		DrawText(Hero->GetPassiveDescription().ToString(), FLinearColor(0.6f, 0.85f, 1.f), TextX, Y);
-		Y += LineHeight * 1.5f;
-
-		const TCHAR* Keys[] = { TEXT("Q"), TEXT("W"), TEXT("E"), TEXT("R") };
-		for (int32 Slot = 0; Slot < Hero->GetNumAbilities() && Slot < 4; ++Slot)
+	// Card-space point (origin at the card's centre, before leaning) to screen.
+	const auto ToScreen = [&](const FVector2D& Local)
+	{
+		return Centre + FVector2D(Local.X - Local.Y * HeroCardSlant, Local.Y) * Scale + FVector2D(0.f, Lift);
+	};
+	const auto ToScreenAll = [&](const TArray<FVector2D>& Points)
+	{
+		TArray<FVector2D> Out;
+		for (const FVector2D& P : Points)
 		{
-			if (const UAbility* Ability = Hero->GetAbility(Slot))
-			{
-				DrawText(FString::Printf(TEXT("%s  %s"), Keys[Slot], *Ability->AbilityName.ToString()),
-					Ability->bIsUltimate ? FLinearColor(1.f, 0.6f, 0.2f) : FLinearColor::White, TextX, Y);
-				Y += LineHeight;
-			}
+			Out.Add(ToScreen(P));
 		}
+		return Out;
+	};
 
-		if (bSelected && PC->IsHeroLockedIn())
+	// Shape: a leaning card with its top-right and bottom-left corners cut off.
+	const float Cut = W * HeroCardCorner;
+	const TArray<FVector2D> LocalShape = {
+		FVector2D(-HalfW, -HalfH),
+		FVector2D(HalfW - Cut, -HalfH),
+		FVector2D(HalfW, -HalfH + Cut),
+		FVector2D(HalfW, HalfH),
+		FVector2D(-HalfW + Cut, HalfH),
+		FVector2D(-HalfW, HalfH - Cut),
+	};
+	const TArray<FVector2D> Shape = ToScreenAll(LocalShape);
+
+	// Glow (chosen card only), dark rim, border, body.
+	if (Focus > 0.01f)
+	{
+		const float Pulse = 0.85f + 0.15f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 3.f);
+		DrawConvexPolygon(OffsetConvexPolygon(Shape, 18.f), WithAlpha(Accent, 0.06f * Focus * Pulse), WithAlpha(Accent, 0.06f * Focus * Pulse));
+		DrawConvexPolygon(OffsetConvexPolygon(Shape, 11.f), WithAlpha(Accent, 0.12f * Focus * Pulse), WithAlpha(Accent, 0.12f * Focus * Pulse));
+		DrawConvexPolygon(OffsetConvexPolygon(Shape, 6.f), WithAlpha(Accent, 0.25f * Focus * Pulse), WithAlpha(Accent, 0.25f * Focus * Pulse));
+	}
+	DrawConvexPolygon(OffsetConvexPolygon(Shape, 4.5f), FLinearColor(0.f, 0.f, 0.f, 0.8f), FLinearColor(0.f, 0.f, 0.f, 0.8f));
+	const FLinearColor Border = FMath::Lerp(FLinearColor(0.35f, 0.35f, 0.4f), Accent, Focus);
+	DrawConvexPolygon(OffsetConvexPolygon(Shape, 3.f), WithAlpha(Border, 1.f), WithAlpha(Border * 0.45f, 1.f));
+	const FLinearColor BodyTop = FMath::Lerp(FLinearColor(0.07f, 0.07f, 0.1f, 0.97f), WithAlpha(Accent * 0.28f, 0.97f), 0.5f * Focus + 0.15f);
+	DrawConvexPolygon(Shape, BodyTop, FLinearColor(0.02f, 0.02f, 0.035f, 0.97f));
+
+	// Light sweep: a slanted bright band crossing the card from left to right.
+	if (bAnimating)
+	{
+		const FVector2D BandNormal(1.f, 0.45f);
+		const float Travel = FMath::Lerp(-HalfW - HalfH * 0.45f - W * 0.3f, HalfW + HalfH * 0.45f + W * 0.3f, FMath::InterpEaseOut(0.f, 1.f, Anim, 2.f));
+		const float BandHalf = W * 0.16f;
+		TArray<FVector2D> Band = ClipPolygonByLine(LocalShape, BandNormal, Travel + BandHalf);
+		Band = ClipPolygonByLine(Band, -BandNormal, -(Travel - BandHalf));
+		if (Band.Num() >= 3)
 		{
-			DrawText(TEXT("LOCKED IN"), FLinearColor::Green, TextX, CardTop + CardHeight - 30.f, nullptr, 1.3f);
+			const float Alpha = 0.28f * (1.f - Anim);
+			DrawConvexPolygon(ToScreenAll(Band), FLinearColor(1.f, 1.f, 1.f, Alpha), FLinearColor(1.f, 1.f, 1.f, Alpha * 0.3f));
 		}
 	}
 
-	const FString Help = PC->IsHeroLockedIn()
-		? FString(TEXT("Waiting for the other player..."))
-		: FString(TEXT("1-4 or Up/Down: choose     Enter / Space: lock in     Gamepad: D-pad up/down, A"));
-	DrawCentredText(Help, FLinearColor::Gray, CardTop + CardHeight + 20.f, 1.f);
+	// Hotkey number in the top-left corner.
+	DrawSelectText(FString::FromInt(Index + 1), ToScreen(FVector2D(-HalfW + W * 0.11f, -HalfH + H * 0.045f)).X,
+		ToScreen(FVector2D(-HalfW + W * 0.11f, -HalfH + H * 0.045f)).Y, 18, Scale, WithAlpha(Accent, 0.4f + 0.5f * Focus), true);
+
+	// Portrait: a coloured circle, the hero cut-out over it (bigger than the circle, so the head
+	// sticks out), lifted further out of the card when chosen.
+	const float Radius = W * 0.4f * Scale;
+	const FVector2D DiscCentre = ToScreen(FVector2D(0.f, -HalfH + H * 0.29f));
+	DrawDisc(DiscCentre, Radius, WithAlpha(Accent * 0.55f * Dim, 0.95f), WithAlpha(Accent * 0.12f * Dim, 0.95f));
+	DrawRing(DiscCentre, Radius, 2.f, WithAlpha(Accent, 0.4f + 0.5f * Focus));
+	if (bAnimating)
+	{
+		DrawRing(DiscCentre, Radius * (1.f + 0.7f * FMath::InterpEaseOut(0.f, 1.f, Anim, 2.f)), 3.f * (1.f - Anim) + 1.f, WithAlpha(Accent, 1.f - Anim));
+	}
+	if (const TObjectPtr<UTexture2D>* Portrait = HeroPortraits.Find(HeroClass); Portrait && *Portrait)
+	{
+		const float PortraitSize = Radius * 2.15f * (1.f + 0.08f * Focus + Bounce);
+		const FVector2D PortraitCentre = DiscCentre + FVector2D(0.f, -Radius * (0.04f + 0.08f * Focus));
+		DrawTexture(*Portrait, PortraitCentre.X - PortraitSize * 0.5f, PortraitCentre.Y - PortraitSize * 0.5f, PortraitSize, PortraitSize,
+			0.f, 0.f, 1.f, 1.f, FLinearColor(Dim, Dim, Dim, 1.f));
+	}
+
+	// Name in bold under the portrait, with a thin divider and a diamond under it.
+	const float NameLocalY = -HalfH + H * 0.29f + W * 0.4f + H * 0.07f;
+	const FVector2D NamePos = ToScreen(FVector2D(0.f, NameLocalY));
+	DrawSelectText(UEnum::GetDisplayValueAsText(Hero->GetHeroClass()).ToString().ToUpper(), NamePos.X, NamePos.Y,
+		HeroNameFontSize, Scale, FLinearColor(Dim, Dim, Dim, 1.f), true);
+	const float DividerLocalY = NameLocalY + H * 0.05f;
+	{
+		const FVector2D A = ToScreen(FVector2D(-HalfW * 0.6f, DividerLocalY));
+		const FVector2D B = ToScreen(FVector2D(HalfW * 0.6f, DividerLocalY));
+		FCanvasLineItem Line(A, B);
+		Line.SetColor(WithAlpha(Accent, 0.35f + 0.4f * Focus));
+		Line.LineThickness = 1.5f;
+		Line.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Line);
+		const FVector2D Mid = ToScreen(FVector2D(0.f, DividerLocalY));
+		DrawDiamond(Mid.X, Mid.Y, 5.f * Scale, WithAlpha(Accent, 0.6f + 0.4f * Focus));
+	}
+
+	// The four abilities: icon on the left, name beside it.
+	const float RowsTop = DividerLocalY + H * 0.03f;
+	const float RowsBottom = HalfH - H * 0.04f;
+	const float RowHeight = (RowsBottom - RowsTop) / 4.f;
+	const float IconSize = FMath::Min(RowHeight * 0.8f, W * 0.21f);
+	for (int32 Slot = 0; Slot < 4 && Slot < Hero->GetNumAbilities(); ++Slot)
+	{
+		const UAbility* Ability = Hero->GetAbility(Slot);
+		if (!Ability)
+		{
+			continue;
+		}
+		const float RowCentreY = RowsTop + RowHeight * (Slot + 0.5f);
+		const FVector2D IconCentre = ToScreen(FVector2D(-HalfW + W * 0.1f + IconSize * 0.5f, RowCentreY));
+		const float ScaledIcon = IconSize * Scale;
+		if (Ability->Icon)
+		{
+			DrawTexture(Ability->Icon, IconCentre.X - ScaledIcon * 0.5f, IconCentre.Y - ScaledIcon * 0.5f, ScaledIcon, ScaledIcon,
+				0.f, 0.f, 1.f, 1.f, FLinearColor(Dim, Dim, Dim, 1.f));
+		}
+		else
+		{
+			// No icon yet: a diamond in the hero's colour with the ability's first letter.
+			DrawDiamond(IconCentre.X, IconCentre.Y, ScaledIcon * 0.48f, WithAlpha(Accent * 0.5f * Dim, 1.f));
+			DrawSelectText(Ability->AbilityName.ToString().Left(1).ToUpper(), IconCentre.X, IconCentre.Y,
+				FMath::RoundToInt(IconSize * 0.42f), Scale, FLinearColor(Dim, Dim, Dim, 1.f), true);
+		}
+		const FLinearColor NameColour = Ability->bIsUltimate ? FLinearColor(1.f, 0.72f, 0.3f) : FLinearColor(0.92f, 0.92f, 0.95f);
+		const FVector2D NamePosition = ToScreen(FVector2D(-HalfW + W * 0.1f + IconSize + W * 0.06f, RowCentreY));
+		DrawSelectText(Ability->AbilityName.ToString(), NamePosition.X, NamePosition.Y, HeroAbilityFontSize, Scale,
+			NameColour * FLinearColor(Dim, Dim, Dim, 1.f), false);
+	}
+
+	// Locked in: a white flash over the card, then a green stamp that slams down over the portrait.
+	if (bLockedIn)
+	{
+		const float Flash = 0.55f * FMath::Exp(-8.f * LockAge);
+		if (Flash > 0.01f)
+		{
+			DrawConvexPolygon(Shape, FLinearColor(1.f, 1.f, 1.f, Flash), FLinearColor(1.f, 1.f, 1.f, Flash * 0.5f));
+		}
+		const float StampScale = Scale * (1.f + 0.9f * FMath::Exp(-14.f * LockAge));
+		const float StampAlpha = FMath::Clamp(LockAge * 8.f, 0.f, 1.f);
+		const float StampLocalY = -HalfH + H * 0.29f + W * 0.3f;
+		const float BandHalfH = H * 0.03f;
+		DrawConvexPolygon(ToScreenAll({
+				FVector2D(-HalfW, StampLocalY - BandHalfH), FVector2D(HalfW, StampLocalY - BandHalfH),
+				FVector2D(HalfW, StampLocalY + BandHalfH), FVector2D(-HalfW, StampLocalY + BandHalfH) }),
+			FLinearColor(0.f, 0.f, 0.f, 0.75f * StampAlpha), FLinearColor(0.f, 0.f, 0.f, 0.75f * StampAlpha));
+		const FVector2D StampPos = ToScreen(FVector2D(0.f, StampLocalY));
+		DrawSelectText(TEXT("LOCKED IN"), StampPos.X, StampPos.Y, 20, StampScale, FLinearColor(0.35f, 1.f, 0.45f, StampAlpha), true);
+	}
 }
