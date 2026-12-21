@@ -11,6 +11,9 @@ class UStaticMeshComponent;
 class UBoxComponent;
 class UTextRenderComponent;
 class UMaterialInterface;
+class UNiagaraSystem;
+class UNiagaraComponent;
+class AHero;
 
 /**
  * Base class for everything a team has to defend in the lane: towers and the core.
@@ -46,6 +49,11 @@ class UMaterialInterface;
  * Health ring: a solid arc just inside the range ring that shrinks as the
  * structure loses health, green on its own team's screens and red on the
  * other team's. Shown only while the structure is active (can be damaged).
+ *
+ * Healing: every living structure (active or not) heals heroes of its own team
+ * standing inside its range ring (never minions). Where rings overlap, only the
+ * nearest structure heals, so it never stacks. While a hero is being healed,
+ * small green plus signs float up from them (NS_TowerHeal).
  */
 UCLASS(Abstract)
 class ALLEYLOCK_API AStructure : public AActor, public IDamageable
@@ -264,6 +272,24 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<UStaticMeshComponent> EnemyHealthRing;
 
+	// ---- Healing ----
+
+	/** Heal heroes of this structure's team inside its range ring (AttackRange). Works whether or not it is active. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Healing")
+	bool bHealsAllies = true;
+
+	/** Share of the hero's max health restored per second, in percent (4 = a 600 HP hero gets 24 HP/s). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Healing", meta = (ClampMin = "0", EditCondition = "bHealsAllies"))
+	float HealPercentPerSecond = 4.f;
+
+	/** Seconds between heal ticks (smaller = smoother, same total). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Healing", meta = (ClampMin = "0.05", EditCondition = "bHealsAllies"))
+	float HealInterval = 0.25f;
+
+	/** Plays on a hero while it is being healed (green plus signs floating up). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Healing", meta = (EditCondition = "bHealsAllies"))
+	TObjectPtr<UNiagaraSystem> HealEffect;
+
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
@@ -298,6 +324,20 @@ private:
 	void UpdateHealthRings();
 
 	FVector GetLaserStart() const;
+
+	/** Runs every HealInterval: heals the friendly heroes this structure looks after and keeps their effects on/off. */
+	void HealAllies();
+
+	/** True if this structure should heal the hero now: same team, alive, hurt, in range, and no nearer friendly structure has it in range. */
+	bool ShouldHeal(const AHero* Hero) const;
+
+	/** Turns the plus-sign effect on a hero on or off. Off lets the particles already in the air finish. */
+	void SetHealEffect(AHero* Hero, bool bOn);
+
+	/** The plus-sign effect this structure started on each hero it is healing. */
+	TMap<TWeakObjectPtr<AHero>, TWeakObjectPtr<UNiagaraComponent>> HealEffects;
+
+	FTimerHandle HealTimer;
 
 	TWeakObjectPtr<AActor> CurrentTarget;
 	FTimerHandle AttackTimer;

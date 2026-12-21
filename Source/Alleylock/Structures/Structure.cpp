@@ -9,6 +9,10 @@
 #include "Engine/World.h"
 #include "Game/MobaGameMode.h"
 #include "Characters/MobaCharacter.h"
+#include "Characters/Hero.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "Core/MobaQuery.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -80,6 +84,11 @@ AStructure::AStructure()
 	{
 		RangeRingMaterial = RingMat.Object;
 	}
+	static ConstructorHelpers::FObjectFinder<UNiagaraSystem> HealFX(TEXT("/Game/Structures/VFX/NS_TowerHeal.NS_TowerHeal"));
+	if (HealFX.Succeeded())
+	{
+		HealEffect = HealFX.Object;
+	}
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> HealthMat(TEXT("/Game/Structures/VFX/M_TowerHealthRing.M_TowerHealthRing"));
 	if (HealthMat.Succeeded())
 	{
@@ -133,6 +142,10 @@ void AStructure::BeginPlay()
 		GetWorldTimerManager().SetTimer(AttackTimer, this, &AStructure::TryAttack, AttackInterval, /*bLoop=*/true);
 		GetWorldTimerManager().SetTimer(OrbTimer, this, &AStructure::UpdateOrbs, OrbUpdateInterval, /*bLoop=*/true);
 	}
+	if (bHealsAllies)
+	{
+		GetWorldTimerManager().SetTimer(HealTimer, this, &AStructure::HealAllies, HealInterval, /*bLoop=*/true);
+	}
 }
 
 void AStructure::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -140,6 +153,13 @@ void AStructure::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	ATowerLaser::ClearPerViewer(GetWorld(), FriendlyOrb, EnemyOrb);
 	ATowerLaser::ClearPerViewer(GetWorld(), FriendlyRing, EnemyRing);
 	ATowerLaser::ClearPerViewer(GetWorld(), FriendlyHealthRing, EnemyHealthRing);
+	TArray<TWeakObjectPtr<AHero>> Healed;
+	HealEffects.GetKeys(Healed);
+	for (const TWeakObjectPtr<AHero>& Hero : Healed)
+	{
+		SetHealEffect(Hero.Get(), false);
+	}
+	HealEffects.Empty();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -293,6 +313,98 @@ void AStructure::UpdateHealthRings()
 		Material->SetScalarParameterValue(TEXT("Outer"), Outer);
 		Material->SetScalarParameterValue(TEXT("EmptyAlpha"), HealthRingEmptyAlpha);
 		Material->SetScalarParameterValue(TEXT("Alpha"), 1.f);
+	}
+}
+
+// ---------------------------------------------------------------- Healing
+
+bool AStructure::ShouldHeal(const AHero* Hero) const
+{
+	if (!Hero || Hero->IsHidden() || !Hero->IsAlive() || Hero->GetTeam() != Team)
+	{
+		return false;
+	}
+	const UHealthComponent* HeroHealth = Hero->GetHealthComponent();
+	if (!HeroHealth || HeroHealth->GetHealth() >= HeroHealth->GetMaxHealth())
+	{
+		return false; // full health: nothing to heal, so no effect either
+	}
+
+	const float MyDistSq = FVector::DistSquared2D(GetActorLocation(), Hero->GetActorLocation());
+	if (MyDistSq > FMath::Square(AttackRange))
+	{
+		return false;
+	}
+
+	// Where two friendly rings overlap, only the nearer structure heals, so healing never stacks.
+	for (TActorIterator<AStructure> It(GetWorld()); It; ++It)
+	{
+		const AStructure* Other = *It;
+		if (Other == this || Other->Team != Team || !Other->IsAlive() || !Other->bHealsAllies)
+		{
+			continue;
+		}
+		const float OtherDistSq = FVector::DistSquared2D(Other->GetActorLocation(), Hero->GetActorLocation());
+		if (OtherDistSq <= FMath::Square(Other->AttackRange) && OtherDistSq < MyDistSq)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void AStructure::HealAllies()
+{
+	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	const bool bPlaying = IsAlive() && (!GameMode || GameMode->IsMatchInProgress());
+
+	for (TActorIterator<AHero> It(GetWorld()); It; ++It)
+	{
+		AHero* Hero = *It;
+		const bool bHeal = bPlaying && ShouldHeal(Hero);
+		if (bHeal)
+		{
+			UHealthComponent* HeroHealth = Hero->GetHealthComponent();
+			HeroHealth->Heal(HeroHealth->GetMaxHealth() * HealPercentPerSecond / 100.f * HealInterval);
+		}
+		SetHealEffect(Hero, bHeal);
+	}
+
+	// Forget heroes that no longer exist.
+	for (auto Entry = HealEffects.CreateIterator(); Entry; ++Entry)
+	{
+		if (!Entry.Key().IsValid())
+		{
+			Entry.RemoveCurrent();
+		}
+	}
+}
+
+void AStructure::SetHealEffect(AHero* Hero, bool bOn)
+{
+	if (!Hero)
+	{
+		return;
+	}
+	TWeakObjectPtr<UNiagaraComponent>* Existing = HealEffects.Find(Hero);
+	if (bOn)
+	{
+		if (!HealEffect || (Existing && Existing->IsValid() && (*Existing)->IsActive()))
+		{
+			return; // already playing
+		}
+		// Attached at the capsule centre, so the plus signs rise around the hero's body and follow them.
+		UNiagaraComponent* Effect = UNiagaraFunctionLibrary::SpawnSystemAttached(HealEffect, Hero->GetRootComponent(), NAME_None,
+			FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, /*bAutoDestroy=*/true);
+		HealEffects.Add(Hero, Effect);
+	}
+	else if (Existing)
+	{
+		if (UNiagaraComponent* Effect = Existing->Get())
+		{
+			Effect->Deactivate(); // stops new plus signs; the ones in the air finish, then it removes itself
+		}
+		HealEffects.Remove(Hero);
 	}
 }
 
@@ -517,6 +629,16 @@ void AStructure::HandleDestroyed(AActor* Killer)
 	GetWorldTimerManager().ClearTimer(AttackTimer); // destroyed towers stop shooting
 	GetWorldTimerManager().ClearTimer(OrbTimer);
 	CurrentTarget.Reset();
+
+	// A destroyed structure stops healing; a nearer living one takes over on its next tick.
+	GetWorldTimerManager().ClearTimer(HealTimer);
+	TArray<TWeakObjectPtr<AHero>> Healed;
+	HealEffects.GetKeys(Healed);
+	for (const TWeakObjectPtr<AHero>& Hero : Healed)
+	{
+		SetHealEffect(Hero.Get(), false);
+	}
+	HealEffects.Empty();
 }
 
 void AStructure::UpdateHealthText()
