@@ -50,6 +50,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Movement")
 	float RepathInterval = 0.1f;
 
+	/** A move click this close (cm) to walkable ground walks to the nearest walkable spot (e.g. clicks inside a tower's footprint). */
+	UPROPERTY(EditAnywhere, Category = "Movement")
+	FVector ClickSnapExtent = FVector(400.f, 400.f, 250.f);
+
 private:
 	void OnRightClickPressed();
 	void OnRightClickHeld();

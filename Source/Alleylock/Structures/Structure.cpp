@@ -16,6 +16,7 @@
 #include "Core/MobaQuery.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "NavigationSystem.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 #include "VFX/TowerLaser.h"
@@ -502,6 +503,25 @@ void AStructure::PlaceBlocker()
 	FVector Location = GetActorLocation();
 	Location.Z = FloorZ + HalfSize.Z;
 	Blocker->SetWorldLocation(Location);
+}
+
+FVector AStructure::GetApproachPoint(const FVector& From, float WalkerRadius) const
+{
+	// Just outside the footprint, on the side facing From.
+	const FVector Centre = GetActorLocation();
+	FVector Away = From - Centre;
+	Away.Z = 0.f;
+	Away = Away.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+	FVector Point = Centre + Away * (GetSimpleCollisionRadius() + WalkerRadius + ApproachPadding);
+	Point.Z = FloorZ;
+
+	const UNavigationSystemV1* NavSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	FNavLocation OnNavMesh;
+	if (NavSystem && NavSystem->ProjectPointToNavigation(Point, OnNavMesh, ApproachSearchExtent))
+	{
+		return OnNavMesh.Location;
+	}
+	return Point;
 }
 
 void AStructure::GetSimpleCollisionCylinder(float& CollisionRadius, float& CollisionHalfHeight) const

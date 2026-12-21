@@ -84,6 +84,13 @@ public:
 	/** The invisible box at the base that takes the hits. Homing shots aim at it rather than the actor origin (the core's model floats high above it). */
 	UBoxComponent* GetHitBox() const { return Blocker; }
 
+	/**
+	 * A walkable spot just outside the hit box, on the side facing From. The hit box cuts a hole in the
+	 * nav mesh, so a path to the structure's centre fails: heroes and minions walk here instead.
+	 * WalkerRadius is the walker's own radius, so it ends up with its edge just clear of the box.
+	 */
+	FVector GetApproachPoint(const FVector& From, float WalkerRadius) const;
+
 	UFUNCTION(BlueprintPure, Category = "Structure")
 	UHealthComponent* GetHealthComponent() const { return HealthComponent; }
 
@@ -132,6 +139,14 @@ protected:
 	/** Added to each side of the box's footprint (which is sized from the mesh). Negative shrinks it. */
 	UPROPERTY(EditAnywhere, Category = "Structure|Collision")
 	float BlockerPadding = 0.f;
+
+	/** Extra gap (cm) past the hit box when picking a walkable spot next to it (GetApproachPoint). */
+	UPROPERTY(EditAnywhere, Category = "Structure|Collision", meta = (ClampMin = "0"))
+	float ApproachPadding = 50.f;
+
+	/** How far (cm) around that spot to look for walkable ground. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Collision")
+	FVector ApproachSearchExtent = FVector(300.f, 300.f, 500.f);
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UBoxComponent> Blocker;

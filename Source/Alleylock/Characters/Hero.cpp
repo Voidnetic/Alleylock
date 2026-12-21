@@ -20,6 +20,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Structures/Structure.h"
 #include "UObject/ConstructorHelpers.h"
 
 AHero::AHero()
@@ -320,7 +321,17 @@ void AHero::UpdateBasicAttack()
 		bChasingAttackTarget = true;
 		if (MyController && Now - LastChaseTime > 0.25)
 		{
-			UAIBlueprintHelperLibrary::SimpleMoveToActor(MyController, Target);
+			// A structure's centre sits in a hole in the nav mesh (its hit box), so a path to it fails:
+			// walk to a spot just outside it instead.
+			if (const AStructure* Structure = Cast<AStructure>(Target))
+			{
+				UAIBlueprintHelperLibrary::SimpleMoveToLocation(MyController,
+					Structure->GetApproachPoint(GetActorLocation(), GetCapsuleComponent()->GetScaledCapsuleRadius()));
+			}
+			else
+			{
+				UAIBlueprintHelperLibrary::SimpleMoveToActor(MyController, Target);
+			}
 			LastChaseTime = Now;
 		}
 		return;

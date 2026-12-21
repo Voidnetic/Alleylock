@@ -56,9 +56,11 @@ void AMinionAIController::MoveTowards(AActor* Goal, const AMinion* MyMinion)
 	// A structure's hit box cuts a hole in the nav mesh, so its centre can be too far from walkable ground
 	// for the path search to find. Then walk to the nearest walkable spot on our side of it instead;
 	// Think() stops the minion as soon as it is in attack range.
-	if (Result == EPathFollowingRequestResult::Failed && Goal->IsA<AStructure>())
+	const AStructure* GoalStructure = Cast<AStructure>(Goal);
+	if (Result == EPathFollowingRequestResult::Failed && GoalStructure)
 	{
-		Result = MoveToLocation(GetReachablePointNear(Goal, MyMinion), /*AcceptanceRadius=*/10.f,
+		const FVector Approach = GoalStructure->GetApproachPoint(MyMinion->GetActorLocation(), MyMinion->GetSimpleCollisionRadius());
+		Result = MoveToLocation(Approach, /*AcceptanceRadius=*/10.f,
 			/*bStopOnOverlap=*/true, /*bUsePathfinding=*/true, /*bProjectDestinationToNavigation=*/false,
 			/*bCanStrafe=*/false);
 	}
@@ -76,25 +78,6 @@ void AMinionAIController::MoveTowards(AActor* Goal, const AMinion* MyMinion)
 			NavSystem && NavSystem->GetDefaultNavDataInstance() ? TEXT("yes") : TEXT("no"),
 			bOnNavMesh ? TEXT("yes") : TEXT("no"));
 	}
-}
-
-FVector AMinionAIController::GetReachablePointNear(const AActor* Goal, const AMinion* MyMinion) const
-{
-	// Just outside the goal's footprint, on the side facing the minion.
-	const FVector GoalLocation = Goal->GetActorLocation();
-	FVector Away = MyMinion->GetActorLocation() - GoalLocation;
-	Away.Z = 0.f;
-	Away = Away.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
-	const float Offset = Goal->GetSimpleCollisionRadius() + MyMinion->GetSimpleCollisionRadius() + GoalSearchPadding;
-	const FVector Point = GoalLocation + Away * Offset;
-
-	const UNavigationSystemV1* NavSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
-	FNavLocation OnNavMesh;
-	if (NavSystem && NavSystem->ProjectPointToNavigation(Point, OnNavMesh, GoalSearchExtent))
-	{
-		return OnNavMesh.Location;
-	}
-	return Point;
 }
 
 bool AMinionAIController::IsStillValidTarget(const AMinion* MyMinion, const AActor* Candidate) const
