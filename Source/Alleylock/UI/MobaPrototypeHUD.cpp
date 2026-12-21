@@ -281,13 +281,14 @@ TArray<FVector2D> AMobaPrototypeHUD::MakeBarShape(float Left, float Top, const F
 	const float Scale = HealthBarSize.Y > 0.f ? Size.Y / HealthBarSize.Y : 1.f;
 	const float Tip = HealthBarTipLength * Scale;
 	const float Slant = HealthBarSlant * Scale;
-	// Pentagon, clockwise: left point, top edge, slanted right end, bottom edge.
+	// Pentagon, clockwise: slanted left end, top edge, point on the right (toward the
+	// middle of the screen), bottom edge. Left is the top-left corner; the point sits at Left + Size.X + Tip.
 	return {
-		FVector2D(Left - Grow * 1.6f, Top + Size.Y * 0.5f),
-		FVector2D(Left + Tip, Top - Grow),
-		FVector2D(Left + Tip + Size.X + Grow * 1.3f, Top - Grow),
-		FVector2D(Left + Tip + Size.X - Slant + Grow * 0.3f, Top + Size.Y + Grow),
-		FVector2D(Left + Tip, Top + Size.Y + Grow),
+		FVector2D(Left - Grow * 1.3f, Top - Grow),
+		FVector2D(Left + Size.X, Top - Grow),
+		FVector2D(Left + Size.X + Tip + Grow * 1.6f, Top + Size.Y * 0.5f),
+		FVector2D(Left + Size.X, Top + Size.Y + Grow),
+		FVector2D(Left + Slant - Grow * 0.3f, Top + Size.Y + Grow),
 	};
 }
 
@@ -382,7 +383,8 @@ void AMobaPrototypeHUD::DrawPlayerBars(const AHero* Hero, const AMobaPlayerState
 	}
 
 	// Layout, bottom-left of this player's part of the screen, from the bottom up: XP, health, mana.
-	// Left is where the point of each bar sits; the margin leaves room for its border.
+	// Left is the outer (slanted) end of each bar; the point faces the middle of the screen.
+	// The margin leaves room for the border.
 	const FVector2D SmallSize(HealthBarSize.X, ResourceBarHeight);
 	const float SmallBorder = HealthBarBorderThickness * 0.66f;
 	const float Left = PlayerBarsMargin.X;
@@ -390,13 +392,14 @@ void AMobaPrototypeHUD::DrawPlayerBars(const AHero* Hero, const AMobaPlayerState
 	const float HealthTop = XPTop - PlayerBarGap - HealthBarSize.Y;
 	const float ManaTop = HealthTop - PlayerBarGap - SmallSize.Y;
 
-	// Where a fraction of a bar ends on screen: from the point to the far right corner.
+	// Where a fraction of a bar ends on screen: fills from the outer end toward the point.
 	const auto XAt = [Left](const FVector2D& Size, float Tip, float BarFraction)
 	{
-		return FMath::Lerp(Left - 1.f, Left + Tip + Size.X, BarFraction); // a hair left of the point, so a full bar is fully covered
+		return FMath::Lerp(Left, Left + Size.X + Tip + 1.f, BarFraction); // a hair past the point, so a full bar is fully covered
 	};
 	const float SmallTip = HealthBarTipLength * (HealthBarSize.Y > 0.f ? SmallSize.Y / HealthBarSize.Y : 1.f);
-	const float ValueX = Left + HealthBarTipLength + HealthBarSize.X + HealthBarBorderThickness * 1.3f + BarValueGap;
+	// All three numbers line up just past the health bar's point.
+	const float ValueX = Left + HealthBarSize.X + HealthBarTipLength + HealthBarBorderThickness * 1.6f + BarValueGap;
 
 	// A thin bar with a plain fill (mana, XP).
 	const auto DrawSmallBar = [&](float Top, float BarFraction, const FLinearColor& Colour, const FString& Value)
@@ -449,8 +452,8 @@ void AMobaPrototypeHUD::DrawPlayerBars(const AHero* Hero, const AMobaPlayerState
 	// Tick marks across the filled part, every HealthPerTick HP (skipped on the pointed and slanted ends).
 	if (HealthPerTick > 0.f)
 	{
-		const float StraightLeft = Left + HealthBarTipLength;
-		const float StraightRight = Left + HealthBarTipLength + HealthBarSize.X - HealthBarSlant;
+		const float StraightLeft = Left + HealthBarSlant;
+		const float StraightRight = Left + HealthBarSize.X;
 		for (float TickHealth = HealthPerTick; TickHealth < Health->GetHealth(); TickHealth += HealthPerTick)
 		{
 			const float X = HealthX(TickHealth / MaxHealth);

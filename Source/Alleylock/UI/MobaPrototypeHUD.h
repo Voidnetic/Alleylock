@@ -72,11 +72,11 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars")
 	FVector2D PlayerBarsMargin = FVector2D(40.f, 34.f);
 
-	/** How far the pointed left end of the health bar sticks out (pixels); thinner bars scale it down. */
+	/** How far the point on the right end of the health bar sticks out (pixels); thinner bars scale it down. */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars", meta = (ClampMin = "0"))
 	float HealthBarTipLength = 22.f;
 
-	/** How far the right end of the health bar is cut at an angle (pixels); thinner bars scale it down. */
+	/** How far the left (outer) end of the health bar is cut at an angle (pixels); thinner bars scale it down. */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars", meta = (ClampMin = "0"))
 	float HealthBarSlant = 16.f;
 
@@ -176,7 +176,7 @@ private:
 	void DrawPlayerBars(const class AHero* Hero, const AMobaPlayerState* MobaPlayerState);
 
 	/**
-	 * A bar's outline: pointed on the left, cut at an angle on the right. The point and the cut
+	 * A bar's outline: cut at an angle on the outer (left) end, pointed on the right, toward the middle of the screen. The point and the cut
 	 * scale with the bar's height. Grow widens it on every side (for the border).
 	 */
 	TArray<FVector2D> MakeBarShape(float Left, float Top, const FVector2D& Size, float Grow) const;
