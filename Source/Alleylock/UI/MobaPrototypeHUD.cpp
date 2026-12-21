@@ -11,6 +11,7 @@
 #include "EngineUtils.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "GlobalRenderResources.h"
 #include "Game/MobaGameMode.h"
 #include "Game/MobaGameState.h"
 #include "Player/HeroBotController.h"
@@ -67,6 +68,7 @@ void AMobaPrototypeHUD::DrawHUD()
 	{
 		DrawAimPreview(PC, Hero);
 		DrawAbilityBar(Hero);
+		DrawHealthBar(Hero);
 	}
 
 	DrawMatchStatus(PC);
@@ -228,6 +230,175 @@ void AMobaPrototypeHUD::DrawAbilityBar(const AHero* Hero)
 				: FLinearColor(1.f, 1.f, 1.f, 0.15f);
 			DrawDiamond(FirstX + (Rank - 1) * Spacing, DiamondY, RankDiamondRadius, Colour);
 		}
+	}
+}
+
+namespace
+{
+	/** Cuts a convex polygon with a vertical line, keeping the part left of X (bKeepLeft) or right of it. */
+	TArray<FVector2D> ClipPolygonAtX(const TArray<FVector2D>& In, float X, bool bKeepLeft)
+	{
+		TArray<FVector2D> Out;
+		const auto Inside = [X, bKeepLeft](const FVector2D& P) { return bKeepLeft ? P.X <= X : P.X >= X; };
+		for (int32 Index = 0; Index < In.Num(); ++Index)
+		{
+			const FVector2D& A = In[Index];
+			const FVector2D& B = In[(Index + 1) % In.Num()];
+			if (Inside(A))
+			{
+				Out.Add(A);
+			}
+			if (Inside(A) != Inside(B))
+			{
+				const float T = (X - A.X) / (B.X - A.X);
+				Out.Add(FMath::Lerp(A, B, T));
+			}
+		}
+		return Out;
+	}
+
+	/** The part of a convex polygon between two x positions. */
+	TArray<FVector2D> ClipPolygonBetweenX(const TArray<FVector2D>& In, float MinX, float MaxX)
+	{
+		return ClipPolygonAtX(ClipPolygonAtX(In, MaxX, true), MinX, false);
+	}
+}
+
+TArray<FVector2D> AMobaPrototypeHUD::MakeHealthBarShape(float Left, float Top, float Grow) const
+{
+	const float Width = HealthBarSize.X;
+	const float Height = HealthBarSize.Y;
+	// Pentagon, clockwise: left point, top edge, slanted right end, bottom edge.
+	return {
+		FVector2D(Left - Grow * 1.6f, Top + Height * 0.5f),
+		FVector2D(Left + HealthBarTipLength, Top - Grow),
+		FVector2D(Left + HealthBarTipLength + Width + Grow * 1.3f, Top - Grow),
+		FVector2D(Left + HealthBarTipLength + Width - HealthBarSlant + Grow * 0.3f, Top + Height + Grow),
+		FVector2D(Left + HealthBarTipLength, Top + Height + Grow),
+	};
+}
+
+void AMobaPrototypeHUD::DrawConvexPolygon(const TArray<FVector2D>& Points, const FLinearColor& TopColour, const FLinearColor& BottomColour)
+{
+	if (Points.Num() < 3)
+	{
+		return;
+	}
+	float MinY = Points[0].Y;
+	float MaxY = Points[0].Y;
+	for (const FVector2D& P : Points)
+	{
+		MinY = FMath::Min(MinY, P.Y);
+		MaxY = FMath::Max(MaxY, P.Y);
+	}
+	const auto ColourAt = [&](const FVector2D& P)
+	{
+		const float Alpha = MaxY > MinY ? (P.Y - MinY) / (MaxY - MinY) : 0.f;
+		return FMath::Lerp(TopColour, BottomColour, Alpha);
+	};
+
+	// Convex, so a fan of triangles from the first point covers it.
+	TArray<FCanvasUVTri> Triangles;
+	for (int32 Index = 1; Index + 1 < Points.Num(); ++Index)
+	{
+		FCanvasUVTri& Tri = Triangles.AddDefaulted_GetRef();
+		Tri.V0_Pos = Points[0];
+		Tri.V1_Pos = Points[Index];
+		Tri.V2_Pos = Points[Index + 1];
+		Tri.V0_Color = ColourAt(Tri.V0_Pos);
+		Tri.V1_Color = ColourAt(Tri.V1_Pos);
+		Tri.V2_Color = ColourAt(Tri.V2_Pos);
+	}
+	FCanvasTriangleItem Item(Triangles, GWhiteTexture);
+	Item.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Item);
+}
+
+void AMobaPrototypeHUD::DrawHealthBar(const AHero* Hero)
+{
+	const UHealthComponent* Health = Hero->GetHealthComponent();
+	const float MaxHealth = FMath::Max(Health->GetMaxHealth(), 1.f);
+	const float Fraction = FMath::Clamp(Health->GetHealth() / MaxHealth, 0.f, 1.f);
+	const float ShieldFraction = FMath::Clamp(Hero->GetStatusComponent()->GetShield() / MaxHealth, 0.f, 1.f);
+
+	// "Just lost" trail: jumps up with healing, holds after damage, then drains.
+	const float DeltaSeconds = GetWorld()->GetDeltaSeconds();
+	if (Fraction >= HealthTrailFraction)
+	{
+		HealthTrailFraction = Fraction;
+		HealthTrailHoldTime = 0.4f;
+	}
+	else if (HealthTrailHoldTime > 0.f)
+	{
+		HealthTrailHoldTime -= DeltaSeconds;
+	}
+	else
+	{
+		HealthTrailFraction = FMath::FInterpConstantTo(HealthTrailFraction, Fraction, DeltaSeconds, 0.6f);
+	}
+
+	// Bottom-right of this player's part of the screen. The whole shape (tip included) fits inside the margin.
+	const float Width = HealthBarSize.X;
+	const float Height = HealthBarSize.Y;
+	const float Left = Canvas->ClipX - HealthBarMargin.X - Width - HealthBarTipLength;
+	const float Top = Canvas->ClipY - HealthBarMargin.Y - Height;
+	const float FillStart = Left - 1.f; // a hair left of the tip, so a full bar is fully covered
+	const float FillEnd = Left + HealthBarTipLength + Width;
+	const auto XAt = [&](float BarFraction) { return FMath::Lerp(FillStart, FillEnd, BarFraction); };
+
+	// Border, pulsing red while health is low. A dark outer rim makes it readable on any floor.
+	FLinearColor Border = HealthBarBorderColour;
+	if (Fraction > 0.f && Fraction < HealthLowWarningFraction)
+	{
+		const float Pulse = 0.5f + 0.5f * FMath::Sin(GetWorld()->GetTimeSeconds() * 8.f);
+		Border = FMath::Lerp(HealthBarBorderColour, FLinearColor(1.f, 0.15f, 0.1f), Pulse);
+	}
+	const float B = HealthBarBorderThickness;
+	DrawConvexPolygon(MakeHealthBarShape(Left, Top, B + 1.5f), FLinearColor(0.f, 0.f, 0.f, 0.7f), FLinearColor(0.f, 0.f, 0.f, 0.7f));
+	DrawConvexPolygon(MakeHealthBarShape(Left, Top, B), Border, Border * 0.55f);
+
+	// Inside: dark background, then trail, health and shield.
+	const TArray<FVector2D> Shape = MakeHealthBarShape(Left, Top, 0.f);
+	DrawConvexPolygon(Shape, HealthBarBackgroundColour, HealthBarBackgroundColour);
+
+	if (HealthTrailFraction > Fraction)
+	{
+		DrawConvexPolygon(ClipPolygonBetweenX(Shape, XAt(Fraction), XAt(HealthTrailFraction)), HealthTrailColour, HealthTrailColour * 0.8f);
+	}
+
+	const FLinearColor Fill = FMath::Lerp(HealthLowColour, HealthHighColour, Fraction);
+	// Lighter top, darker bottom, so the bar looks rounded.
+	DrawConvexPolygon(ClipPolygonAtX(Shape, XAt(Fraction), true), FMath::Lerp(Fill, FLinearColor::White, 0.35f), Fill * 0.6f);
+
+	if (ShieldFraction > 0.f)
+	{
+		const float ShieldEnd = FMath::Min(Fraction + ShieldFraction, 1.f);
+		DrawConvexPolygon(ClipPolygonBetweenX(Shape, XAt(Fraction), XAt(ShieldEnd)), HealthShieldColour, HealthShieldColour * 0.7f);
+	}
+
+	// Tick marks across the filled part, every HealthPerTick HP (skipped on the pointed and slanted ends).
+	if (HealthPerTick > 0.f)
+	{
+		const float StraightLeft = Left + HealthBarTipLength;
+		const float StraightRight = FillEnd - HealthBarSlant;
+		for (float TickHealth = HealthPerTick; TickHealth < Health->GetHealth(); TickHealth += HealthPerTick)
+		{
+			const float X = XAt(TickHealth / MaxHealth);
+			if (X > StraightLeft && X < StraightRight)
+			{
+				const bool bMajor = FMath::IsNearlyZero(FMath::Fmod(TickHealth, HealthPerTick * 10.f));
+				DrawLine(X, Top + (bMajor ? 0.f : Height * 0.45f), X, Top + Height, FLinearColor(0.f, 0.f, 0.f, 0.55f), bMajor ? 2.f : 1.f);
+			}
+		}
+	}
+
+	if (bShowHealthNumbers)
+	{
+		const FString Text = FString::Printf(TEXT("%.0f / %.0f"), Health->GetHealth(), Health->GetMaxHealth());
+		float TextWidth = 0.f;
+		float TextHeight = 0.f;
+		GetTextSize(Text, TextWidth, TextHeight);
+		DrawText(Text, FLinearColor::White, Left + HealthBarTipLength + (Width - HealthBarSlant - TextWidth) * 0.5f, Top + (Height - TextHeight) * 0.5f);
 	}
 }
 
