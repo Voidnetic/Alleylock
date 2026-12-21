@@ -114,9 +114,9 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure", meta = (ClampMin = "0"))
 	float Armor = 0.f;
 
-	/** Show "HP / max" above the structure (placeholder until the real health bars). */
+	/** Show "HP / max" above the structure. Off by default: the health ring replaced it. */
 	UPROPERTY(EditAnywhere, Category = "Structure|Debug")
-	bool bShowHealthText = true;
+	bool bShowHealthText = false;
 
 	/** How high above the actor's origin the health text floats (cm). */
 	UPROPERTY(EditAnywhere, Category = "Structure|Debug")
@@ -262,7 +262,7 @@ protected:
 
 	/** Opacity of the lost-health part of the circle (0 = not drawn at all). */
 	UPROPERTY(EditAnywhere, Category = "Structure|Health Ring", meta = (ClampMin = "0", ClampMax = "1"))
-	float HealthRingEmptyAlpha = 0.15f;
+	float HealthRingEmptyAlpha = 0.f;
 
 	/** The health ring in the colour this structure's own team sees (green). */
 	UPROPERTY(VisibleAnywhere, Category = "Components")
