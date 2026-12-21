@@ -21,6 +21,7 @@ struct FInputActionValue;
  * Hero select (start of each match):
  *     1-4 or Up/Down arrows, D-pad up/down   choose a hero
  *     Enter / Space, gamepad A               lock in
+ *     Mouse: hover a card to choose it, left-click to lock in (handled by the HUD, which knows where the cards are)
  *
  * Abilities: hold the key to see the range and where it will land, release to cast.
  *
@@ -100,6 +101,9 @@ public:
 
 	/** Card highlighted on the hero select screen (an EHeroClass value: 0 Tank, 1 Fighter, 2 Mage, 3 Assassin). */
 	int32 GetSelectedHeroIndex() const { return SelectedHeroIndex; }
+
+	/** Highlights a card (e.g. the one under the mouse). Ignored after locking in or outside 0-3. */
+	void SelectHero(int32 Index);
 
 	// ---- Shop ----
 

@@ -223,6 +223,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select", meta = (ClampMin = "0.1"))
 	float HeroCardSelectedScale = 1.04f;
 
+	/** Largest ability icon on a card, as a fraction of the card's width (rows that are too short make it smaller). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select", meta = (ClampMin = "0.05", ClampMax = "0.6"))
+	float HeroAbilityIconWidth = 0.3f;
+
 	/** Length of the selection animation (bounce, light sweep, ring burst), in seconds. */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select", meta = (ClampMin = "0.05"))
 	float HeroSelectAnimDuration = 0.55f;
@@ -306,6 +310,21 @@ private:
 
 	/** A circle's outline. */
 	void DrawRing(const FVector2D& Centre, float Radius, float Thickness, const FLinearColor& Colour);
+
+	/**
+	 * Mouse players: moving the mouse over a card highlights it (it pops out), a left click on it locks it in.
+	 * Uses the card outlines from the last frame. A cursor that stays still doesn't override the keys.
+	 */
+	void HandleHeroSelectMouse(AMobaPlayerController* PC);
+
+	/** Width and height of Text in the hero select font. */
+	FVector2D MeasureSelectText(const FString& Text, int32 FontSize) const;
+
+	/** Each card's outline on screen, from the last frame (for the mouse). */
+	TArray<FVector2D> HeroCardShapes[4];
+
+	/** Mouse position last frame, in this player's screen space; a hover only selects once the mouse moves. */
+	FVector2D LastHeroSelectMouse = FVector2D(-1.f, -1.f);
 
 	/** Hero select font, loaded from HeroSelectFont on first use. */
 	UPROPERTY(Transient)

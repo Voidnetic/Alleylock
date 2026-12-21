@@ -264,6 +264,14 @@ void AMobaPlayerController::MoveHeroSelection(int32 Delta)
 	}
 }
 
+void AMobaPlayerController::SelectHero(int32 Index)
+{
+	if (IsHeroSelect() && !bHeroLockedIn && Index >= 0 && Index < NumHeroChoices)
+	{
+		SelectedHeroIndex = Index;
+	}
+}
+
 void AMobaPlayerController::OnConfirm()
 {
 	if (!IsHeroSelect() || bHeroLockedIn)

@@ -79,6 +79,7 @@ void AMobaPrototypeHUD::DrawHUD()
 
 	if (const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>(); MobaGameState && MobaGameState->IsHeroSelect())
 	{
+		HandleHeroSelectMouse(Cast<AMobaPlayerController>(GetOwningPlayerController()));
 		DrawHeroSelect(PC);
 		return;
 	}
@@ -949,11 +950,95 @@ void AMobaPrototypeHUD::DrawHeroSelect(const AMobaPlayerController* PC)
 		DrawHeroCard(Hero, Index, Centre, FVector2D(CardWidth, CardHeight), HeroCardFocus[Index], Pop,
 			bLockedIn && Index == Selected, Now - LockedInAt);
 	}
+}
 
-	const FString Help = bLockedIn
-		? FString(TEXT("Waiting for the other player..."))
-		: FString(TEXT("1-4 or Up/Down: choose     Enter / Space: lock in     Gamepad: D-pad up/down, A"));
-	DrawSelectText(Help, W * 0.5f, CentreY + CardHeight * 0.5f + H * 0.06f, 14, 1.f, FLinearColor(0.6f, 0.6f, 0.65f), true);
+void AMobaPrototypeHUD::HandleHeroSelectMouse(AMobaPlayerController* PC)
+{
+	// Only the keyboard + mouse player, and only while they can still choose.
+	if (!PC || PC->UsesGamepad() || PC->IsHeroLockedIn() || !Canvas)
+	{
+		return;
+	}
+	float MouseX = 0.f;
+	float MouseY = 0.f;
+	if (!PC->GetMousePosition(MouseX, MouseY))
+	{
+		return; // mouse outside the game window
+	}
+
+	// The mouse is in whole-window pixels; in split-screen this player's screen starts at their view's origin.
+	FVector2D Mouse(MouseX, MouseY);
+	if (const ULocalPlayer* LocalPlayer = PC->GetLocalPlayer(); LocalPlayer && LocalPlayer->ViewportClient)
+	{
+		FVector2D ViewportSize;
+		LocalPlayer->ViewportClient->GetViewportSize(ViewportSize);
+		Mouse -= LocalPlayer->Origin * ViewportSize;
+	}
+
+	// Topmost card first: the chosen one is drawn last and grows over its neighbours.
+	int32 Hovered = INDEX_NONE;
+	{
+		const auto IsInside = [&Mouse](const TArray<FVector2D>& Shape)
+		{
+			// Inside a convex shape = on the same side of every edge.
+			float Sign = 0.f;
+			for (int32 Index = 0; Index < Shape.Num(); ++Index)
+			{
+				const FVector2D Edge = Shape[(Index + 1) % Shape.Num()] - Shape[Index];
+				const float Cross = FVector2D::CrossProduct(Edge, Mouse - Shape[Index]);
+				if (Sign == 0.f)
+				{
+					Sign = FMath::Sign(Cross);
+				}
+				else if (Cross * Sign < 0.f)
+				{
+					return false;
+				}
+			}
+			return Shape.Num() >= 3;
+		};
+		const int32 Selected = PC->GetSelectedHeroIndex();
+		if (Selected >= 0 && Selected < 4 && IsInside(HeroCardShapes[Selected]))
+		{
+			Hovered = Selected;
+		}
+		for (int32 Index = 0; Index < 4 && Hovered == INDEX_NONE; ++Index)
+		{
+			if (IsInside(HeroCardShapes[Index]))
+			{
+				Hovered = Index;
+			}
+		}
+	}
+
+	// Hovering picks the card only when the mouse moves, so a still cursor doesn't fight the 1-4 / arrow keys.
+	const bool bMouseMoved = LastHeroSelectMouse.X >= 0.f && !Mouse.Equals(LastHeroSelectMouse, 0.5f);
+	LastHeroSelectMouse = Mouse;
+	if (Hovered == INDEX_NONE)
+	{
+		return;
+	}
+	if (bMouseMoved && Hovered != PC->GetSelectedHeroIndex())
+	{
+		PC->SelectHero(Hovered);
+	}
+	if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+	{
+		PC->SelectHero(Hovered);
+		PC->SkipHeroSelect(); // locks in the highlighted hero, same as Enter
+	}
+}
+
+FVector2D AMobaPrototypeHUD::MeasureSelectText(const FString& Text, int32 FontSize) const
+{
+	UFont* Font = LoadedHeroSelectFont ? LoadedHeroSelectFont.Get() : BarValueFont.Get();
+	if (Font && FSlateApplication::IsInitialized())
+	{
+		FSlateFontInfo FontInfo(Font, FontSize, LoadedHeroSelectFont ? HeroSelectTypeface : BarValueTypeface);
+		FontInfo.LetterSpacing = 40;
+		return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Text, FontInfo);
+	}
+	return FVector2D(Text.Len() * FontSize * 0.6f, FontSize * 1.3f);
 }
 
 void AMobaPrototypeHUD::DrawHeroCard(const AHero* Hero, int32 Index, const FVector2D& Centre, const FVector2D& Size,
@@ -1002,6 +1087,7 @@ void AMobaPrototypeHUD::DrawHeroCard(const AHero* Hero, int32 Index, const FVect
 		FVector2D(-HalfW, HalfH - Cut),
 	};
 	const TArray<FVector2D> Shape = ToScreenAll(LocalShape);
+	HeroCardShapes[Index] = Shape; // for the mouse
 
 	// Glow (chosen card only), dark rim, border, body.
 	if (Focus > 0.01f)
@@ -1076,7 +1162,10 @@ void AMobaPrototypeHUD::DrawHeroCard(const AHero* Hero, int32 Index, const FVect
 	const float RowsTop = DividerLocalY + H * 0.03f;
 	const float RowsBottom = HalfH - H * 0.04f;
 	const float RowHeight = (RowsBottom - RowsTop) / 4.f;
-	const float IconSize = FMath::Min(RowHeight * 0.8f, W * 0.21f);
+	const float IconSize = FMath::Min(RowHeight * 0.95f, W * HeroAbilityIconWidth);
+	const float IconLeft = -HalfW + W * 0.08f;
+	const float TextLeft = IconLeft + IconSize + W * 0.05f;
+	const float TextRoom = HalfW - W * 0.04f - TextLeft; // up to just inside the right edge
 	for (int32 Slot = 0; Slot < 4 && Slot < Hero->GetNumAbilities(); ++Slot)
 	{
 		const UAbility* Ability = Hero->GetAbility(Slot);
@@ -1085,7 +1174,7 @@ void AMobaPrototypeHUD::DrawHeroCard(const AHero* Hero, int32 Index, const FVect
 			continue;
 		}
 		const float RowCentreY = RowsTop + RowHeight * (Slot + 0.5f);
-		const FVector2D IconCentre = ToScreen(FVector2D(-HalfW + W * 0.1f + IconSize * 0.5f, RowCentreY));
+		const FVector2D IconCentre = ToScreen(FVector2D(IconLeft + IconSize * 0.5f, RowCentreY));
 		const float ScaledIcon = IconSize * Scale;
 		if (Ability->Icon)
 		{
@@ -1100,8 +1189,12 @@ void AMobaPrototypeHUD::DrawHeroCard(const AHero* Hero, int32 Index, const FVect
 				FMath::RoundToInt(IconSize * 0.42f), Scale, FLinearColor(Dim, Dim, Dim, 1.f), true);
 		}
 		const FLinearColor NameColour = Ability->bIsUltimate ? FLinearColor(1.f, 0.72f, 0.3f) : FLinearColor(0.92f, 0.92f, 0.95f);
-		const FVector2D NamePosition = ToScreen(FVector2D(-HalfW + W * 0.1f + IconSize + W * 0.06f, RowCentreY));
-		DrawSelectText(Ability->AbilityName.ToString(), NamePosition.X, NamePosition.Y, HeroAbilityFontSize, Scale,
+		const FVector2D NamePosition = ToScreen(FVector2D(TextLeft, RowCentreY));
+		// Long names shrink to fit the room left beside the bigger icon.
+		const FString AbilityName = Ability->AbilityName.ToString();
+		const float NameWidth = MeasureSelectText(AbilityName, HeroAbilityFontSize).X;
+		const float Fit = NameWidth > TextRoom && NameWidth > 0.f ? TextRoom / NameWidth : 1.f;
+		DrawSelectText(AbilityName, NamePosition.X, NamePosition.Y, HeroAbilityFontSize, Scale * Fit,
 			NameColour * FLinearColor(Dim, Dim, Dim, 1.f), false);
 	}
 
