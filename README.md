@@ -110,6 +110,16 @@ Without split-screen, a **bot** plays Player 2: a Red hero that spawns on the Re
 
 **Bases heal:** standing near your own Player Start (12 m) heals 10% of max health and mana per second, but only once you haven't taken damage for 8 seconds (no healing mid-fight). If you chase the bot into its base it fights back.
 
+### Fighter ultimate (Decimate)
+
+Press **R** (third-person: **F**; gamepad **RB**) as the Fighter. The Fighter **vanishes** where it stands: hidden, no collision, can't be targeted (towers, minions, abilities and homing shots all skip hidden units), can't move, attack or cast (it puts a stun on itself for the duration). Over **2 s**, **20 slashes** go off; each one hits **every enemy inside 450 cm of the cast point** and shows a thin glowing streak (white core, blue edge, slightly curved) at a random spot and angle in the circle. A faint pulsing ring on the floor shows the area. After 2 s the Fighter **reappears at the same spot** with two big crossing slashes that deal a finishing hit to everyone still inside, and can act again.
+
+Damage (rank 1, before armor): each slash = **Base Damage 6 + 0.06 x attack damage** (about 11 at level 6), the finish = **60 + 0.6 x attack damage** (about 110), so about 330 in total if the enemy stays in the circle; walking out of the ring dodges the rest. Ranks scale both like every ability (+20% per rank). Cooldown 45 s, 100 mana.
+
+Code: `Abilities/BladeFlurryAbility` (the ability), `VFX/FadingMeshEffect` (base class), `VFX/FlurrySlashEffect` and `VFX/FlurryRingEffect` (the streak and the ring; materials `Content/VFX/Flurry/M_FlurrySlash` and `M_FlurryRing`, plain planes with an additive glow, no Niagara). Tweak it in `BP_Fighter` > Class Defaults > **Hero > Abilities > Decimate**: **Ability|Flurry** (Slash Count, Duration, Radius, Final Hit on/off, Final Hit Base Damage / Attack Damage Ratio), **Ability|Damage** (Base Damage / Attack Damage Ratio = per slash), **Ability|Flurry|Look** (slash spread, length, width, height, tilt, how long each streak lasts, finishing slash size, ring on/off) and **Effect Colour**. The streak's own animation (flash, thinning, slide) is under **Effect|Slash** on `FlurrySlashEffect`, the ring's opacity/pulse under **Effect|Ring** on `FlurryRingEffect`. The R slot in **Ability Montages** is empty on purpose (the hero is invisible).
+
+To test: `SetHeroLevel 6`, then Ctrl+R to learn it, stand next to the bot or enemy minions and press R. `slomo 0.2` in the console makes the 20 slashes easy to see.
+
 ### Testing abilities against a dummy
 
 You need an enemy to hit. Either:
@@ -132,7 +142,7 @@ The game passes each effect two user parameters: `User.Colour` (the Effect Colou
 | Q Lunge | `NS_Fighter_DashTrail` (glowing ribbon with a hot core, shedding spark streaks) | `NS_Fighter_SlashBurst` (flash, spark streaks and a ring sized to the hit area) | deep blue |
 | W Cleave | | `NS_Fighter_Cleave` (three blade arcs that swing a full circle at the hit radius, plus a flash and sparks). Played by a "Hero Effect" notify halfway through `AM_Fighter_W`, not by the ability (Cleave has **Effects In Montage** ticked) | deep blue |
 | E Battle Cry | `NS_Fighter_BattleCry` (flash, ember streaks and a shockwave ring) | | deep blue |
-| R Decimate (ult) | `NS_Fighter_UltTrail` (charge-up flash and ring, wide trail, two spiralling ribbons, sparks) | `NS_Fighter_UltImpact` (two flashes, a pillar of light, two shockwave rings, a spark storm, lingering embers) | deep blue |
+| R Decimate (ult) | none (it draws its own slash streaks, see **Fighter ultimate** below; `NS_Fighter_UltTrail` / `NS_Fighter_UltImpact` are no longer used) | none | deep blue (also the slash colour) |
 
 All the Fighter effects are blue with a red outline, like the Assassin's green with purple. They use `M_VFX_FighterSprite` and `M_VFX_FighterRibbon` (same folder): unlit and translucent, a bright blue core fading to a red edge. To change the outline colour, open one of them and change the **OutlineColour** parameter. The white-hot centre ribbons (the **Core** and **Inner** emitters) keep the plain glow materials `M_VFX_GlowSprite` / `M_VFX_GlowRibbon`, which the sword wave and some Assassin effects also use. To make an effect brighter or paler, raise the number in the **Color** line of an emitter's **Initialize Particle**. To make it deeper, lower that number.
 
@@ -170,7 +180,7 @@ To play a different hero, make a Blueprint child of `MobaGameMode` and change **
 | Hero | HP (level 1, +per level) | Passive | Q | W | E | R (ultimate) |
 |---|---|---|---|---|---|---|
 | Tank | 700 (+150) | takes 10% less damage | Seismic Slam: area around self + slow | Iron Skin: shield | Grapple Bolt: skillshot + 1s stun | Earthshatter: big slam around self, 1.25s stun |
-| Fighter | 600 (+140) | basic attacks heal 12% | Lunge: dash + hit on landing | Cleave: area around self | Battle Cry: +30 attack damage | Decimate: long leap, heavy hit + slow on landing |
+| Fighter | 600 (+140) | basic attacks heal 12% | Lunge: dash + hit on landing | Cleave: area around self | Battle Cry: +30 attack damage | Decimate: vanish, 20 slashes around you in 2 s, reappear with a finishing slash |
 | Mage (ranged) | 420 (+95) | +15 mana per ability hit | Arc Bolt: skillshot | Static Field: delayed area + slow | Blink: teleport | Thunderstorm: huge delayed strike at the cursor + slow |
 | Assassin | 450 (+105) | +25% damage to targets under 40% HP | Shadow Strike: dash + hit | Venom: poison nearest enemy | Smoke Veil: +40% move speed, smoke cloud that heals her inside it | Death Mark: big hit + heavy poison on one enemy |
 
@@ -220,7 +230,7 @@ To change the default scheme, make a Blueprint child of `MobaPlayerController` a
 Source/Alleylock/
   Core/          MobaTypes.h (enums, FStatusEffect), StatBlock.h (FStatBlock), MobaQuery.h (targeting templates)
   Combat/        Damageable (IDamageable, shared), HealthComponent, StatusComponent, Projectile
-  Abilities/     Ability (abstract), ProjectileAbility, DashAbility, AreaAbility, StatusAbility
+  Abilities/     Ability (abstract), ProjectileAbility, DashAbility, AreaAbility, StatusAbility, BladeFlurryAbility (Fighter R)
   Characters/    MobaCharacter (abstract), Hero (abstract)
     Heroes/      Tank, Fighter, Mage, Assassin
     Minions/     (Rayyan) AMinion (abstract), ASmallMinion, ABigMinion, AMinionAIController, AMinionWaveSpawner, AMinionProjectile
@@ -231,7 +241,7 @@ Source/Alleylock/
   Game/          MobaGameMode (rules), MobaGameState (match phase, winner, clock)
   UI/            MobaPrototypeHUD (temporary, replaced by Rayyan's widgets)
   Animation/     (Rayyan) HeroAnimInstance, AnimNotify_HeroEffect, AnimNotify_TeamEffect (effects timed to montages)
-  VFX/           (Rayyan) TeamVisibleEffect (an effect that looks different to each team)
+  VFX/           (Rayyan) TeamVisibleEffect (an effect that looks different to each team), FadingMeshEffect (abstract) -> FlurrySlashEffect / FlurryRingEffect (Fighter R)
 ```
 
 **Credits:** the Death Mark skull (`Assets/assasin/vfx/T_DeathMark_Skull.png`) is "Skull and crossbones" by Lorc, from [game-icons.net](https://game-icons.net), under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
