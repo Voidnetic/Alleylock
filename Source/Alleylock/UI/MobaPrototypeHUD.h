@@ -6,14 +6,16 @@
 
 class AMobaPlayerController;
 class AMobaPlayerState;
+class UFont;
 
 /**
  * Temporary HUD for the prototype: crosshair (third-person only), the shop
  * list while the shop is open (B), the match clock,
  * VICTORY / DEFEAT when the match ends, and the hero select screen before it starts.
  * At the bottom: the ability bar (each ability's Icon, a cooldown shade in the
- * icon's shape that drains downward, and one diamond per rank).
- * Rayyan's UMG widgets (health bars, gold) will replace the rest of it.
+ * icon's shape that drains downward, and one diamond per rank). Bottom-left:
+ * your mana, health and XP bars with their values.
+ * Rayyan's UMG widgets will replace the rest of it.
  */
 UCLASS()
 class ALLEYLOCK_API AMobaPrototypeHUD : public AHUD
@@ -21,6 +23,8 @@ class ALLEYLOCK_API AMobaPrototypeHUD : public AHUD
 	GENERATED_BODY()
 
 public:
+	AMobaPrototypeHUD();
+
 	virtual void BeginPlay() override;
 	virtual void DrawHUD() override;
 
@@ -52,59 +56,89 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar")
 	FLinearColor RankDiamondColour = FLinearColor(1.f, 0.8f, 0.25f);
 
-	/** Size of your hero's health bar in the bottom-right corner (pixels, without the border). */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Health Bar")
+	/** Size of your hero's health bar in the bottom-left corner (pixels, without the border). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars")
 	FVector2D HealthBarSize = FVector2D(340.f, 30.f);
 
-	/** Gap between the health bar and the right / bottom edges of the screen (pixels). */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Health Bar")
-	FVector2D HealthBarMargin = FVector2D(40.f, 40.f);
+	/** Height of the thinner mana (above) and XP (below) bars; same width as the health bar. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars", meta = (ClampMin = "2"))
+	float ResourceBarHeight = 12.f;
 
-	/** How far the pointed left end sticks out (pixels). */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Health Bar", meta = (ClampMin = "0"))
+	/** Vertical gap between the bars (pixels). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars", meta = (ClampMin = "0"))
+	float PlayerBarGap = 9.f;
+
+	/** Gap between the bars and the left / bottom edges of the screen (pixels). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars")
+	FVector2D PlayerBarsMargin = FVector2D(40.f, 34.f);
+
+	/** How far the pointed left end of the health bar sticks out (pixels); thinner bars scale it down. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars", meta = (ClampMin = "0"))
 	float HealthBarTipLength = 22.f;
 
-	/** How far the right end is cut at an angle (pixels). */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Health Bar", meta = (ClampMin = "0"))
+	/** How far the right end of the health bar is cut at an angle (pixels); thinner bars scale it down. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars", meta = (ClampMin = "0"))
 	float HealthBarSlant = 16.f;
 
-	/** Thickness of the border around the bar (pixels). */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Health Bar", meta = (ClampMin = "0"))
+	/** Border thickness of the health bar (pixels); the thinner bars use two thirds of it. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars", meta = (ClampMin = "0"))
 	float HealthBarBorderThickness = 3.f;
 
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Health Bar")
-	FLinearColor HealthBarBorderColour = FLinearColor(0.9f, 0.72f, 0.35f);
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars")
+	FLinearColor PlayerBarBorderColour = FLinearColor(0.9f, 0.72f, 0.35f);
 
-	/** Inside of the bar where health is missing. */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Health Bar")
-	FLinearColor HealthBarBackgroundColour = FLinearColor(0.04f, 0.04f, 0.06f, 0.85f);
+	/** Inside of a bar where it is empty. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars")
+	FLinearColor PlayerBarBackgroundColour = FLinearColor(0.04f, 0.04f, 0.06f, 0.85f);
 
-	/** Fill colour at full health; it blends toward HealthLowColour as health drops. */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Health Bar")
-	FLinearColor HealthHighColour = FLinearColor(0.15f, 0.8f, 0.25f);
+	/** Health fill at full health; it shifts toward HealthLowColour (through yellow) as health drops. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars")
+	FLinearColor HealthHighColour = FLinearColor(0.f, 1.f, 0.05f);
 
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Health Bar")
-	FLinearColor HealthLowColour = FLinearColor(0.85f, 0.1f, 0.08f);
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars")
+	FLinearColor HealthLowColour = FLinearColor(1.f, 0.02f, 0.f);
 
 	/** Health just lost: shown for a moment, then drains away. */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Health Bar")
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars")
 	FLinearColor HealthTrailColour = FLinearColor(1.f, 0.85f, 0.5f, 0.9f);
 
 	/** Shield, drawn right after the health fill. */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Health Bar")
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars")
 	FLinearColor HealthShieldColour = FLinearColor(0.85f, 0.9f, 1.f, 0.9f);
 
 	/** A thin tick mark every this many HP (0 = no ticks). */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Health Bar", meta = (ClampMin = "0"))
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars", meta = (ClampMin = "0"))
 	float HealthPerTick = 100.f;
 
-	/** Below this fraction of max health the border pulses red. */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Health Bar", meta = (ClampMin = "0", ClampMax = "1"))
+	/** Below this fraction of max health the health bar's border pulses red. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars", meta = (ClampMin = "0", ClampMax = "1"))
 	float HealthLowWarningFraction = 0.25f;
 
-	/** Write "current / max" on the bar. Off to keep the screen free of text. */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Health Bar")
-	bool bShowHealthNumbers = false;
+	/** Mana bar fill (above the health bar). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars")
+	FLinearColor ManaColour = FLinearColor(0.05f, 0.35f, 1.f);
+
+	/** XP bar fill (below the health bar): progress to the next level. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars")
+	FLinearColor XPColour = FLinearColor(1.f, 0.68f, 0.05f);
+
+	/** Font of the numbers next to the bars, and which of its typefaces to use. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars")
+	TObjectPtr<UFont> BarValueFont;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars")
+	FName BarValueTypeface = TEXT("Bold");
+
+	/** Font size of the health number; the mana and XP numbers use ResourceValueFontSize. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars", meta = (ClampMin = "4"))
+	int32 HealthValueFontSize = 20;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars", meta = (ClampMin = "4"))
+	int32 ResourceValueFontSize = 13;
+
+	/** Space between the end of a bar and its number (pixels). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars", meta = (ClampMin = "0"))
+	float BarValueGap = 12.f;
 
 	/** Range circle drawn around the hero while an ability key is held. */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Aim Preview")
@@ -135,11 +169,23 @@ private:
 	/** Q/W/E/R icons centred at the bottom of this player's screen. */
 	void DrawAbilityBar(const class AHero* Hero);
 
-	/** Your hero's health (and shield) as a blade-shaped bar with a border, bottom-right of this player's screen. */
-	void DrawHealthBar(const class AHero* Hero);
+	/**
+	 * Bottom-left of this player's screen: mana bar, health bar (with shield, damage trail
+	 * and ticks) and XP bar, all blade-shaped with a border, each with its value in bold beside it.
+	 */
+	void DrawPlayerBars(const class AHero* Hero, const AMobaPlayerState* MobaPlayerState);
 
-	/** The bar's outline: pointed on the left, cut at an angle on the right. Grow widens it on every side (for the border). */
-	TArray<FVector2D> MakeHealthBarShape(float Left, float Top, float Grow) const;
+	/**
+	 * A bar's outline: pointed on the left, cut at an angle on the right. The point and the cut
+	 * scale with the bar's height. Grow widens it on every side (for the border).
+	 */
+	TArray<FVector2D> MakeBarShape(float Left, float Top, const FVector2D& Size, float Grow) const;
+
+	/** Dark rim, border and empty background of a bar. Returns the inside shape to fill. */
+	TArray<FVector2D> DrawBarFrame(float Left, float Top, const FVector2D& Size, float BorderThickness, const FLinearColor& BorderColour);
+
+	/** Bold number to the right of a bar, vertically centred on CentreY. */
+	void DrawBarValue(const FString& Text, float X, float CentreY, int32 FontSize, const FLinearColor& Colour);
 
 	/** Fills a convex polygon, blending from TopColour at its top to BottomColour at its bottom. */
 	void DrawConvexPolygon(const TArray<FVector2D>& Points, const FLinearColor& TopColour, const FLinearColor& BottomColour);

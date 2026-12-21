@@ -18,6 +18,17 @@
 #include "Player/MobaPlayerController.h"
 #include "Player/MobaPlayerState.h"
 #include "Shop/InventoryComponent.h"
+#include "UObject/ConstructorHelpers.h"
+
+AMobaPrototypeHUD::AMobaPrototypeHUD()
+{
+	// Roboto (ships with the engine) has a Bold typeface for the numbers next to the bars.
+	static ConstructorHelpers::FObjectFinder<UFont> RobotoFont(TEXT("/Engine/EngineFonts/Roboto.Roboto"));
+	if (RobotoFont.Succeeded())
+	{
+		BarValueFont = RobotoFont.Object;
+	}
+}
 
 void AMobaPrototypeHUD::BeginPlay()
 {
@@ -57,9 +68,9 @@ void AMobaPrototypeHUD::DrawHUD()
 		DrawLine(CentreX, CentreY - 10.f, CentreX, CentreY + 10.f, FLinearColor::White, 2.f);
 	}
 
-	// No text in the top-left corner and no health labels over units: the screen
-	// stays clean. Health/mana/gold come back as proper bars in the final UI.
-	if (const AMobaPlayerState* MobaPlayerState = PC->GetPlayerState<AMobaPlayerState>(); MobaPlayerState && PC->IsShopOpen())
+	// No text in the top-left corner and no labels over units: the screen stays clean.
+	const AMobaPlayerState* MobaPlayerState = PC->GetPlayerState<AMobaPlayerState>();
+	if (MobaPlayerState && PC->IsShopOpen())
 	{
 		DrawShopPanel(PC, MobaPlayerState);
 	}
@@ -68,7 +79,7 @@ void AMobaPrototypeHUD::DrawHUD()
 	{
 		DrawAimPreview(PC, Hero);
 		DrawAbilityBar(Hero);
-		DrawHealthBar(Hero);
+		DrawPlayerBars(Hero, MobaPlayerState);
 	}
 
 	DrawMatchStatus(PC);
@@ -264,17 +275,19 @@ namespace
 	}
 }
 
-TArray<FVector2D> AMobaPrototypeHUD::MakeHealthBarShape(float Left, float Top, float Grow) const
+TArray<FVector2D> AMobaPrototypeHUD::MakeBarShape(float Left, float Top, const FVector2D& Size, float Grow) const
 {
-	const float Width = HealthBarSize.X;
-	const float Height = HealthBarSize.Y;
+	// Thinner bars get a proportionally shorter point and cut, so all three look alike.
+	const float Scale = HealthBarSize.Y > 0.f ? Size.Y / HealthBarSize.Y : 1.f;
+	const float Tip = HealthBarTipLength * Scale;
+	const float Slant = HealthBarSlant * Scale;
 	// Pentagon, clockwise: left point, top edge, slanted right end, bottom edge.
 	return {
-		FVector2D(Left - Grow * 1.6f, Top + Height * 0.5f),
-		FVector2D(Left + HealthBarTipLength, Top - Grow),
-		FVector2D(Left + HealthBarTipLength + Width + Grow * 1.3f, Top - Grow),
-		FVector2D(Left + HealthBarTipLength + Width - HealthBarSlant + Grow * 0.3f, Top + Height + Grow),
-		FVector2D(Left + HealthBarTipLength, Top + Height + Grow),
+		FVector2D(Left - Grow * 1.6f, Top + Size.Y * 0.5f),
+		FVector2D(Left + Tip, Top - Grow),
+		FVector2D(Left + Tip + Size.X + Grow * 1.3f, Top - Grow),
+		FVector2D(Left + Tip + Size.X - Slant + Grow * 0.3f, Top + Size.Y + Grow),
+		FVector2D(Left + Tip, Top + Size.Y + Grow),
 	};
 }
 
@@ -314,7 +327,38 @@ void AMobaPrototypeHUD::DrawConvexPolygon(const TArray<FVector2D>& Points, const
 	Canvas->DrawItem(Item);
 }
 
-void AMobaPrototypeHUD::DrawHealthBar(const AHero* Hero)
+TArray<FVector2D> AMobaPrototypeHUD::DrawBarFrame(float Left, float Top, const FVector2D& Size, float BorderThickness, const FLinearColor& BorderColour)
+{
+	// A dark outer rim keeps the border readable on any floor.
+	const FLinearColor Rim(0.f, 0.f, 0.f, 0.7f);
+	DrawConvexPolygon(MakeBarShape(Left, Top, Size, BorderThickness + 1.5f), Rim, Rim);
+	DrawConvexPolygon(MakeBarShape(Left, Top, Size, BorderThickness), BorderColour, BorderColour * 0.55f);
+
+	TArray<FVector2D> Shape = MakeBarShape(Left, Top, Size, 0.f);
+	DrawConvexPolygon(Shape, PlayerBarBackgroundColour, PlayerBarBackgroundColour);
+	return Shape;
+}
+
+void AMobaPrototypeHUD::DrawBarValue(const FString& Text, float X, float CentreY, int32 FontSize, const FLinearColor& Colour)
+{
+	if (!BarValueFont)
+	{
+		// No font asset: fall back to the engine's default font.
+		float Width = 0.f;
+		float Height = 0.f;
+		GetTextSize(Text, Width, Height);
+		DrawText(Text, Colour, X, CentreY - Height * 0.5f);
+		return;
+	}
+
+	const FSlateFontInfo FontInfo(BarValueFont, FontSize, BarValueTypeface);
+	FCanvasTextItem Item(FVector2D(X, CentreY), FText::FromString(Text), FontInfo, Colour);
+	Item.bCentreY = true;
+	Item.EnableShadow(FLinearColor(0.f, 0.f, 0.f, 0.85f), FVector2D(2.f, 2.f));
+	Canvas->DrawItem(Item);
+}
+
+void AMobaPrototypeHUD::DrawPlayerBars(const AHero* Hero, const AMobaPlayerState* MobaPlayerState)
 {
 	const UHealthComponent* Health = Hero->GetHealthComponent();
 	const float MaxHealth = FMath::Max(Health->GetMaxHealth(), 1.f);
@@ -337,69 +381,90 @@ void AMobaPrototypeHUD::DrawHealthBar(const AHero* Hero)
 		HealthTrailFraction = FMath::FInterpConstantTo(HealthTrailFraction, Fraction, DeltaSeconds, 0.6f);
 	}
 
-	// Bottom-right of this player's part of the screen. The whole shape (tip included) fits inside the margin.
-	const float Width = HealthBarSize.X;
-	const float Height = HealthBarSize.Y;
-	const float Left = Canvas->ClipX - HealthBarMargin.X - Width - HealthBarTipLength;
-	const float Top = Canvas->ClipY - HealthBarMargin.Y - Height;
-	const float FillStart = Left - 1.f; // a hair left of the tip, so a full bar is fully covered
-	const float FillEnd = Left + HealthBarTipLength + Width;
-	const auto XAt = [&](float BarFraction) { return FMath::Lerp(FillStart, FillEnd, BarFraction); };
+	// Layout, bottom-left of this player's part of the screen, from the bottom up: XP, health, mana.
+	// Left is where the point of each bar sits; the margin leaves room for its border.
+	const FVector2D SmallSize(HealthBarSize.X, ResourceBarHeight);
+	const float SmallBorder = HealthBarBorderThickness * 0.66f;
+	const float Left = PlayerBarsMargin.X;
+	const float XPTop = Canvas->ClipY - PlayerBarsMargin.Y - SmallSize.Y;
+	const float HealthTop = XPTop - PlayerBarGap - HealthBarSize.Y;
+	const float ManaTop = HealthTop - PlayerBarGap - SmallSize.Y;
 
-	// Border, pulsing red while health is low. A dark outer rim makes it readable on any floor.
-	FLinearColor Border = HealthBarBorderColour;
+	// Where a fraction of a bar ends on screen: from the point to the far right corner.
+	const auto XAt = [Left](const FVector2D& Size, float Tip, float BarFraction)
+	{
+		return FMath::Lerp(Left - 1.f, Left + Tip + Size.X, BarFraction); // a hair left of the point, so a full bar is fully covered
+	};
+	const float SmallTip = HealthBarTipLength * (HealthBarSize.Y > 0.f ? SmallSize.Y / HealthBarSize.Y : 1.f);
+	const float ValueX = Left + HealthBarTipLength + HealthBarSize.X + HealthBarBorderThickness * 1.3f + BarValueGap;
+
+	// A thin bar with a plain fill (mana, XP).
+	const auto DrawSmallBar = [&](float Top, float BarFraction, const FLinearColor& Colour, const FString& Value)
+	{
+		const TArray<FVector2D> Shape = DrawBarFrame(Left, Top, SmallSize, SmallBorder, PlayerBarBorderColour);
+		const float Clamped = FMath::Clamp(BarFraction, 0.f, 1.f);
+		DrawConvexPolygon(ClipPolygonAtX(Shape, XAt(SmallSize, SmallTip, Clamped), true),
+			FMath::Lerp(Colour, FLinearColor::White, 0.35f), Colour * 0.6f);
+		DrawBarValue(Value, ValueX, Top + SmallSize.Y * 0.5f, ResourceValueFontSize, FMath::Lerp(Colour, FLinearColor::White, 0.45f));
+	};
+
+	// Mana (blue), above the health bar.
+	const float MaxMana = Hero->GetStats().MaxMana;
+	DrawSmallBar(ManaTop, MaxMana > 0.f ? Hero->GetMana() / MaxMana : 0.f, ManaColour,
+		FString::Printf(TEXT("%.0f"), Hero->GetMana()));
+
+	// XP (gold), below the health bar: progress to the next level.
+	if (MobaPlayerState)
+	{
+		const float Needed = MobaPlayerState->GetXPNeededForNextLevel();
+		DrawSmallBar(XPTop, Needed > 0.f ? MobaPlayerState->GetXPIntoLevel() / Needed : 1.f, XPColour,
+			FString::Printf(TEXT("%.0f"), MobaPlayerState->GetXPIntoLevel()));
+	}
+
+	// Health: border pulses red while low.
+	FLinearColor Border = PlayerBarBorderColour;
 	if (Fraction > 0.f && Fraction < HealthLowWarningFraction)
 	{
 		const float Pulse = 0.5f + 0.5f * FMath::Sin(GetWorld()->GetTimeSeconds() * 8.f);
-		Border = FMath::Lerp(HealthBarBorderColour, FLinearColor(1.f, 0.15f, 0.1f), Pulse);
+		Border = FMath::Lerp(PlayerBarBorderColour, FLinearColor(1.f, 0.15f, 0.1f), Pulse);
 	}
-	const float B = HealthBarBorderThickness;
-	DrawConvexPolygon(MakeHealthBarShape(Left, Top, B + 1.5f), FLinearColor(0.f, 0.f, 0.f, 0.7f), FLinearColor(0.f, 0.f, 0.f, 0.7f));
-	DrawConvexPolygon(MakeHealthBarShape(Left, Top, B), Border, Border * 0.55f);
-
-	// Inside: dark background, then trail, health and shield.
-	const TArray<FVector2D> Shape = MakeHealthBarShape(Left, Top, 0.f);
-	DrawConvexPolygon(Shape, HealthBarBackgroundColour, HealthBarBackgroundColour);
+	const TArray<FVector2D> Shape = DrawBarFrame(Left, HealthTop, HealthBarSize, HealthBarBorderThickness, Border);
+	const auto HealthX = [&](float BarFraction) { return XAt(HealthBarSize, HealthBarTipLength, BarFraction); };
 
 	if (HealthTrailFraction > Fraction)
 	{
-		DrawConvexPolygon(ClipPolygonBetweenX(Shape, XAt(Fraction), XAt(HealthTrailFraction)), HealthTrailColour, HealthTrailColour * 0.8f);
+		DrawConvexPolygon(ClipPolygonBetweenX(Shape, HealthX(Fraction), HealthX(HealthTrailFraction)), HealthTrailColour, HealthTrailColour * 0.8f);
 	}
 
-	const FLinearColor Fill = FMath::Lerp(HealthLowColour, HealthHighColour, Fraction);
-	// Lighter top, darker bottom, so the bar looks rounded.
-	DrawConvexPolygon(ClipPolygonAtX(Shape, XAt(Fraction), true), FMath::Lerp(Fill, FLinearColor::White, 0.35f), Fill * 0.6f);
+	// Through yellow (HSV blend) rather than a muddy brown; lighter top, darker bottom so it looks rounded.
+	const FLinearColor Fill = FLinearColor::LerpUsingHSV(HealthLowColour, HealthHighColour, Fraction);
+	DrawConvexPolygon(ClipPolygonAtX(Shape, HealthX(Fraction), true), FMath::Lerp(Fill, FLinearColor::White, 0.3f), Fill * 0.65f);
 
 	if (ShieldFraction > 0.f)
 	{
 		const float ShieldEnd = FMath::Min(Fraction + ShieldFraction, 1.f);
-		DrawConvexPolygon(ClipPolygonBetweenX(Shape, XAt(Fraction), XAt(ShieldEnd)), HealthShieldColour, HealthShieldColour * 0.7f);
+		DrawConvexPolygon(ClipPolygonBetweenX(Shape, HealthX(Fraction), HealthX(ShieldEnd)), HealthShieldColour, HealthShieldColour * 0.7f);
 	}
 
 	// Tick marks across the filled part, every HealthPerTick HP (skipped on the pointed and slanted ends).
 	if (HealthPerTick > 0.f)
 	{
 		const float StraightLeft = Left + HealthBarTipLength;
-		const float StraightRight = FillEnd - HealthBarSlant;
+		const float StraightRight = Left + HealthBarTipLength + HealthBarSize.X - HealthBarSlant;
 		for (float TickHealth = HealthPerTick; TickHealth < Health->GetHealth(); TickHealth += HealthPerTick)
 		{
-			const float X = XAt(TickHealth / MaxHealth);
+			const float X = HealthX(TickHealth / MaxHealth);
 			if (X > StraightLeft && X < StraightRight)
 			{
 				const bool bMajor = FMath::IsNearlyZero(FMath::Fmod(TickHealth, HealthPerTick * 10.f));
-				DrawLine(X, Top + (bMajor ? 0.f : Height * 0.45f), X, Top + Height, FLinearColor(0.f, 0.f, 0.f, 0.55f), bMajor ? 2.f : 1.f);
+				DrawLine(X, HealthTop + (bMajor ? 0.f : HealthBarSize.Y * 0.45f), X, HealthTop + HealthBarSize.Y,
+					FLinearColor(0.f, 0.f, 0.f, 0.55f), bMajor ? 2.f : 1.f);
 			}
 		}
 	}
 
-	if (bShowHealthNumbers)
-	{
-		const FString Text = FString::Printf(TEXT("%.0f / %.0f"), Health->GetHealth(), Health->GetMaxHealth());
-		float TextWidth = 0.f;
-		float TextHeight = 0.f;
-		GetTextSize(Text, TextWidth, TextHeight);
-		DrawText(Text, FLinearColor::White, Left + HealthBarTipLength + (Width - HealthBarSlant - TextWidth) * 0.5f, Top + (Height - TextHeight) * 0.5f);
-	}
+	DrawBarValue(FString::Printf(TEXT("%.0f"), FMath::CeilToFloat(Health->GetHealth())), ValueX,
+		HealthTop + HealthBarSize.Y * 0.5f, HealthValueFontSize, FLinearColor::White);
 }
 
 void AMobaPrototypeHUD::DrawDiamond(float CentreX, float CentreY, float Radius, const FLinearColor& Colour)
