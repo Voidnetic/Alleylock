@@ -42,6 +42,9 @@ public:
 	/** Call right after spawning to send it on its way. */
 	void Launch(const FProjectileLaunchParams& Params);
 
+	/** Size of the ball that hits things (cm). Also works on the class default object, for the aim preview. */
+	float GetCollisionRadius() const;
+
 protected:
 	/** What happens on hitting an enemy: ApplyHit, then the projectile is used up. Virtual so a subclass can e.g. pierce. */
 	virtual void HandleImpact(AActor* Target);

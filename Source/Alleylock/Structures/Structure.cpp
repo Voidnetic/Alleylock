@@ -9,9 +9,14 @@
 #include "Engine/World.h"
 #include "Game/MobaGameMode.h"
 #include "Characters/MobaCharacter.h"
+#include "Characters/Hero.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "Core/MobaQuery.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "NavigationSystem.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 #include "VFX/TowerLaser.h"
@@ -80,9 +85,22 @@ AStructure::AStructure()
 	{
 		RangeRingMaterial = RingMat.Object;
 	}
+	static ConstructorHelpers::FObjectFinder<UNiagaraSystem> HealFX(TEXT("/Game/Structures/VFX/NS_TowerHeal.NS_TowerHeal"));
+	if (HealFX.Succeeded())
+	{
+		HealEffect = HealFX.Object;
+	}
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> HealthMat(TEXT("/Game/Structures/VFX/M_TowerHealthRing.M_TowerHealthRing"));
+	if (HealthMat.Succeeded())
+	{
+		HealthRingMaterial = HealthMat.Object;
+	}
 	FriendlyRing = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FriendlyRing"));
 	EnemyRing = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EnemyRing"));
-	for (UStaticMeshComponent* Ring : { FriendlyRing.Get(), EnemyRing.Get() })
+	// Health rings use the same plane and size; the material only draws the band just inside the range ring.
+	FriendlyHealthRing = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FriendlyHealthRing"));
+	EnemyHealthRing = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EnemyHealthRing"));
+	for (UStaticMeshComponent* Ring : { FriendlyRing.Get(), EnemyRing.Get(), FriendlyHealthRing.Get(), EnemyHealthRing.Get() })
 	{
 		Ring->SetupAttachment(Mesh);
 		Ring->SetUsingAbsoluteLocation(true); // placed in PlaceRings, not moved or scaled with the mesh
@@ -102,6 +120,12 @@ void AStructure::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// Let the camera fade find the model when it hides a hero. It ignores every channel, so clicks,
+	// movement and projectiles still only meet Blocker.
+	Mesh->SetCollisionObjectType(ModelTraceChannel);
+	Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+
 	HealthComponent->SetMaxHealth(MaxHealth, /*bKeepRatio=*/true); // starts full
 	HealthComponent->OnDeath.AddDynamic(this, &AStructure::OnHealthDepleted);
 	HealthComponent->OnHealthChanged.AddDynamic(this, &AStructure::OnHealthChanged);
@@ -113,6 +137,8 @@ void AStructure::BeginPlay()
 
 	PlaceRings();
 	SetRingLit(false);
+	PlaceHealthRings();
+	UpdateHealthRings();
 	PlaceOrbs();
 	FriendlyOrb->SetVisibility(bCanAttack);
 	EnemyOrb->SetVisibility(bCanAttack);
@@ -123,12 +149,24 @@ void AStructure::BeginPlay()
 		GetWorldTimerManager().SetTimer(AttackTimer, this, &AStructure::TryAttack, AttackInterval, /*bLoop=*/true);
 		GetWorldTimerManager().SetTimer(OrbTimer, this, &AStructure::UpdateOrbs, OrbUpdateInterval, /*bLoop=*/true);
 	}
+	if (bHealsAllies)
+	{
+		GetWorldTimerManager().SetTimer(HealTimer, this, &AStructure::HealAllies, HealInterval, /*bLoop=*/true);
+	}
 }
 
 void AStructure::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	ATowerLaser::ClearPerViewer(GetWorld(), FriendlyOrb, EnemyOrb);
 	ATowerLaser::ClearPerViewer(GetWorld(), FriendlyRing, EnemyRing);
+	ATowerLaser::ClearPerViewer(GetWorld(), FriendlyHealthRing, EnemyHealthRing);
+	TArray<TWeakObjectPtr<AHero>> Healed;
+	HealEffects.GetKeys(Healed);
+	for (const TWeakObjectPtr<AHero>& Hero : Healed)
+	{
+		SetHealEffect(Hero.Get(), false);
+	}
+	HealEffects.Empty();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -174,6 +212,7 @@ void AStructure::UpdateOrbs()
 	// Players and their heroes can appear after the towers start, so this is redone each time.
 	ATowerLaser::ShowPerViewer(GetWorld(), Team, FriendlyOrb, EnemyOrb);
 	ATowerLaser::ShowPerViewer(GetWorld(), Team, FriendlyRing, EnemyRing);
+	UpdateHealthRings();
 
 	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
 	const bool bPlaying = !GameMode || GameMode->IsMatchInProgress();
@@ -220,6 +259,159 @@ void AStructure::SetRingLit(bool bLit)
 		Material->SetScalarParameterValue(TEXT("Alpha"), bLit ? RangeRingActiveAlpha : RangeRingIdleAlpha);
 		// The material's width is a share of the ring's radius; convert from cm.
 		Material->SetScalarParameterValue(TEXT("RingWidth"), RangeRingWidth * 2.f / RingDiameter);
+	}
+}
+
+// ---------------------------------------------------------------- Health ring
+
+void AStructure::PlaceHealthRings()
+{
+	// Same centre and size as the range rings (a hair higher so the two never fight over the same pixels).
+	const FVector Centre(GetActorLocation().X, GetActorLocation().Y, FloorZ + 4.f);
+	for (UStaticMeshComponent* Ring : { FriendlyHealthRing.Get(), EnemyHealthRing.Get() })
+	{
+		Ring->SetWorldLocation(Centre);
+		Ring->SetWorldRotation(FRotator::ZeroRotator);
+		Ring->SetWorldScale3D(FVector(AttackRange * 2.f / 100.f, AttackRange * 2.f / 100.f, 1.f)); // the plane is 100 cm across
+	}
+}
+
+void AStructure::UpdateHealthRings()
+{
+	if (!FriendlyHealthRing || !EnemyHealthRing)
+	{
+		return;
+	}
+
+	// In the editor (not playing) show one full ring so it's easy to see where it sits.
+	const bool bPlaying = GetWorld() && GetWorld()->IsGameWorld();
+	const bool bShow = bShowHealthRing && HealthRingMaterial && AttackRange > 0.f && (bPlaying ? IsActive() : true);
+	const float MaxHP = HealthComponent ? HealthComponent->GetMaxHealth() : 0.f;
+	const float Fraction = !bPlaying ? 1.f : MaxHP > 0.f ? FMath::Clamp(HealthComponent->GetHealth() / MaxHP, 0.f, 1.f) : 0.f;
+
+	if (bPlaying)
+	{
+		ATowerLaser::ShowPerViewer(GetWorld(), Team, FriendlyHealthRing, EnemyHealthRing);
+	}
+	FriendlyHealthRing->SetVisibility(bShow);
+	EnemyHealthRing->SetVisibility(bShow && bPlaying);
+	if (!bShow)
+	{
+		return;
+	}
+
+	// The material's radii are shares of the plane's radius (= AttackRange). The range ring's line
+	// reaches 2 x RangeRingWidth in from the rim, so the health band starts just inside that.
+	const float Radius = AttackRange;
+	const float Outer = FMath::Clamp((Radius - 2.f * RangeRingWidth - HealthRingGap) / Radius, 0.f, 1.f);
+	const float Inner = FMath::Clamp(Outer - HealthRingThickness / Radius, 0.f, Outer);
+
+	const TPair<UStaticMeshComponent*, FLinearColor> Rings[] = { { FriendlyHealthRing.Get(), FriendlyHealthColour }, { EnemyHealthRing.Get(), EnemyHealthColour } };
+	for (const TPair<UStaticMeshComponent*, FLinearColor>& Ring : Rings)
+	{
+		UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Ring.Key->GetMaterial(0));
+		if (!Material)
+		{
+			Material = Ring.Key->CreateDynamicMaterialInstance(0, HealthRingMaterial);
+		}
+		Material->SetVectorParameterValue(TEXT("Colour"), Ring.Value);
+		Material->SetScalarParameterValue(TEXT("Health"), Fraction);
+		Material->SetScalarParameterValue(TEXT("Inner"), Inner);
+		Material->SetScalarParameterValue(TEXT("Outer"), Outer);
+		Material->SetScalarParameterValue(TEXT("EmptyAlpha"), HealthRingEmptyAlpha);
+		Material->SetScalarParameterValue(TEXT("Alpha"), 1.f);
+	}
+}
+
+// ---------------------------------------------------------------- Healing
+
+bool AStructure::ShouldHeal(const AHero* Hero) const
+{
+	if (!Hero || Hero->IsHidden() || !Hero->IsAlive() || Hero->GetTeam() != Team)
+	{
+		return false;
+	}
+	const UHealthComponent* HeroHealth = Hero->GetHealthComponent();
+	if (!HeroHealth || HeroHealth->GetHealth() >= HeroHealth->GetMaxHealth())
+	{
+		return false; // full health: nothing to heal, so no effect either
+	}
+
+	const float MyDistSq = FVector::DistSquared2D(GetActorLocation(), Hero->GetActorLocation());
+	if (MyDistSq > FMath::Square(AttackRange))
+	{
+		return false;
+	}
+
+	// Where two friendly rings overlap, only the nearer structure heals, so healing never stacks.
+	for (TActorIterator<AStructure> It(GetWorld()); It; ++It)
+	{
+		const AStructure* Other = *It;
+		if (Other == this || Other->Team != Team || !Other->IsAlive() || !Other->bHealsAllies)
+		{
+			continue;
+		}
+		const float OtherDistSq = FVector::DistSquared2D(Other->GetActorLocation(), Hero->GetActorLocation());
+		if (OtherDistSq <= FMath::Square(Other->AttackRange) && OtherDistSq < MyDistSq)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void AStructure::HealAllies()
+{
+	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	const bool bPlaying = IsAlive() && (!GameMode || GameMode->IsMatchInProgress());
+
+	for (TActorIterator<AHero> It(GetWorld()); It; ++It)
+	{
+		AHero* Hero = *It;
+		const bool bHeal = bPlaying && ShouldHeal(Hero);
+		if (bHeal)
+		{
+			UHealthComponent* HeroHealth = Hero->GetHealthComponent();
+			HeroHealth->Heal(HeroHealth->GetMaxHealth() * HealPercentPerSecond / 100.f * HealInterval);
+		}
+		SetHealEffect(Hero, bHeal);
+	}
+
+	// Forget heroes that no longer exist.
+	for (auto Entry = HealEffects.CreateIterator(); Entry; ++Entry)
+	{
+		if (!Entry.Key().IsValid())
+		{
+			Entry.RemoveCurrent();
+		}
+	}
+}
+
+void AStructure::SetHealEffect(AHero* Hero, bool bOn)
+{
+	if (!Hero)
+	{
+		return;
+	}
+	TWeakObjectPtr<UNiagaraComponent>* Existing = HealEffects.Find(Hero);
+	if (bOn)
+	{
+		if (!HealEffect || (Existing && Existing->IsValid() && (*Existing)->IsActive()))
+		{
+			return; // already playing
+		}
+		// Attached at the capsule centre, so the plus signs rise around the hero's body and follow them.
+		UNiagaraComponent* Effect = UNiagaraFunctionLibrary::SpawnSystemAttached(HealEffect, Hero->GetRootComponent(), NAME_None,
+			FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, /*bAutoDestroy=*/true);
+		HealEffects.Add(Hero, Effect);
+	}
+	else if (Existing)
+	{
+		if (UNiagaraComponent* Effect = Existing->Get())
+		{
+			Effect->Deactivate(); // stops new plus signs; the ones in the air finish, then it removes itself
+		}
+		HealEffects.Remove(Hero);
 	}
 }
 
@@ -282,6 +474,8 @@ void AStructure::OnConstruction(const FTransform& Transform)
 	{
 		EnemyRing->SetVisibility(false); // in the editor show one ring, not both on top of each other
 	}
+	PlaceHealthRings();
+	UpdateHealthRings();
 	PlaceHealthText();
 	UpdateHealthText();
 }
@@ -290,7 +484,15 @@ void AStructure::PlaceBlocker()
 {
 	// Footprint from the mesh's own box, scaled like the mesh (in the actor's local axes).
 	FVector HalfSize(100.f, 100.f, 0.f);
-	if (const UStaticMesh* StaticMesh = Mesh->GetStaticMesh())
+	FVector CentreOffset = FVector::ZeroVector;
+	if (BaseFootprintSize.X > 0.f && BaseFootprintSize.Y > 0.f)
+	{
+		// Only the part that stands on the floor, so nothing is blocked under a wide top.
+		HalfSize = FVector(BaseFootprintSize * 0.5f, 0.f) * Mesh->GetComponentScale().GetAbs();
+		CentreOffset = Mesh->GetComponentTransform().TransformVector(FVector(BaseFootprintCentre, 0.f));
+		CentreOffset.Z = 0.f;
+	}
+	else if (const UStaticMesh* StaticMesh = Mesh->GetStaticMesh())
 	{
 		HalfSize = StaticMesh->GetBoundingBox().GetExtent() * Mesh->GetComponentScale().GetAbs();
 	}
@@ -312,16 +514,36 @@ void AStructure::PlaceBlocker()
 			FloorZ = Hit.ImpactPoint.Z;
 		}
 	}
-	FVector Location = GetActorLocation();
+	FVector Location = GetActorLocation() + CentreOffset;
 	Location.Z = FloorZ + HalfSize.Z;
 	Blocker->SetWorldLocation(Location);
+}
+
+FVector AStructure::GetApproachPoint(const FVector& From, float WalkerRadius) const
+{
+	// Just outside the footprint, on the side facing From.
+	const FVector Centre = GetActorLocation();
+	FVector Away = From - Centre;
+	Away.Z = 0.f;
+	Away = Away.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+	FVector Point = Centre + Away * (GetSimpleCollisionRadius() + WalkerRadius + ApproachPadding);
+	Point.Z = FloorZ;
+
+	const UNavigationSystemV1* NavSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	FNavLocation OnNavMesh;
+	if (NavSystem && NavSystem->ProjectPointToNavigation(Point, OnNavMesh, ApproachSearchExtent))
+	{
+		return OnNavMesh.Location;
+	}
+	return Point;
 }
 
 void AStructure::GetSimpleCollisionCylinder(float& CollisionRadius, float& CollisionHalfHeight) const
 {
 	// Heroes measure attack range to this radius, so use the footprint (average of its two half-widths).
+	// They measure from the actor's origin, so an off-centre box adds its offset: melee reaches it from every side.
 	const FVector Extent = Blocker->GetUnscaledBoxExtent();
-	CollisionRadius = (Extent.X + Extent.Y) * 0.5f;
+	CollisionRadius = (Extent.X + Extent.Y) * 0.5f + FVector::Dist2D(Blocker->GetComponentLocation(), GetActorLocation());
 	CollisionHalfHeight = Extent.Z;
 }
 
@@ -428,6 +650,7 @@ void AStructure::OnHealthDepleted(AActor* Killer)
 void AStructure::OnHealthChanged(float NewHealth, float NewMaxHealth)
 {
 	UpdateHealthText();
+	UpdateHealthRings();
 }
 
 void AStructure::HandleDestroyed(AActor* Killer)
@@ -441,6 +664,16 @@ void AStructure::HandleDestroyed(AActor* Killer)
 	GetWorldTimerManager().ClearTimer(AttackTimer); // destroyed towers stop shooting
 	GetWorldTimerManager().ClearTimer(OrbTimer);
 	CurrentTarget.Reset();
+
+	// A destroyed structure stops healing; a nearer living one takes over on its next tick.
+	GetWorldTimerManager().ClearTimer(HealTimer);
+	TArray<TWeakObjectPtr<AHero>> Healed;
+	HealEffects.GetKeys(Healed);
+	for (const TWeakObjectPtr<AHero>& Hero : Healed)
+	{
+		SetHealEffect(Hero.Get(), false);
+	}
+	HealEffects.Empty();
 }
 
 void AStructure::UpdateHealthText()
@@ -471,5 +704,6 @@ void AStructure::RefreshAllStructures() const
 	for (TActorIterator<AStructure> It(GetWorld()); It; ++It)
 	{
 		It->UpdateHealthText();
+		It->UpdateHealthRings(); // the next structure in line becomes active and shows its ring
 	}
 }

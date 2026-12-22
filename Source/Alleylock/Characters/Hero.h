@@ -70,6 +70,9 @@ public:
 
 	UAbility* GetAbility(int32 Slot) const;
 
+	/** The montage played when this ability is cast (AbilityMontages at its slot), or null. */
+	UAnimMontage* GetAbilityMontage(const UAbility* Ability) const;
+
 	/** True for a moment after casting: the hero can't walk or basic attack (see UAbility::CastLockDuration). */
 	bool IsCastLocked() const;
 
@@ -100,7 +103,7 @@ public:
 	virtual int32 GetGoldBounty() const override { return HeroGoldBounty; }
 	virtual float GetXPBounty() const override { return HeroXPBountyBase + HeroXPBountyPerLevel * Level; }
 
-	/** Adds passives (outgoing damage + on-hit hooks) around the base version. */
+	/** Adds the level advantage and passives (outgoing damage + on-hit hooks) around the base version. */
 	virtual float DealDamage(AActor* Target, float Amount, EDamageKind Kind) override;
 
 	// ---- Death ----
@@ -133,6 +136,13 @@ protected:
 
 	/** One swing/shot at Target (melee = instant, ranged = homing projectile). */
 	virtual void PerformBasicAttack(AActor* Target);
+
+	/**
+	 * Hero vs hero only: damage multiplier from the level difference. Above 1 against a
+	 * lower-level hero, below 1 against a higher-level one, exactly 1 at equal levels
+	 * and against minions and structures.
+	 */
+	float GetLevelAdvantageMultiplier(const AActor* Target) const;
 
 	/** Stats = BaseStats + GrowthPerLevel * (Level - 1) + ItemStats */
 	void RecalculateStats();
@@ -188,6 +198,17 @@ protected:
 	/** Added once per level after level 1. */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats")
 	FStatBlock GrowthPerLevel;
+
+	/**
+	 * Hero vs hero: extra damage per level ahead (0.25 = +25%). A hero that is behind
+	 * has its damage divided by the same amount. 0 turns the level advantage off.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats", meta = (ClampMin = "0"))
+	float LevelAdvantagePerLevel = 0.25f;
+
+	/** Level differences bigger than this count as this many levels. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats", meta = (ClampMin = "0"))
+	int32 MaxLevelAdvantage = 4;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats")
 	float ManaRegenPerSecond = 6.f;

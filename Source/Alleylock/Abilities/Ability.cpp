@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
+#include "VFX/UltimateBlackoutSubsystem.h"
 
 bool UAbility::TryActivate(const FVector& AimTarget)
 {
@@ -21,6 +22,12 @@ bool UAbility::TryActivate(const FVector& AimTarget)
 	Hero->TrySpendMana(ManaCost);
 	CooldownEndTime = GetWorld()->GetTimeSeconds() + GetCurrentCooldown();
 	SpawnCastEffect();
+
+	// The caster's screen goes dark around the ultimate. Which heroes and how long: see the subsystem.
+	if (UUltimateBlackoutSubsystem* Blackout = bIsUltimate ? GetWorld()->GetSubsystem<UUltimateBlackoutSubsystem>() : nullptr)
+	{
+		Blackout->OnUltimateCast(*Hero);
+	}
 	return true;
 }
 
@@ -202,10 +209,10 @@ FVector UAbility::ClampToRange(const FVector& AimTarget) const
 
 FAbilityAimPreview UAbility::GetAimPreview(const FVector& AimTarget) const
 {
-	// Default: the range, and a line to where the ability would be aimed.
+	// Default: the range and where the ability would be aimed. Subclasses pick the shapes.
 	FAbilityAimPreview Preview;
 	Preview.RangeRadius = Range;
-	Preview.bShowAimLine = true;
-	Preview.AimLineEnd = ClampToRange(AimTarget);
+	Preview.PathEnd = ClampToRange(AimTarget);
+	Preview.TargetCentre = Preview.PathEnd;
 	return Preview;
 }

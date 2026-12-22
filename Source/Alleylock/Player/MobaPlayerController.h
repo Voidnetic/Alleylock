@@ -67,14 +67,17 @@ enum class EMenuButton : uint8
  *     Enter / Space                    press it (on the Play page: CONFIRM)
  *     Backspace                        back to Home
  *
- * Hero select (start of each match): the hero you highlight appears on screen.
- *     1-4, Up/Down, D-pad, mouse       choose a hero
- *     Enter / Space, gamepad A, LOCK IN  lock in
+ * Hero select (start of each match, Rayyan's hero cards):
+ *     1-4 or Up/Down arrows, D-pad up/down   choose a hero
+ *     Enter / Space, gamepad A               lock in
+ *     Mouse: hover a card to choose it, left-click to lock in (handled by the HUD, which knows where the cards are)
+ *     Tab (Player 1): switch between the bot and split-screen
  *
  * After the match: Enter / gamepad A / PLAY AGAIN = same mode again,
  * Backspace / gamepad B / MAIN MENU = back to the lobby.
  *
- * In the lobby and hero select an AHeroShowcaseCamera films this player's hero.
+ * In the lobby an AHeroShowcaseCamera films this player's hero. It stays on
+ * through hero select (behind the cards) so the cursor and camera behave the same.
  *
  * Abilities: hold the key to see the range and where it will land, release to cast.
  *
@@ -189,7 +192,10 @@ public:
 	/** Card highlighted on the hero select screen (an EHeroClass value: 0 Tank, 1 Fighter, 2 Mage, 3 Assassin). */
 	int32 GetSelectedHeroIndex() const { return SelectedHeroIndex; }
 
-	/** Highlights a hero and swaps the hero on screen to it (lobby Heroes page and hero select, before locking in). */
+	/**
+	 * Highlights a hero (e.g. the card under the mouse). In the lobby it also swaps the
+	 * hero on screen to it. Ignored after locking in or outside 0-3.
+	 */
 	void SelectHero(int32 HeroIndex);
 
 	// ---- Shop ----
@@ -243,6 +249,10 @@ public:
 	/** Locks in the highlighted hero, same as pressing Enter on the hero select screen. */
 	UFUNCTION(Exec)
 	void SkipHeroSelect();
+
+	/** Hero select, Player 1 only: switches between playing the bot and split-screen (Tab does the same). */
+	UFUNCTION(Exec)
+	void ToggleSplitScreen();
 
 protected:
 	virtual void SetupInputComponent() override;
@@ -363,6 +373,10 @@ private:
 	/** Left mouse button: press the main menu button under the cursor. */
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> MenuClickAction;
+
+	/** Tab: bot or split-screen, on the hero select screen. */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> SplitScreenAction;
 
 	/** Keys 1-6 all trigger this one action; each key is scaled so the value says which number it was. */
 	UPROPERTY(Transient)

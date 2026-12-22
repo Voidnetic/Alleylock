@@ -77,7 +77,26 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation|Idle Tilt", meta = (ClampMin = "0"))
 	float IdleTiltInterpSpeed = 8.f;
 
+	/**
+	 * Once a basic attack has landed (the attack lock is over), walking away blends out the rest of
+	 * the swing so the legs run instead of sliding in the follow-through pose. The sword wave /
+	 * shot is already out by then, so nothing gameplay-wise is cut.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation|Basic Attack")
+	bool bCancelAttackFollowThroughOnMove = true;
+
+	/** Seconds to blend from the swing back to running when it is cancelled. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Animation|Basic Attack", meta = (EditCondition = "bCancelAttackFollowThroughOnMove", ClampMin = "0"))
+	float AttackCancelBlendTime = 0.15f;
+
 private:
+	/** Blends out the basic attack montage if the hero has started moving after the swing landed. */
+	void UpdateAttackFollowThrough();
+
+	/** The montage playing during the latest attack lock: that's the basic attack swing. */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> AttackSwingMontage;
+
 	/** Leans / turns the mesh by IdleTiltBack, IdleTiltSide and IdleTurn while idle and not playing a montage. */
 	void UpdateIdleTilt(float DeltaSeconds);
 

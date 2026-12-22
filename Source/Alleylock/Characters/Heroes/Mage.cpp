@@ -2,6 +2,7 @@
 #include "Abilities/AreaAbility.h"
 #include "Abilities/DashAbility.h"
 #include "Abilities/ProjectileAbility.h"
+#include "VFX/AfterimageEffect.h"
 
 AMage::AMage()
 {
@@ -62,6 +63,8 @@ AMage::AMage()
 	Blink->ManaCost = 60.f;
 	Blink->Range = 450.f;
 	Blink->bTeleport = true;
+	Blink->CastLockDuration = 0.f; // cast on the move: she never stops running
+	Blink->AfterimageClass = AAfterimageEffect::StaticClass();
 
 	// R (ultimate): Thunderstorm
 	UAreaAbility* Storm = AddUltimate<UAreaAbility>(TEXT("Thunderstorm"));

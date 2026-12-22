@@ -20,6 +20,7 @@ public class Alleylock : ModuleRules
 			"NavigationSystem",  // nav mesh pathfinding
 			"Niagara",           // ability visual effects
 			"UMG",               // HUD widgets (Rayyan)
+			"RenderCore",        // GWhiteTexture for shapes drawn on the HUD canvas
 			"Slate",
 			"SlateCore",
 			"RenderCore"         // GWhiteTexture for the menu HUD's triangles

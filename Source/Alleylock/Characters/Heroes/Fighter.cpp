@@ -1,5 +1,6 @@
 #include "Characters/Heroes/Fighter.h"
 #include "Abilities/AreaAbility.h"
+#include "Abilities/BladeFlurryAbility.h"
 #include "Abilities/DashAbility.h"
 #include "Abilities/StatusAbility.h"
 #include "Combat/HealthComponent.h"
@@ -61,19 +62,20 @@ AFighter::AFighter()
 	BattleCry->bTargetSelf = true;
 	BattleCry->Status = FStatusEffect(EStatusType::AttackBuff, 30.f, 4.f);
 
-	// R (ultimate): Decimate
-	UDashAbility* Decimate = AddUltimate<UDashAbility>(TEXT("Decimate"));
+	// R (ultimate): Decimate - vanish, 20 slashes around the cast point over 2 s, reappear with a finishing slash.
+	// Base Damage + Attack Damage Ratio are per slash: about 11 x 20 + 110 = ~330 at level 6 (85 attack damage).
+	UBladeFlurryAbility* Decimate = AddUltimate<UBladeFlurryAbility>(TEXT("Decimate"));
 	Decimate->AbilityName = FText::FromString(TEXT("Decimate"));
 	Decimate->Description = FText::FromString(TEXT("A long, fast dash that slams down, dealing heavy damage and slowing enemies by 50% for 2 seconds."));
 	Decimate->Cooldown = 45.f;
 	Decimate->ManaCost = 100.f;
-	Decimate->Range = 800.f;
-	Decimate->DashSpeed = 3000.f;
-	Decimate->ArrivalRadius = 300.f;
-	Decimate->BaseDamage = 180.f;
-	Decimate->AttackDamageRatio = 1.5f;
-	Decimate->bApplyStatus = true;
-	Decimate->Status = FStatusEffect(EStatusType::Slow, 0.5f, 2.f);
+	Decimate->SlashCount = 20;
+	Decimate->Duration = 2.f;
+	Decimate->Radius = 450.f;
+	Decimate->BaseDamage = 6.f;
+	Decimate->AttackDamageRatio = 0.06f;
+	Decimate->FinalHitBaseDamage = 60.f;
+	Decimate->FinalHitAttackDamageRatio = 0.6f;
 }
 
 void AFighter::OnBasicAttackHit(AActor* Target, float DamageDealt)

@@ -42,6 +42,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Minions")
 	void SpawnNextWave();
 
+	/** Seconds of match time until the next wave (the HUD's "Next wave" line). */
+	UFUNCTION(BlueprintPure, Category = "Minions")
+	float GetTimeUntilNextWave() const { return TimeUntilNextWave; }
+
+	/** False when waves are turned off on this spawner. */
+	UFUNCTION(BlueprintPure, Category = "Minions")
+	bool IsSpawningWaves() const { return bSpawnWaves; }
+
 protected:
 	virtual void BeginPlay() override;
 

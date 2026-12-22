@@ -61,6 +61,12 @@ public:
 	/** Adds XP and levels up as many times as it earns. */
 	void AddExperience(float Amount);
 
+	/**
+	 * Jumps straight to a level (1..max), up or down, with no XP into it yet. Keeps the XP, the hero and
+	 * the HUD in step, so use this instead of AHero::SetLevel, which only changes the hero's stats.
+	 */
+	void SetHeroLevel(int32 NewLevel);
+
 	/** Total XP needed to reach Level from level 1. Level 2 = 200, 3 = 500, 4 = 900, ... */
 	static float GetTotalXPForLevel(int32 Level);
 

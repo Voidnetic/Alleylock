@@ -25,18 +25,18 @@ enum class EMenuButtonStyle : uint8
  *   Lobby         top bar (PLAY, HOME, HEROES, HOW TO PLAY, controls, quit)
  *                 and four pages: Home (title + hero spotlight), Play (mode
  *                 cards + CONFIRM), Heroes (every hero's kit), How to Play.
- *   Hero select   hero tiles, the real hero model in the middle (filmed by
- *                 AHeroShowcaseCamera), and a panel with the hero's name,
- *                 title, background, stat bars, passive and four abilities.
  *   Result        a gold VICTORY / DEFEAT banner, match stats, and PLAY
  *                 AGAIN / MAIN MENU buttons.
+ *
+ * Hero select itself is Rayyan's card screen in AMobaPrototypeHUD; the
+ * Heroes page here reuses the same hero details for browsing.
  *
  * Everything is drawn in code (no textures besides the ability icons), and
  * every button can be clicked or reached with the keyboard / gamepad.
  * The in-match HUD is still AMobaPrototypeHUD's.
  *
- * OOP: INHERITANCE + POLYMORPHISM. Overrides the three virtual screen
- * functions of AMobaPrototypeHUD; the base DrawHUD() calls them without
+ * OOP: INHERITANCE + POLYMORPHISM. Overrides the virtual lobby and result
+ * screens of AMobaPrototypeHUD; the base DrawHUD() calls them without
  * knowing this class exists.
  */
 UCLASS()
@@ -87,19 +87,18 @@ public:
 
 protected:
 	virtual void DrawMainMenu(AMobaPlayerController* PC) override;
-	virtual void DrawHeroSelect(AMobaPlayerController* PC) override;
 	virtual void DrawMatchResult(AMobaPlayerController* PC, ETeam WinningTeam) override;
 
 private:
 	// ---- Lobby pages ----
-	void DrawTopBar(AMobaPlayerController* PC, float BarHeight);
+	void DrawLobbyTopBar(AMobaPlayerController* PC, float BarHeight);
 	void DrawHomePage(AMobaPlayerController* PC, float Top);
 	void DrawPlayPage(AMobaPlayerController* PC, float Top);
 	void DrawHeroesPage(AMobaPlayerController* PC, float Top);
 	void DrawHowToPlayPage(AMobaPlayerController* PC, float Top);
 	void DrawModeCard(AMobaPlayerController* PC, float X, float Y, float Width, float Height, EMatchMode Mode);
 
-	// ---- Hero pieces (Heroes page and hero select) ----
+	// ---- Hero pieces (Heroes page) ----
 
 	/** The four hero tiles, in a column or a row. Returns the far edge (bottom of a column, right of a row). */
 	float DrawHeroTiles(AMobaPlayerController* PC, float X, float Y, float TileSize, bool bColumn);

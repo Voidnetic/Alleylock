@@ -76,10 +76,10 @@ void AMobaMenuHUD::DrawMainMenu(AMobaPlayerController* PC)
 	case EMenuPage::Heroes:    DrawHeroesPage(PC, BarHeight); break;
 	case EMenuPage::HowToPlay: DrawHowToPlayPage(PC, BarHeight); break;
 	}
-	DrawTopBar(PC, BarHeight); // last, so it sits on top of the pages
+	DrawLobbyTopBar(PC, BarHeight); // last, so it sits on top of the pages
 }
 
-void AMobaMenuHUD::DrawTopBar(AMobaPlayerController* PC, float BarHeight)
+void AMobaMenuHUD::DrawLobbyTopBar(AMobaPlayerController* PC, float BarHeight)
 {
 	const float W = Canvas->ClipX;
 	DrawGradient(0.f, 0.f, W, BarHeight, WithAlpha(Navy, 0.97f), WithAlpha(NavyLight, 0.94f), false);
@@ -414,128 +414,7 @@ void AMobaMenuHUD::DrawHowToPlayPage(AMobaPlayerController* PC, float Top)
 	DrawButton(X, FMath::Max(Y + Px(24.f), H - Px(110.f)), Px(150.f), Px(46.f), TEXT("BACK"), EMenuButton::Back, EMenuButtonStyle::Secondary, true);
 }
 
-// ================================================================ Hero select
-
-void AMobaMenuHUD::DrawHeroSelect(AMobaPlayerController* PC)
-{
-	const float W = Canvas->ClipX;
-	const float H = Canvas->ClipY;
-	UpdateLayout(1000.f);
-
-	const int32 PlayerIndex = PC->GetLocalPlayerIndex();
-	const ETeam Team = AMobaGameMode::GetTeamForPlayerIndex(PlayerIndex);
-	const AHero* Hero = GetHeroDefaults(PC->GetSelectedHeroIndex());
-	const bool bLocked = PC->IsHeroLockedIn();
-
-	// Layout: where the tiles, the hero and the details panel go.
-	const float TileSize = bNarrow ? Px(78.f) : Px(96.f);
-	const float HeaderHeight = Px(110.f);
-	float HeroCentreX = 0.f;
-	float PanelX = 0.f;
-	float PanelTop = 0.f;
-	float PanelWidth = 0.f;
-	if (bNarrow)
-	{
-		PanelX = W * 0.47f;
-		PanelWidth = W * 0.5f;
-		PanelTop = HeaderHeight + TileSize + Px(60.f);
-		HeroCentreX = W * 0.23f;
-		PC->SetShowcaseScreenPosition(FVector2D(HeroCentreX / W * 2.f - 1.f, 0.12f));
-	}
-	else
-	{
-		PanelX = W * 0.6f;
-		PanelWidth = W * 0.37f;
-		PanelTop = Px(130.f);
-		HeroCentreX = (Px(40.f) + TileSize + PanelX) * 0.5f;
-		PC->SetShowcaseScreenPosition(FVector2D(HeroCentreX / W * 2.f - 1.f, 0.04f));
-	}
-
-	// Dark edges so the text reads over the level.
-	DrawGradient(0.f, 0.f, W, Px(170.f), WithAlpha(Navy, 0.95f), WithAlpha(Navy, 0.f), false);
-	DrawGradient(PanelX - W * 0.08f, 0.f, W - PanelX + W * 0.08f, H, WithAlpha(Navy, 0.f), WithAlpha(Navy, 0.94f), true);
-	DrawGradient(0.f, H * 0.78f, W, H * 0.22f, WithAlpha(Navy, 0.f), WithAlpha(Navy, 0.85f), false);
-	if (!bNarrow)
-	{
-		DrawGradient(0.f, 0.f, Px(220.f), H, WithAlpha(Navy, 0.8f), WithAlpha(Navy, 0.f), true);
-	}
-
-	DrawGhostName(Hero, HeroCentreX, H * 0.42f);
-
-	// Header
-	DrawLabelCentred(bLocked ? TEXT("HERO LOCKED IN") : TEXT("CHOOSE YOUR HERO"), W * 0.5f, Px(22.f), MenuFont(bNarrow ? 26.f : 30.f, TEXT("Bold")), GoldBright, true);
-	DrawLabelCentred(FString::Printf(TEXT("PLAYER %d  |  %s SIDE"), PlayerIndex + 1, Team == ETeam::Blue ? TEXT("BLUE") : TEXT("RED")),
-		W * 0.5f, Px(66.f), MenuFont(14.f, TEXT("Bold")), Team == ETeam::Blue ? BlueTeam : RedTeam);
-
-	// Hero tiles, then the opponent's "?" tile.
-	float OpponentX = 0.f;
-	float OpponentY = 0.f;
-	if (bNarrow)
-	{
-		const float RowWidth = TileSize * 5.f + Px(12.f) * 4.f + Px(16.f);
-		const float RowX = (W - RowWidth) * 0.5f;
-		const float RowEnd = DrawHeroTiles(PC, RowX, HeaderHeight, TileSize, false);
-		OpponentX = RowEnd + Px(16.f);
-		OpponentY = HeaderHeight;
-	}
-	else
-	{
-		const float ColumnEnd = DrawHeroTiles(PC, Px(40.f), Px(150.f), TileSize, true);
-		OpponentX = Px(40.f);
-		OpponentY = ColumnEnd + Px(40.f);
-	}
-
-	// Opponent: who they are and whether they have chosen.
-	FString OpponentStatus = TEXT("Picks when you lock in");
-	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
-	if (GameMode && GameMode->GetMatchMode() == EMatchMode::TwoPlayers)
-	{
-		OpponentStatus = TEXT("Choosing...");
-		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
-		{
-			const AMobaPlayerController* Other = Cast<AMobaPlayerController>(It->Get());
-			if (Other && Other != PC && Other->IsHeroLockedIn())
-			{
-				OpponentStatus = TEXT("Locked in");
-			}
-		}
-	}
-	DrawLabel(TEXT("OPPONENT"), OpponentX, OpponentY - Px(20.f), MenuFont(11.f, TEXT("Bold")), Gold);
-	DrawGradient(OpponentX, OpponentY, TileSize, TileSize, WithAlpha(NavyLight, 0.9f), WithAlpha(Navy, 0.9f), false);
-	DrawFrame(OpponentX, OpponentY, TileSize, TileSize, Team == ETeam::Blue ? WithAlpha(RedTeam, 0.7f) : WithAlpha(BlueTeam, 0.7f), 1.f);
-	const FSlateFontInfo QuestionFont = MenuFont(TileSize / UIScale * 0.5f, TEXT("Black"));
-	DrawLabelCentred(TEXT("?"), OpponentX + TileSize * 0.5f, OpponentY + (TileSize - MeasureText(TEXT("?"), QuestionFont).Y) * 0.5f, QuestionFont, WithAlpha(GoldBright, 0.6f));
-	if (!bNarrow)
-	{
-		DrawWrapped(OpponentStatus, OpponentX, OpponentY + TileSize + Px(8.f), TileSize + Px(40.f), MenuFont(12.f), TextGrey);
-	}
-
-	// Details on the right.
-	DrawHeroDetails(PC, Hero, PanelX, PanelTop, PanelWidth, H - Px(24.f), bNarrow);
-
-	// LOCK IN under the hero.
-	const float ButtonWidth = bNarrow ? Px(230.f) : Px(280.f);
-	const float ButtonHeight = Px(58.f);
-	const float ButtonX = HeroCentreX - ButtonWidth * 0.5f;
-	const float ButtonY = H - Px(120.f);
-	if (bLocked)
-	{
-		DrawPointedBox(ButtonX, ButtonY, ButtonWidth, ButtonHeight, WithAlpha(Teal, 0.35f), WithAlpha(Navy, 0.9f), Teal, Px(2.f));
-		const FSlateFontInfo LockedFont = MenuFont(20.f, TEXT("Bold"));
-		DrawLabelCentred(TEXT("LOCKED IN"), HeroCentreX, ButtonY + (ButtonHeight - MeasureText(TEXT("LOCKED IN"), LockedFont).Y) * 0.5f, LockedFont, GoldBright);
-		const FString Waiting = GameMode && GameMode->GetMatchMode() == EMatchMode::TwoPlayers
-			? TEXT("Waiting for the other player...") : TEXT("Starting...");
-		DrawLabelCentred(Waiting, HeroCentreX, ButtonY + ButtonHeight + Px(12.f), MenuFont(14.f), TextGrey);
-	}
-	else
-	{
-		DrawButton(ButtonX, ButtonY, ButtonWidth, ButtonHeight, TEXT("LOCK IN"), EMenuButton::LockIn, EMenuButtonStyle::Primary, true);
-		const FString Help = PC->UsesGamepad()
-			? TEXT("D-pad up/down: choose     A: lock in")
-			: TEXT("1-4, Up/Down or click: choose     Enter: lock in");
-		DrawLabelCentred(Help, HeroCentreX, ButtonY + ButtonHeight + Px(12.f), MenuFont(13.f), WithAlpha(TextGrey, 0.85f));
-	}
-}
+// ================================================================ Hero pieces (Heroes page)
 
 float AMobaMenuHUD::DrawHeroTiles(AMobaPlayerController* PC, float X, float Y, float TileSize, bool bColumn)
 {

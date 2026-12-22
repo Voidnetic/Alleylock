@@ -7,6 +7,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Structures/Structure.h"
 
 namespace CameraFade
 {
@@ -153,6 +154,13 @@ void UCameraFadeSubsystem::FindBlockers(const FVector& Start, const FVector& End
 	// An object-type trace returns every mesh along the line, not just the first.
 	TArray<FHitResult> Hits;
 	GetWorld()->LineTraceMultiByObjectType(Hits, Start, End, Objects, Params);
+
+	// Towers and cores: their models are on a channel of their own (see AStructure::BeginPlay), traced
+	// against the real shape because it is thin at the bottom and wide on top.
+	FCollisionQueryParams StructureParams(SCENE_QUERY_STAT(CameraFadeStructures), /*bTraceComplex=*/true, Hero);
+	TArray<FHitResult> StructureHits;
+	GetWorld()->LineTraceMultiByObjectType(StructureHits, Start, End, FCollisionObjectQueryParams(AStructure::ModelTraceChannel), StructureParams);
+	Hits.Append(StructureHits);
 
 	const UObject* StandingOn = Hero->GetMovementBaseObject();
 

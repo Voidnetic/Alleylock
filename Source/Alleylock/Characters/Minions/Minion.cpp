@@ -9,7 +9,7 @@
 
 AMinion::AMinion()
 {
-	PrimaryActorTick.bCanEverTick = true; // only for the hover bob
+	PrimaryActorTick.bCanEverTick = true; // for the hover bob, spawn growth and death shrink
 
 	AIControllerClass = AMinionAIController::StaticClass();
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
@@ -36,24 +36,55 @@ void AMinion::BeginPlay()
 
 	ApplyStats(BaseStats); // full health, walk speed
 
-	if (const USceneComponent* Body = GetBodyComponent())
+	HoverPhase = FMath::FRandRange(0.f, 2.f * PI);
+	if (USceneComponent* Body = GetBodyComponent())
 	{
 		BodyRestLocation = Body->GetRelativeLocation();
+		BodyRestScale = Body->GetRelativeScale3D();
+
+		SpawnTime = GetWorld()->GetTimeSeconds();
+		bGrowingIn = SpawnGrowTime > 0.f;
+		if (bGrowingIn)
+		{
+			// Start tiny right away, so it never flashes at full size before the first Tick.
+			const float Below = TickSpawnGrow(*Body);
+			Body->SetRelativeLocation(BodyRestLocation - FVector(0.f, 0.f, Below));
+		}
 	}
-	HoverPhase = FMath::FRandRange(0.f, 2.f * PI);
 }
 
 void AMinion::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	if (!IsAlive())
+	{
+		TickDeathFade();
+		return;
+	}
+
 	USceneComponent* Body = GetBodyComponent();
-	if (Body && HoverBobHeight > 0.f && IsAlive())
+	if (Body && (bGrowingIn || HoverBobHeight > 0.f))
 	{
 		const float Time = GetWorld()->GetTimeSeconds();
-		const float Offset = FMath::Sin(Time * HoverBobSpeed * 2.f * PI + HoverPhase) * HoverBobHeight;
+		float Offset = FMath::Sin(Time * HoverBobSpeed * 2.f * PI + HoverPhase) * HoverBobHeight;
+		if (bGrowingIn)
+		{
+			Offset -= TickSpawnGrow(*Body);
+		}
 		Body->SetRelativeLocation(BodyRestLocation + FVector(0.f, 0.f, Offset));
 	}
+}
+
+float AMinion::TickSpawnGrow(USceneComponent& Body)
+{
+	const float Alpha = FMath::Clamp(float(GetWorld()->GetTimeSeconds() - SpawnTime) / SpawnGrowTime, 0.f, 1.f);
+	bGrowingIn = Alpha < 1.f;
+
+	// TickDeathFade played backwards: pops up quickly, then settles into full size.
+	const float Shrink = FMath::InterpEaseIn(0.f, 1.f, 1.f - Alpha, 2.f);
+	Body.SetRelativeScale3D(BodyRestScale * FMath::Max(0.01f, 1.f - Shrink));
+	return SpawnRiseDepth * Shrink;
 }
 
 AStructure* AMinion::GetLaneGoal() const
@@ -74,7 +105,38 @@ void AMinion::HandleDeath(AActor* Killer)
 	{
 		MyController->StopMovement();
 	}
-	SetLifeSpan(FMath::Max(0.01f, CorpseTime));
+
+	if (CorpseTime <= 0.f)
+	{
+		Destroy();
+		return;
+	}
+
+	DeathTime = GetWorld()->GetTimeSeconds();
+	if (const USceneComponent* Body = GetBodyComponent())
+	{
+		BodyDeathScale = Body->GetRelativeScale3D();
+		BodyDeathLocation = Body->GetRelativeLocation();
+	}
+	SetLifeSpan(CorpseTime + 0.5f); // safety net in case Tick stops
+}
+
+void AMinion::TickDeathFade()
+{
+	const float Alpha = FMath::Clamp(float(GetWorld()->GetTimeSeconds() - DeathTime) / CorpseTime, 0.f, 1.f);
+	if (Alpha >= 1.f)
+	{
+		Destroy();
+		return;
+	}
+
+	if (USceneComponent* Body = GetBodyComponent())
+	{
+		// Ease in: starts slow so the kill reads, then collapses quickly.
+		const float Shrink = FMath::InterpEaseIn(0.f, 1.f, Alpha, 2.f);
+		Body->SetRelativeScale3D(BodyDeathScale * FMath::Max(0.01f, 1.f - Shrink));
+		Body->SetRelativeLocation(BodyDeathLocation - FVector(0.f, 0.f, DeathSinkDepth * Shrink));
+	}
 }
 
 float AMinion::GetEdgeDistanceTo(const AActor* Target) const

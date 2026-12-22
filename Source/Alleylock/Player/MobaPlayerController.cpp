@@ -646,10 +646,11 @@ void AMobaPlayerController::SelectHero(int32 HeroIndex)
 	}
 	SelectedHeroIndex = HeroIndex;
 
-	// Show the highlighted hero on screen by swapping to it (frozen until the match starts).
+	// Lobby: show the highlighted hero on screen by swapping to it (frozen until the match
+	// starts). Hero select shows cards instead; locking in swaps to the chosen hero.
 	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
 	const AHero* Hero = GetHero();
-	if (GameMode && Hero && Hero->GetHeroClass() != static_cast<EHeroClass>(HeroIndex) && (IsMainMenu() || IsHeroSelect()))
+	if (GameMode && Hero && Hero->GetHeroClass() != static_cast<EHeroClass>(HeroIndex) && IsMainMenu())
 	{
 		GameMode->SwapHero(this, static_cast<EHeroClass>(HeroIndex));
 	}
@@ -719,9 +720,10 @@ void AMobaPlayerController::DamageSelf(float Amount)
 
 void AMobaPlayerController::SetHeroLevel(int32 NewLevel)
 {
-	if (AHero* Hero = GetHero())
+	// Through the player state, which owns the level and XP: the HUD reads them from there.
+	if (AMobaPlayerState* MobaPlayerState = GetPlayerState<AMobaPlayerState>())
 	{
-		Hero->SetLevel(NewLevel);
+		MobaPlayerState->SetHeroLevel(NewLevel);
 	}
 }
 
@@ -840,6 +842,15 @@ void AMobaPlayerController::SkipHeroSelect()
 	OnConfirm(); // does nothing outside hero select
 }
 
+void AMobaPlayerController::ToggleSplitScreen()
+{
+	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	if (GameMode && IsHeroSelect() && GetLocalPlayerIndex() == 0)
+	{
+		GameMode->SetSplitScreen(!GameMode->IsSplitScreen());
+	}
+}
+
 // ---------------------------------------------------------------- Shop
 
 void AMobaPlayerController::SetupShopInput()
@@ -877,6 +888,9 @@ void AMobaPlayerController::SetupShopInput()
 		BackAction->bConsumeInput = false;
 		MenuClickAction->bConsumeInput = false;
 
+		SplitScreenAction = MakeAction(TEXT("IA_SplitScreen"), EInputActionValueType::Boolean);
+
+		ShopMappingContext->MapKey(SplitScreenAction, EKeys::Tab);
 		ShopMappingContext->MapKey(ShopToggleAction, EKeys::B);
 		ShopMappingContext->MapKey(ShopToggleAction, EKeys::Gamepad_Special_Left);
 		ShopMappingContext->MapKey(ShopUpAction, EKeys::Up);
@@ -922,6 +936,7 @@ void AMobaPlayerController::SetupShopInput()
 	EnhancedInput->BindAction(ConfirmAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnConfirm);
 	EnhancedInput->BindAction(BackAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnBack);
 	EnhancedInput->BindAction(MenuClickAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnMenuClick);
+	EnhancedInput->BindAction(SplitScreenAction, ETriggerEvent::Started, this, &AMobaPlayerController::ToggleSplitScreen);
 }
 
 void AMobaPlayerController::ToggleShop()

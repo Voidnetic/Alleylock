@@ -1,6 +1,6 @@
 # Unreal assets and other large binaries go through Git LFS.
 # Lock a binary file before editing it so you and your teammate don't both change it:
-#   git lfs lock Content/Maps/Alley.umap      (and "git lfs unlock ..." when done)
+#   git lfs lock Content/Maps/garden_lane.umap (and "git lfs unlock ..." when done)
 *.uasset filter=lfs diff=lfs merge=lfs -text
 *.umap   filter=lfs diff=lfs merge=lfs -text
 *.fbx    filter=lfs diff=lfs merge=lfs -text

@@ -1,5 +1,6 @@
 #include "Animation/HeroAnimInstance.h"
 
+#include "Animation/AnimMontage.h"
 #include "Characters/Hero.h"
 #include "Components/SkeletalMeshComponent.h"
 
@@ -25,7 +26,37 @@ void UHeroAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	bIsDead = !OwningHero->IsAlive();
 	bIsStunned = OwningHero->IsStunned();
 
+	UpdateAttackFollowThrough();
 	UpdateIdleTilt(DeltaSeconds);
+}
+
+void UHeroAnimInstance::UpdateAttackFollowThrough()
+{
+	if (!bCancelAttackFollowThroughOnMove)
+	{
+		return;
+	}
+
+	// Only basic attacks start the attack lock, so the montage playing during it is the swing.
+	// (Skipped while cast-locked so an ability montage is never mistaken for it.)
+	if (OwningHero->IsAttackLocked())
+	{
+		if (!OwningHero->IsCastLocked())
+		{
+			if (UAnimMontage* Current = GetCurrentActiveMontage())
+			{
+				AttackSwingMontage = Current;
+			}
+		}
+		return;
+	}
+
+	// Swing has landed and the hero is walking away: drop the follow-through, back to the run.
+	if (bIsMoving && AttackSwingMontage && Montage_IsPlaying(AttackSwingMontage))
+	{
+		Montage_Stop(AttackCancelBlendTime, AttackSwingMontage);
+		AttackSwingMontage = nullptr;
+	}
 }
 
 void UHeroAnimInstance::UpdateIdleTilt(float DeltaSeconds)

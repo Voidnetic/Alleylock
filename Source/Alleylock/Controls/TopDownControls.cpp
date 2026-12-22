@@ -8,6 +8,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "InputAction.h"
 #include "InputCoreTypes.h"
+#include "NavigationSystem.h"
 #include "Player/MobaPlayerController.h"
 
 UTopDownControls::UTopDownControls()
@@ -133,7 +134,10 @@ void UTopDownControls::OnRightClickPressed()
 		{
 			Hero->ClearAttackTarget(); // walking cancels the attack order
 		}
-		MoveTo(Hit.Location);
+		// The Pawn trace can stop on a unit or a tower's hit box; walk to the floor under the cursor instead.
+		FHitResult FloorHit;
+		const bool bHitFloor = HitActor && PC->GetHitResultUnderCursor(ECC_Visibility, false, FloorHit);
+		MoveTo(bHitFloor ? FloorHit.Location : Hit.Location);
 	}
 }
 
@@ -163,7 +167,16 @@ void UTopDownControls::MoveTo(const FVector& Location)
 {
 	if (AMobaPlayerController* PC = GetController())
 	{
-		UAIBlueprintHelperLibrary::SimpleMoveToLocation(PC, Location);
+		// Clicks on spots the hero can't stand (inside a tower's footprint, on a wall or prop) would make
+		// the path search fail and the hero just stop. Snap them to the nearest walkable ground instead.
+		FVector Destination = Location;
+		const UNavigationSystemV1* NavSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(PC->GetWorld());
+		FNavLocation OnNavMesh;
+		if (NavSystem && NavSystem->ProjectPointToNavigation(Location, OnNavMesh, ClickSnapExtent))
+		{
+			Destination = OnNavMesh.Location;
+		}
+		UAIBlueprintHelperLibrary::SimpleMoveToLocation(PC, Destination);
 		LastRepathTime = PC->GetWorld()->GetTimeSeconds();
 	}
 }

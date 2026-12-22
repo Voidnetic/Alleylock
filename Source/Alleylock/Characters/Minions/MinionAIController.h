@@ -79,4 +79,7 @@ private:
 	EMinionState State = EMinionState::Idle;
 
 	FTimerHandle ThinkTimer;
+
+	/** So a failed move is reported once per minion, not every think. */
+	bool bReportedMoveFailure = false;
 };
