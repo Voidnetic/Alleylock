@@ -39,14 +39,19 @@ About **12 minutes**: under 4 on slides, about 8 in the game. Open `Alleylock.ht
 | # | Slide | Speaker | Time |
 |---|---|---|---|
 | 1 | Title | Hassan | 0:20 |
-| 2 | The game and the team | Hassan, then Rayyan | 0:50 |
-| 3 | **LIVE DEMO 1: Champion Select** | Hassan, then Rayyan | **2:30** |
-| 4 | How it's built (class tree and passives) | Hassan | 1:00 |
-| 5 | Design patterns | Hassan, then Rayyan | 1:10 |
-| 6 | **LIVE DEMO 2: Fight!** | Both | **5:30** |
-| 7 | OOP checklist, GG, questions | Hassan, then Rayyan | 0:30 + questions |
+| 2 | The idea | Hassan | 0:40 |
+| 3 | How a match works | Hassan | 0:30 |
+| 4 | Who built what | Hassan, then Rayyan | 0:40 |
+| 5 | How we built it (timeline) | Hassan, then Rayyan | 0:45 |
+| 6 | How we worked | Rayyan, then Hassan | 0:45 |
+| 7 | **LIVE DEMO 1: Champion Select** | Hassan, then Rayyan | **2:30** |
+| 8 | The heroes | Hassan | 0:40 |
+| 9 | The class tree | Hassan | 1:00 |
+| 10 | Design patterns | Hassan, then Rayyan | 1:00 |
+| 11 | **LIVE DEMO 2: Fight!** | Both | **5:30** |
+| 12 | OOP checklist, GG, questions | Hassan, then Rayyan | 0:30 + questions |
 
-If you're short on time, skip slide 5 and say "the patterns are on the checklist at the end". Never cut demo time.
+About 15 minutes plus questions. If you're short on time, skip slides 6 and 10 ("the patterns are on the checklist at the end"). Never cut demo time.
 
 ---
 
@@ -54,19 +59,47 @@ If you're short on time, skip slide 5 and say "the patterns are on the checklist
 
 ### 1 · Title (Hassan)
 
-> Hi, I'm Hassan, this is Rayyan, and this is **Alleylock**: a one-versus-one MOBA in a single lane, made in Unreal Engine 5 with C++. These are our four heroes. We'll keep the slides short, because we'd rather show you the game.
+> Hi, I'm Hassan, this is Rayyan, and this is **Alleylock**: a one-versus-one MOBA in a single lane, made in Unreal Engine 5 with C++. These are our four heroes.
 
-### 2 · The game and the team (Hassan, then Rayyan)
+### 2 · The idea (Hassan)
+
+> We both play MOBAs like League of Legends, but a normal match takes half an hour or more. So the idea was: take a whole MOBA and shrink it down to one lane and two players, so a match lasts a few minutes.
+>
+> It's for two people on one PC, split-screen with a keyboard and a gamepad, or one person against our AI bot.
+>
+> And a MOBA fits OOP really well, because it's made of objects that share rules: heroes, minions and towers can all be hit, and every ability is cast the same way. Our goal was a complete match, from the lobby to the victory screen.
+
+### 3 · How a match works (Hassan)
+
+> You start in the lobby and choose the bot or two players. Then you pick one of four heroes. In the lane, minions push forward, towers defend each side, and you earn gold and levels. The first core destroyed wins.
+>
+> Four heroes, sixteen abilities, eighteen levels and six items in the shop.
+
+### 4 · Who built what (Hassan, then Rayyan)
 
 **Hassan:**
-> Each side has towers and a core. Minions push down the lane, and you fight the other hero to break through. First core destroyed wins. You can play against our AI bot, or two players in split-screen.
->
 > I built the gameplay: the heroes and their abilities, combat, levelling, gold and the shop, the controls and split-screen, the match rules and the AI bot, plus the lobby and the victory screen.
 
 **Rayyan:**
 > I built the world and how it looks: minions, towers and cores, the map, models and animation, all the effects, the hero select screen and the in-game HUD.
 
-### 3 · LIVE DEMO 1: Champion Select
+### 5 · How we built it (Hassan, then Rayyan)
+
+**Hassan:**
+> We started on November 20th with the base classes and two camera styles to test. By December 5th all four heroes had their abilities, then the shop and the win condition, and by the 13th the AI bot, skill points and ultimates.
+
+**Rayyan:**
+> Alongside that I brought in the hero models, then the ability effects and animation, the minion waves and tower lasers, and finally the garden map and the new HUD. In total it's over 120 commits and about 18,800 lines of C++.
+
+### 6 · How we worked (Rayyan, then Hassan)
+
+**Rayyan:**
+> All the rules are in C++. Blueprints only plug in the models, animations and effects. We each own our own folders, and the shared base classes are the contract between us, so we didn't break each other's code.
+
+**Hassan:**
+> We used Git with a branch per feature, and Git LFS for the big models and maps. We drew UML class diagrams first and kept an OOP map up to date. And we tested every feature in the editor, with cheat commands like `SetHeroLevel` so we didn't have to play for ten minutes to test an ultimate.
+
+### 7 · LIVE DEMO 1: Champion Select
 
 *Alt+Tab to Unreal, press Play.*
 
@@ -84,29 +117,31 @@ If you're short on time, skip slide 5 and say "the patterns are on the checklist
 
 *Alt+Tab back to the slides and leave the match running.*
 
-### 4 · How it's built (Hassan)
+### 8 · The heroes (Hassan)
+
+> Each hero plays differently. The Tank is the frontline: he takes 10% less damage, and his ultimate is a big stun slam. The Fighter heals with every attack, and his ultimate vanishes and slashes 20 times in two seconds. The Mage is our ranged hero: she gets mana back on every hit, and calls down a lightning storm. The Assassin deals 25% more to low-health enemies, and Death Mark poisons them heavily.
+
+### 9 · The class tree (Hassan)
 
 > Everything that can be hit implements one **interface**, `IDamageable`.
 >
 > Heroes and minions get it through `AMobaCharacter`, an **abstract** class with health, team and status effects. Towers and cores get it through `AStructure`. Our four heroes **inherit** from the abstract `AHero`.
 >
-> On the right is **polymorphism**: when a hero takes damage, the code calls one virtual function, and each hero's override is its passive. The Tank takes less damage, the Fighter heals, the Mage gets mana back, and the Assassin finishes off low-health enemies.
+> On the right is **polymorphism**: when a hero takes damage, the code calls one virtual function, and each hero's override is its passive, the ones you just saw.
 
-### 5 · Design patterns (Hassan, then Rayyan)
+### 10 · Design patterns (Hassan, then Rayyan)
 
 **Hassan:**
-> Every ability goes through one function that checks mana, cooldown and stuns, then calls a virtual `Activate`. That's the **Template Method** pattern.
+> Every ability goes through one function that checks mana and cooldown, then calls a virtual `Activate`. That's the **Template Method** pattern.
 >
-> Controls are a **Strategy**: swapping top-down for third-person is swapping one object.
->
-> The match and the bot are **state machines**. Health and gold are **encapsulated**: they're private and only change through functions that check the rules.
+> Controls are a **Strategy**: swapping top-down for third-person is swapping one object. The match and the bot are **state machines**. Health and gold are **encapsulated**: they only change through functions that check the rules.
 
 **Rayyan:**
-> The minion spawner is a **Factory**: it builds each wave from a list of classes. Minions run their own state machine.
+> The minion spawner is a **Factory**: it builds each wave from a list of classes. Minions run their own state machine: march, chase, attack.
 >
 > The core **overrides** one function to end the match, and the effects use the same Template Method idea as the abilities.
 
-### 6 · LIVE DEMO 2: Fight!
+### 11 · LIVE DEMO 2: Fight!
 
 *Alt+Tab to Unreal.*
 
@@ -120,20 +155,20 @@ If you're short on time, skip slide 5 and say "the patterns are on the checklist
 **Rayyan:**
 > Here's the minion wave, 15 seconds in. They fight each other first. The red outline shows enemies, and the arcs under them are their health.
 >
-> *[Walk to the enemy tower.]* Only the front tower can be hit; the ones behind it are protected until it falls. *[Cast an ultimate.]* When you cast an ultimate, the screen goes dark around the fight.
+> *[Walk to the enemy tower.]* Only the front tower can be hit; the ones behind it are protected until it falls. The towers shoot a laser in their team's colour. *[Cast an ultimate.]* When you cast an ultimate, the screen goes dark around the fight.
 
 **Both:**
 > *[Push to the core and destroy it. To save time, one of you can let the other win.]*
 >
 > **Hassan:** And that's the victory screen.
 
-### 7 · OOP checklist, GG (Hassan, then Rayyan)
+### 12 · OOP checklist, GG (Hassan, then Rayyan)
 
 **Hassan:**
-> Here's every OOP concept in the project: all four pillars, an interface, composition, templates, operator overloading and a friend class.
+> Here's every OOP concept in the project: all four pillars, an interface, composition, templates and operator overloading.
 
 **Rayyan:**
-> And five design patterns. Each one is mapped to its exact class in our OOP map document. Thanks for watching. Any questions?
+> And the design patterns: Strategy, Template Method, Observer and Factory. Each one is mapped to its exact class in our OOP map document. Thanks for watching. Any questions?
 
 ---
 

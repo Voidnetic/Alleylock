@@ -8,13 +8,20 @@ It's one self-contained HTML file: the logo and hero portraits are stored once i
 ## The slides
 
 1. Title: logo, the four heroes, Hassan vs Rayyan
-2. The game and who built what
-3. *(optional)* "From the alley": screenshots, see below
-4. Live demo 1: Champion Select
-5. How it's built: class tree and the four passives
-6. Design patterns, one column each
-7. Live demo 2: Fight!
-8. OOP checklist, GG, questions
+2. The idea: why a one-lane MOBA, and the goal
+3. How a match works: lobby → hero select → lane → victory, plus the numbers
+4. Who built what
+5. How we built it: timeline from the git history, commit and code counts
+6. How we worked: C++ vs Blueprints, folder ownership, Git, UML, testing
+7. *(optional)* "From the alley": screenshots, see below
+8. Live demo 1: Champion Select
+9. The heroes: role, passive and ultimate of each
+10. The class tree and the four passives
+11. Design patterns, one column each
+12. Live demo 2: Fight!
+13. OOP checklist, GG, questions
+
+Text is sized to be read from the back of a classroom (body text 21 to 27 px on the 1600x900 stage). Keep it that big if you add anything: shorten the wording instead of shrinking the font.
 
 ## Things Rayyan may want to change
 

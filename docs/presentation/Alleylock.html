@@ -133,7 +133,7 @@ pre{font-family:var(--mono);font-size:14px;line-height:1.55;white-space:pre;over
 .kw{color:#ff79c6}.fn{color:#7ee787}.cm{color:#6c7a99}
 
 /* ---------- checklist ---------- */
-.ach{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.ach{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
 .a{padding:14px 16px;background:rgba(8,15,32,.9);border:1px solid rgba(200,170,110,.35);opacity:0;transform:scale(.6);transition:all .5s cubic-bezier(.3,1.6,.5,1);transition-delay:calc(var(--d) * 70ms + 300ms);position:relative}
 .slide.on .a{opacity:1;transform:none}
 .a h4{font-family:var(--title);font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:var(--gold2);margin-bottom:3px}
@@ -180,6 +180,81 @@ canvas#fx{position:fixed;inset:0;z-index:7;pointer-events:none}
 #flash.go{animation:fl .5s ease}
 @keyframes fl{30%{opacity:1}100%{opacity:0}}
 
+
+/* ===== readable from the back of the room: bigger type everywhere ===== */
+.slide{padding:60px 90px 54px}
+.kicker{font-size:19px;letter-spacing:.32em;margin-bottom:14px}
+h2{font-size:76px;margin-bottom:30px}
+.who{top:52px;right:90px}.who span{font-size:16px;padding:8px 18px}
+.panel{padding:26px 30px}.panel h3{font-size:28px;margin-bottom:14px}
+.row{grid-template-columns:240px 1fr;gap:20px;padding:13px 0;font-size:24px;line-height:1.3}
+.row b{font-size:18px}.row code{font-size:21px}
+.tagline{font-size:22px;letter-spacing:.35em}
+.logo{width:300px}
+.roster{gap:24px;margin-top:24px}.por{width:140px}.por:after{font-size:14px;bottom:8px}
+.pl{font-size:30px;padding:14px 36px}.vs .x{font-size:44px}
+.fact b{font-size:62px}.fact span{font-size:18px}
+.team li{font-size:27px;padding:9px 0 9px 28px}.team li:before{top:21px;width:10px;height:10px}
+.live{font-size:20px;padding:10px 22px}
+.steps{grid-template-columns:repeat(3,420px);gap:18px;margin-top:36px}
+.step{font-size:26px;padding:18px 22px}.step small{font-size:15px;margin-bottom:6px}
+.node{font-size:19px;padding:9px 14px}.node small{font-size:15px}
+.node.h .por{width:86px}.node.h span{font-size:17px;padding:4px 10px}
+.legend{font-size:19px;gap:28px;margin-top:4px}
+.treewrap{grid-template-columns:1fr 400px;gap:30px}
+.tree{height:560px}
+.poly h3{font-size:24px}
+.poly .ov{grid-template-columns:56px 1fr;gap:14px;padding:10px 0}
+.poly .ov img{width:56px;height:56px}
+.poly .ov code{font-size:18px}.poly .ov div{font-size:21px}
+pre{font-size:18px;padding:12px 16px}
+.ach{gap:16px}.a{padding:18px 20px}.a h4{font-size:21px}.a p{font-size:17px}
+.a:before{width:10px;height:10px;top:14px;right:14px}
+.gg{font-size:112px}.endrow .q{font-size:30px;padding:18px 36px}
+
+/* idea slide */
+.ideas{display:grid;grid-template-columns:repeat(3,1fr);gap:26px}
+.idea{padding:30px 32px}
+.idea .n{font-family:var(--title);font-size:22px;color:var(--gold);letter-spacing:.2em}
+.idea h3{font-size:34px!important;margin:10px 0 14px!important;line-height:1.1}
+.idea p{font-size:24px;line-height:1.4;color:#d9dce6}
+.goal{margin-top:30px;font-size:28px;color:var(--gold2);display:flex;gap:16px;align-items:center}
+.goal b{font-family:var(--title);color:var(--gold);letter-spacing:.15em;font-size:20px;padding:6px 14px;border:1px solid var(--gold)}
+
+/* match flow */
+.flow{display:flex;gap:0;margin:6px 0 34px}
+.ph{flex:1;padding:22px 26px 22px 46px;background:linear-gradient(180deg,rgba(200,170,110,.18),rgba(200,170,110,.04));border-top:3px solid var(--gold);clip-path:polygon(0 0,calc(100% - 28px) 0,100% 50%,calc(100% - 28px) 100%,0 100%,28px 50%)}
+.ph:first-child{clip-path:polygon(0 0,calc(100% - 28px) 0,100% 50%,calc(100% - 28px) 100%,0 100%);padding-left:28px}
+.ph b{display:block;font-family:var(--title);font-size:30px;color:var(--gold2);text-transform:uppercase}
+.ph span{font-size:21px;color:#cfd4e0}
+.ph.end{border-top-color:var(--blue);background:linear-gradient(180deg,rgba(61,139,255,.22),rgba(61,139,255,.05))}
+
+/* hero cards */
+.heroes{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+.hc{padding:24px 24px 22px;text-align:center;border-top:4px solid var(--c)!important}
+.hc .por{width:150px;margin:0 auto 14px}
+.hc .por:after{display:none}
+.hc h3{font-size:34px!important;margin:0!important;color:var(--gold2)!important}
+.hc .role{font-family:var(--title);font-size:17px;letter-spacing:.2em;color:var(--c);margin:4px 0 14px}
+.hc p{font-size:21px;line-height:1.35;color:#d9dce6;text-align:left;padding:10px 0;border-top:1px solid rgba(200,170,110,.15)}
+.hc p b{display:block;font-family:var(--title);font-size:15px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+
+/* timeline */
+.tl{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:26px 26px;margin-top:6px}
+.tl:before{content:"";position:absolute;left:0;right:0;top:12px;height:2px;background:linear-gradient(90deg,var(--gold),rgba(200,170,110,.2))}
+.tl .ev{position:relative;padding-top:34px}
+.tl .ev:before{content:"";position:absolute;left:0;top:4px;width:16px;height:16px;transform:rotate(45deg);background:var(--navy);border:2px solid var(--gold);box-shadow:0 0 12px rgba(200,170,110,.6)}
+.tl .ev.b:before{border-color:var(--blue);box-shadow:0 0 12px var(--blue)}.tl .ev.r:before{border-color:var(--red);box-shadow:0 0 12px var(--red)}.tl .ev.both:before{background:var(--gold)}
+.tl .ev b{display:block;font-family:var(--title);font-size:22px;color:var(--gold);letter-spacing:.08em}
+.tl .ev span{font-size:22px;line-height:1.3;color:#e2e4ec}
+.tl.row2{margin-top:30px}
+.stats{display:flex;gap:18px;margin-top:40px}
+.stats .fact{padding:16px 22px}
+
+/* how we worked */
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.how .panel h3{font-size:26px}
+.how .panel p{font-size:23px;line-height:1.38;color:#d9dce6}
 </style>
 </head>
 <body>
@@ -204,27 +279,91 @@ canvas#fx{position:fixed;inset:0;z-index:7;pointer-events:none}
   <div class="vs r" style="--d:7"><div class="pl p1">HASSAN</div><div class="x">VS</div><div class="pl p2">RAYYAN</div></div>
 </section>
 
-<!-- 2 · THE GAME + TEAM -->
+<!-- 2 · THE IDEA -->
 <section class="slide">
-  <div class="who r"><span class="p1">HASSAN</span><span class="p2">RAYYAN</span></div>
-  <div class="kicker r">The game</div>
-  <h2 class="r" style="--d:1">One lane. Two heroes.<br><em>Destroy their core.</em></h2>
-  <div class="facts">
-    <div class="fact r" style="--d:2"><b data-count="4">0</b><span>Heroes</span></div>
-    <div class="fact r" style="--d:3"><b data-count="16">0</b><span>Abilities</span></div>
-    <div class="fact r" style="--d:4"><b data-count="18">0</b><span>Levels</span></div>
-    <div class="fact r" style="--d:5"><b>VS BOT</b><span>or split-screen</span></div>
-    <div class="fact r" style="--d:6"><b data-count="60" data-suffix="+">0</b><span>C++ classes</span></div>
+  <div class="who r"><span class="p1">HASSAN</span></div>
+  <div class="kicker r">The idea</div>
+  <h2 class="r" style="--d:1">A whole MOBA,<br><em>shrunk to one lane</em></h2>
+  <div class="ideas">
+    <div class="panel idea r" style="--d:2"><div class="n">WHY A MOBA</div><h3>A game we love</h3><p>League-style fights in a match that lasts minutes, not an hour.</p></div>
+    <div class="panel idea r" style="--d:3"><div class="n">WHY 1V1</div><h3>Two players, one PC</h3><p>Split-screen with a keyboard and a gamepad, or play our AI bot.</p></div>
+    <div class="panel idea r" style="--d:4"><div class="n">WHY IT FITS OOP</div><h3>Made of objects</h3><p>Heroes, minions and towers all take damage. Every ability casts the same way.</p></div>
   </div>
-  <div class="grid g2">
-    <div class="panel blue r left" style="--d:7"><h3>Hassan · gameplay</h3>
-      <ul class="team"><li>Heroes, abilities &amp; combat</li><li>Controls, match flow, shop &amp; AI bot</li><li>Lobby &amp; victory screen</li></ul></div>
-    <div class="panel red r right" style="--d:8"><h3>Rayyan · world &amp; feel</h3>
-      <ul class="team"><li>Minions, towers &amp; cores</li><li>Map, models &amp; animation</li><li>Effects, in-match HUD &amp; hero select</li></ul></div>
+  <div class="goal r" style="--d:5"><b>GOAL</b>A complete, playable match: lobby to victory screen.</div>
+</section>
+
+<!-- 3 · THE GAME -->
+<section class="slide">
+  <div class="who r"><span class="p1">HASSAN</span></div>
+  <div class="kicker r">How a match works</div>
+  <h2 class="r" style="--d:1">One lane. Two heroes.<br><em>Destroy their core.</em></h2>
+  <div class="flow">
+    <div class="ph r" style="--d:2"><b>Lobby</b><span>vs bot or 2 players</span></div>
+    <div class="ph r" style="--d:3"><b>Hero select</b><span>pick 1 of 4 heroes</span></div>
+    <div class="ph r" style="--d:4"><b>The lane</b><span>minions, towers, gold</span></div>
+    <div class="ph end r" style="--d:5"><b>Victory</b><span>core destroyed</span></div>
+  </div>
+  <div class="facts">
+    <div class="fact r" style="--d:6"><b data-count="4">0</b><span>Heroes</span></div>
+    <div class="fact r" style="--d:7"><b data-count="16">0</b><span>Abilities</span></div>
+    <div class="fact r" style="--d:8"><b data-count="18">0</b><span>Levels</span></div>
+    <div class="fact r" style="--d:9"><b data-count="6">0</b><span>Shop items</span></div>
   </div>
 </section>
 
-<!-- 3 · SCREENSHOTS (skipped automatically when img/shots/ is empty) -->
+<!-- 4 · TEAM -->
+<section class="slide">
+  <div class="who r"><span class="p1">HASSAN</span><span class="p2">RAYYAN</span></div>
+  <div class="kicker r">The team</div>
+  <h2 class="r" style="--d:1">Who built <em>what</em></h2>
+  <div class="grid g2">
+    <div class="panel blue r left" style="--d:2"><h3>Hassan · gameplay</h3>
+      <ul class="team"><li>Heroes, abilities &amp; combat</li><li>Levels, gold &amp; the shop</li><li>Controls, split-screen &amp; AI bot</li><li>Lobby &amp; victory screen</li></ul></div>
+    <div class="panel red r right" style="--d:3"><h3>Rayyan · world &amp; feel</h3>
+      <ul class="team"><li>Minions, towers &amp; cores</li><li>Map, models &amp; animation</li><li>All the visual effects</li><li>In-match HUD &amp; hero select</li></ul></div>
+  </div>
+</section>
+
+<!-- 5 · HOW WE BUILT IT -->
+<section class="slide">
+  <div class="who r"><span class="p1">HASSAN</span><span class="p2">RAYYAN</span></div>
+  <div class="kicker r">How we built it</div>
+  <h2 class="r" style="--d:1">Five weeks, <em>step by step</em></h2>
+  <div class="tl">
+    <div class="ev b r" style="--d:2"><b>NOV 20</b><span>Project set up, hero base classes, two camera styles</span></div>
+    <div class="ev b r" style="--d:3"><b>DEC 5</b><span>Ability system and all four hero kits</span></div>
+    <div class="ev r r" style="--d:4"><b>DEC 7</b><span>First hero models</span></div>
+    <div class="ev b r" style="--d:5"><b>DEC 9</b><span>Item shop and win condition</span></div>
+  </div>
+  <div class="tl row2">
+    <div class="ev b r" style="--d:6"><b>DEC 13</b><span>AI bot, skill points, ultimates</span></div>
+    <div class="ev r r" style="--d:7"><b>DEC 15</b><span>Ability effects and animation</span></div>
+    <div class="ev both r" style="--d:8"><b>DEC 20</b><span>Lobby, minion waves, tower lasers</span></div>
+    <div class="ev r r" style="--d:9"><b>DEC 22</b><span>Garden map, new HUD, final effects</span></div>
+  </div>
+  <div class="stats">
+    <div class="fact r" style="--d:10"><b data-count="120" data-suffix="+">0</b><span>Commits</span></div>
+    <div class="fact r" style="--d:11"><b data-count="121">0</b><span>C++ files</span></div>
+    <div class="fact r" style="--d:12"><b data-count="18800" data-suffix="+">0</b><span>Lines of C++</span></div>
+  </div>
+</section>
+
+<!-- 6 · HOW WE WORKED -->
+<section class="slide">
+  <div class="who r"><span class="p1">HASSAN</span><span class="p2">RAYYAN</span></div>
+  <div class="kicker r">How we worked</div>
+  <h2 class="r" style="--d:1">Two people, <em>one codebase</em></h2>
+  <div class="how">
+    <div class="panel r" style="--d:2"><h3>C++ for the rules</h3><p>All gameplay lives in C++ classes. Blueprints only plug in models, animations and effects.</p></div>
+    <div class="panel r" style="--d:3"><h3>Split by folder</h3><p>Each of us owns our own folders. Shared base classes are the contract between them.</p></div>
+    <div class="panel r" style="--d:4"><h3>Git &amp; GitHub</h3><p>A branch per feature, merged together. Git LFS stores the models and maps.</p></div>
+    <div class="panel r" style="--d:5"><h3>Designed first</h3><p>UML class diagrams and an OOP map, kept up to date as we built.</p></div>
+    <div class="panel r" style="--d:6"><h3>Tested as we went</h3><p>Every feature played in the editor. Cheats like <code class="mono">SetHeroLevel</code> made testing fast.</p></div>
+    <div class="panel r" style="--d:7"><h3>Real art</h3><p>Our own hero models, portraits, logo, icons and effects.</p></div>
+  </div>
+</section>
+
+<!-- SCREENSHOTS (skipped automatically when img/shots/ is empty) -->
 <section class="slide" id="gallery">
   <div class="kicker r">From the alley</div>
   <div class="shots">
@@ -235,14 +374,14 @@ canvas#fx{position:fixed;inset:0;z-index:7;pointer-events:none}
   </div>
 </section>
 
-<!-- 3 · DEMO 1 -->
+<!-- 7 · DEMO 1 -->
 <section class="slide center demo-s" data-demo>
-  <div class="live r"><i></i>LIVE DEMO · 1</div>
   <div class="kanji rt">選</div>
+  <div class="live r"><i></i>LIVE DEMO · 1</div>
   <h1 style="--d:1">Champion Select</h1>
   <div class="steps">
-    <div class="step p1 r" style="--d:2"><small>HASSAN</small>Lobby &amp; 3D hero showcase</div>
-    <div class="step p1 r" style="--d:3"><small>HASSAN</small>Heroes page &amp; controls toggle</div>
+    <div class="step p1 r" style="--d:2"><small>HASSAN</small>Lobby &amp; 3D hero</div>
+    <div class="step p1 r" style="--d:3"><small>HASSAN</small>Heroes page &amp; controls</div>
     <div class="step p1 r" style="--d:4"><small>HASSAN</small>Play → Two Players</div>
     <div class="step p2 r" style="--d:5"><small>RAYYAN</small>Hero select cards</div>
     <div class="step p2 r" style="--d:6"><small>RAYYAN</small>Tab: bot or split-screen</div>
@@ -250,11 +389,24 @@ canvas#fx{position:fixed;inset:0;z-index:7;pointer-events:none}
   </div>
 </section>
 
+<!-- 8 · HEROES -->
+<section class="slide">
+  <div class="who r"><span class="p1">HASSAN</span></div>
+  <div class="kicker r">The heroes</div>
+  <h2 class="r" style="--d:1">Four heroes, <em>four play styles</em></h2>
+  <div class="heroes">
+    <div class="panel hc r" style="--d:2;--c:#1fb8a8"><div class="por"><img data-img="tank" alt=""></div><h3>Tank</h3><div class="role">MELEE · FRONTLINE</div><p><b>Passive</b>Takes 10% less damage</p><p><b>Ultimate</b>Earthshatter: huge stun slam</p></div>
+    <div class="panel hc r" style="--d:3;--c:#3d8bff"><div class="por"><img data-img="fighter" alt=""></div><h3>Fighter</h3><div class="role">MELEE · DUELIST</div><p><b>Passive</b>Attacks heal 12%</p><p><b>Ultimate</b>Decimate: 20 slashes in 2 s</p></div>
+    <div class="panel hc r" style="--d:4;--c:#8a4dff"><div class="por"><img data-img="mage" alt=""></div><h3>Mage</h3><div class="role">RANGED · BURST</div><p><b>Passive</b>Mana back on every hit</p><p><b>Ultimate</b>Thunderstorm: lightning strike</p></div>
+    <div class="panel hc r" style="--d:5;--c:#e84057"><div class="por"><img data-img="assassin" alt=""></div><h3>Assassin</h3><div class="role">MELEE · EXECUTE</div><p><b>Passive</b>+25% damage to low HP</p><p><b>Ultimate</b>Death Mark: heavy poison</p></div>
+  </div>
+</section>
+
 <!-- 4 · CLASS TREE -->
 <section class="slide">
   <div class="who r"><span class="p1">HASSAN</span></div>
   <div class="kicker r">Inheritance · Abstraction · Interface · Polymorphism</div>
-  <h2 class="r" style="--d:1;margin-bottom:8px">How it's <em>built</em></h2>
+  <h2 class="r" style="--d:1;margin-bottom:6px">The class <em>tree</em></h2>
   <div class="treewrap">
     <div>
       <div class="tree r" id="tree" style="--d:2">
@@ -264,22 +416,22 @@ canvas#fx{position:fixed;inset:0;z-index:7;pointer-events:none}
         <div class="node abs" id="n-moba" style="left:24%;top:40%">AMobaCharacter<small>abstract · health, team, status</small></div>
         <div class="node if" id="n-dmg" style="left:55%;top:40%">«interface» IDamageable<small>ReceiveDamage() = 0</small></div>
         <div class="node abs str" id="n-struct" style="left:86%;top:40%">AStructure<small>abstract</small></div>
-        <div class="node abs" id="n-hero" style="left:22%;top:59%">AHero<small>abstract · stats, mana, abilities</small></div>
-        <div class="node abs min" id="n-minion" style="left:59%;top:59%">AMinion<small>abstract</small></div>
+        <div class="node abs" id="n-hero" style="left:20%;top:59%">AHero<small>abstract · stats, mana, abilities</small></div>
+        <div class="node abs min" id="n-minion" style="left:60%;top:59%">AMinion<small>abstract</small></div>
         <div class="node str" id="n-tower" style="left:79%;top:62%">ATower</div>
         <div class="node str" id="n-core" style="left:93%;top:62%">ACore</div>
-        <div class="node h" id="n-tank" style="left:5%;top:88%;--c:#1fb8a8"><div class="por"><img data-img="tank" alt=""></div><span>ATank</span></div>
-        <div class="node h" id="n-fighter" style="left:16.5%;top:88%;--c:#3d8bff"><div class="por"><img data-img="fighter" alt=""></div><span>AFighter</span></div>
-        <div class="node h" id="n-mage" style="left:28%;top:88%;--c:#8a4dff"><div class="por"><img data-img="mage" alt=""></div><span>AMage</span></div>
-        <div class="node h" id="n-assassin" style="left:39.5%;top:88%;--c:#e84057"><div class="por"><img data-img="assassin" alt=""></div><span>AAssassin</span></div>
-        <div class="node min" id="n-small" style="left:53%;top:88%">ASmallMinion</div>
-        <div class="node min" id="n-big" style="left:68%;top:88%">ABigMinion</div>
+        <div class="node h" id="n-tank" style="left:4.5%;top:88%;--c:#1fb8a8"><div class="por"><img data-img="tank" alt=""></div><span>ATank</span></div>
+        <div class="node h" id="n-fighter" style="left:14.5%;top:88%;--c:#3d8bff"><div class="por"><img data-img="fighter" alt=""></div><span>AFighter</span></div>
+        <div class="node h" id="n-mage" style="left:24.5%;top:88%;--c:#8a4dff"><div class="por"><img data-img="mage" alt=""></div><span>AMage</span></div>
+        <div class="node h" id="n-assassin" style="left:35%;top:88%;--c:#e84057"><div class="por"><img data-img="assassin" alt=""></div><span>AAssassin</span></div>
+        <div class="node min" id="n-small" style="left:51%;top:88%">ASmallMinion</div>
+        <div class="node min" id="n-big" style="left:69%;top:88%">ABigMinion</div>
       </div>
       <div class="legend r" style="--d:3"><span>inherits</span><span class="i">implements</span><span class="ab">abstract class</span></div>
     </div>
     <div class="panel poly r right" style="--d:4">
       <h3>One call, four passives</h3>
-      <pre><span class="cm">// ReceiveDamage(), every hero</span>
+      <pre><span class="cm">// any hero takes damage</span>
 <span class="kw">float</span> Damage =
   <span class="fn">ModifyIncomingDamage</span>(
     Amount, Attacker);</pre>
@@ -298,18 +450,16 @@ canvas#fx{position:fixed;inset:0;z-index:7;pointer-events:none}
   <h2 class="r" style="--d:1">Same rules, <em>different behaviour</em></h2>
   <div class="grid g2">
     <div class="panel blue r left" style="--d:2"><h3>Hassan</h3>
-      <div class="row"><b>Template Method</b><span><code>UAbility::TryActivate()</code> checks mana, cooldown, stun, then calls the virtual <code>Activate()</code></span></div>
-      <div class="row"><b>Strategy</b><span><code>UControlScheme</code>: swap top&#8209;down / third&#8209;person at runtime</span></div>
-      <div class="row"><b>State machine</b><span>Match phases and the bot: Pushing, Fighting, Retreating</span></div>
-      <div class="row"><b>Encapsulation</b><span>Private health and gold, changed only through <code>ApplyDamage()</code> / <code>SpendGold()</code></span></div>
-      <div class="row"><b>Templates</b><span><code>FindNearestEnemy&lt;T&gt;()</code> and operator overloading on <code>FStatBlock</code></span></div>
+      <div class="row"><b>Template Method</b><span><code>TryActivate()</code> checks mana and cooldown, then calls the virtual <code>Activate()</code></span></div>
+      <div class="row"><b>Strategy</b><span>Swap top&#8209;down and third&#8209;person controls at runtime</span></div>
+      <div class="row"><b>State machine</b><span>The match phases and the AI bot</span></div>
+      <div class="row"><b>Encapsulation</b><span>Health and gold only change through checked functions</span></div>
     </div>
     <div class="panel red r right" style="--d:3"><h3>Rayyan</h3>
-      <div class="row"><b>Factory</b><span><code>AMinionWaveSpawner</code> builds waves from a list of minion classes</span></div>
-      <div class="row"><b>State machine</b><span>Minion AI: Marching, Chasing, Attacking</span></div>
+      <div class="row"><b>Factory</b><span>The wave spawner builds minions from a list of classes</span></div>
+      <div class="row"><b>State machine</b><span>Minion AI: march, chase, attack</span></div>
       <div class="row"><b>Polymorphism</b><span><code>ACore</code> overrides <code>HandleDestroyed()</code> to end the match</span></div>
-      <div class="row"><b>Template Method</b><span><code>AFadingMeshEffect</code> runs the timing, effects override <code>UpdateEffect()</code></span></div>
-      <div class="row"><b>Composition</b><span>Towers reuse the heroes' <code>UHealthComponent</code></span></div>
+      <div class="row"><b>Template Method</b><span>Effects only override <code>UpdateEffect()</code></span></div>
     </div>
   </div>
 </section>
@@ -320,12 +470,12 @@ canvas#fx{position:fixed;inset:0;z-index:7;pointer-events:none}
   <div class="kanji l">戦</div><div class="kanji rt">桜</div>
   <h1 style="--d:1">Fight!</h1>
   <div class="steps">
-    <div class="step p1 r" style="--d:2"><small>HASSAN</small>Move, attack, hold to aim</div>
+    <div class="step p1 r" style="--d:2"><small>HASSAN</small>Move, attack, aim</div>
     <div class="step p1 r" style="--d:3"><small>HASSAN</small>Level up &amp; ultimate</div>
     <div class="step p1 r" style="--d:4"><small>HASSAN</small>Shop: buy an item</div>
     <div class="step p2 r" style="--d:5"><small>RAYYAN</small>Minion wave</div>
-    <div class="step p2 r" style="--d:6"><small>RAYYAN</small>Tower laser &amp; healing</div>
-    <div class="step both r" style="--d:7"><small>BOTH</small>Destroy the core → Victory</div>
+    <div class="step p2 r" style="--d:6"><small>RAYYAN</small>Towers &amp; lasers</div>
+    <div class="step both r" style="--d:7"><small>BOTH</small>Destroy the core</div>
   </div>
 </section>
 
@@ -336,18 +486,15 @@ canvas#fx{position:fixed;inset:0;z-index:7;pointer-events:none}
     <div class="a" style="--d:1"><h4>Encapsulation</h4><p>private health, gold</p></div>
     <div class="a" style="--d:2"><h4>Inheritance</h4><p>AHero → 4 heroes</p></div>
     <div class="a" style="--d:3"><h4>Polymorphism</h4><p>virtual passives</p></div>
-    <div class="a" style="--d:4"><h4>Abstraction</h4><p>UCLASS(Abstract)</p></div>
+    <div class="a" style="--d:4"><h4>Abstraction</h4><p>abstract classes</p></div>
     <div class="a" style="--d:5"><h4>Interface</h4><p>IDamageable</p></div>
-    <div class="a" style="--d:6"><h4>Composition</h4><p>health / inventory</p></div>
+    <div class="a" style="--d:6"><h4>Composition</h4><p>health component</p></div>
     <div class="a" style="--d:7"><h4>Templates</h4><p>AddAbility&lt;T&gt;</p></div>
-    <div class="a" style="--d:8"><h4>Operators</h4><p>FStatBlock + * +=</p></div>
-    <div class="a" style="--d:9"><h4>Friend class</h4><p>GameState / GameMode</p></div>
-    <div class="a" style="--d:10"><h4>Constructors</h4><p>each hero's kit</p></div>
-    <div class="a" style="--d:11"><h4>Strategy</h4><p>UControlScheme</p></div>
-    <div class="a" style="--d:12"><h4>Template Method</h4><p>TryActivate</p></div>
-    <div class="a" style="--d:13"><h4>Observer</h4><p>OnHealthChanged</p></div>
-    <div class="a" style="--d:14"><h4>State machine</h4><p>match, bot, minions</p></div>
-    <div class="a" style="--d:15"><h4>Factory</h4><p>wave spawner</p></div>
+    <div class="a" style="--d:8"><h4>Operators</h4><p>FStatBlock + *</p></div>
+    <div class="a" style="--d:9"><h4>Strategy</h4><p>control schemes</p></div>
+    <div class="a" style="--d:10"><h4>Template Method</h4><p>TryActivate</p></div>
+    <div class="a" style="--d:11"><h4>Observer</h4><p>OnHealthChanged</p></div>
+    <div class="a" style="--d:12"><h4>Factory</h4><p>wave spawner</p></div>
   </div>
   <div class="endrow">
     <div class="gg r" style="--d:6">GG · Thanks!</div>
@@ -477,7 +624,7 @@ addEventListener('mousedown',e=>spawnBurst(e.clientX*D,e.clientY*D,18,1));
 
 // ---------- deck ----------
 let slides=[...document.querySelectorAll('.slide')];let cur=0;
-function countUp(s){s.querySelectorAll('[data-count]').forEach(el=>{const end=+el.dataset.count,suf=el.dataset.suffix||'';let st=null;const step=ts=>{if(!st)st=ts;const k=Math.min(1,(ts-st)/1100);el.textContent=Math.round(end*(1-Math.pow(1-k,3)))+(k===1?suf:'');if(k<1)requestAnimationFrame(step);};el.textContent='0';setTimeout(()=>requestAnimationFrame(step),450);});}
+function countUp(s){s.querySelectorAll('[data-count]').forEach(el=>{const end=+el.dataset.count,suf=el.dataset.suffix||'';let st=null;const step=ts=>{if(!st)st=ts;const k=Math.min(1,(ts-st)/1100);el.textContent=Math.round(end*(1-Math.pow(1-k,3))).toLocaleString('en-US')+(k===1?suf:'');if(k<1)requestAnimationFrame(step);};el.textContent='0';setTimeout(()=>requestAnimationFrame(step),450);});}
 function go(n){
   if(n<0||n>=slides.length)return;
   slides[cur].classList.remove('on');cur=n;const s=slides[cur];void s.offsetWidth;s.classList.add('on');
