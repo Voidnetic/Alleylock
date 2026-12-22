@@ -3,7 +3,7 @@
 - `Alleylock.html`: the slide deck. Open it in Chrome or Edge. Arrow keys or a click move between slides; **F** is fullscreen.
 - `SCRIPT.md`: who says what on each slide, the demo steps, and likely questions.
 
-It's one HTML file with no build step. Images are in `img/`, and the heading font (Oxanium, the hero select font) is in `fonts/`.
+It's one self-contained HTML file: the logo and hero portraits are stored once in the `IMG` list near the bottom (as base64 WebP), and the heading font (Oxanium, the hero select font, SIL Open Font License) is embedded in the `@font-face` rule. Every slide is laid out on a fixed 1600x900 stage (`#stage`) that scales to fit the screen, so the layout looks the same on a laptop and a projector.
 
 ## The slides
 
@@ -26,7 +26,7 @@ To use a real picture of `garden_lane`, put it in `img/` and draw it in `buildSc
 
 **Screenshots.** Put up to four images in `img/shots/`, named `lobby`, `hero-select`, `fight` and `victory` (.png or .jpg). The screenshot slide shows whichever ones exist, and is skipped when there are none.
 
-**Hero colours and art.** The portraits in `img/` are web-sized copies of `Assets/icons/*.png` and `Assets/UI/alleylock logo.png`. The hero colours (Tank teal, Fighter blue, Mage violet, Assassin red) match the hero select cards; they're set per hero with `--c:` in the HTML.
+**Hero colours and art.** The portraits are 560 px WebP copies of `Assets/icons/*.png` and `Assets/UI/alleylock logo.png`, stored in the `IMG` list; an `<img data-img="tank">` shows one. The hero colours (Tank teal, Fighter blue, Mage violet, Assassin red) match the hero select cards; they're set per hero with `--c:` in the HTML.
 
 **Effects.** These live in the `// ---------- petals in front of the slides, gusts and bursts ----------` section and the CSS above it (`#slash`, `.kanji`, `@keyframes cut`, `shine`):
 - falling petals in front of and behind the slides;
