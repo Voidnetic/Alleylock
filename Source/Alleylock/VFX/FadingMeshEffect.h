@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "FadingMeshEffect.generated.h"
 
+class USceneComponent;
 class UStaticMeshComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
@@ -48,6 +49,11 @@ protected:
 
 	/** Seconds since it was spawned. */
 	float GetAge() const { return Age; }
+
+	/** Fixed root at the spawn point. The mesh hangs off it so subclasses can move/scale the mesh
+	 * relative to where the effect was spawned (moving a root component would move it in world space). */
+	UPROPERTY(VisibleAnywhere, Category = "Effect")
+	TObjectPtr<USceneComponent> Root;
 
 	/** A flat 100 x 100 cm plane, facing up, centred on the actor. */
 	UPROPERTY(VisibleAnywhere, Category = "Effect")
