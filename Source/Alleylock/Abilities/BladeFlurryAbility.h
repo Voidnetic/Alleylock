@@ -97,9 +97,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Ability|Flurry|Look")
 	float SlashHeightMax = 160.f;
 
-	/** Most each slash leans out of flat (degrees), so they cross at different angles. */
-	UPROPERTY(EditDefaultsOnly, Category = "Ability|Flurry|Look", meta = (ClampMin = "0", ClampMax = "80"))
-	float SlashMaxTilt = 30.f;
+	/** Steepest a slash can run (degrees from flat). Each slash gets a random angle between -this and +this,
+	 * so the flurry mixes flat, diagonal and near-vertical cuts. 0 = all flat. */
+	UPROPERTY(EditDefaultsOnly, Category = "Ability|Flurry|Look", meta = (ClampMin = "0", ClampMax = "90"))
+	float SlashMaxElevation = 75.f;
 
 	/** Seconds each slash streak is visible (a little longer than the gap between slashes, so they overlap). */
 	UPROPERTY(EditDefaultsOnly, Category = "Ability|Flurry|Look", meta = (ClampMin = "0.01"))
@@ -114,6 +115,10 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Ability|Flurry|Look", meta = (EditCondition = "bFinalHit", ClampMin = "0.01"))
 	float FinalSlashLifetime = 0.25f;
+
+	/** Angle (degrees from flat) of the two finishing slashes, which cross in an X. */
+	UPROPERTY(EditDefaultsOnly, Category = "Ability|Flurry|Look", meta = (EditCondition = "bFinalHit", ClampMin = "0", ClampMax = "90"))
+	float FinalSlashElevation = 40.f;
 
 	/** Faint circle on the floor showing Radius while the flurry lasts. */
 	UPROPERTY(EditDefaultsOnly, Category = "Ability|Flurry|Look")
@@ -134,6 +139,10 @@ private:
 
 	/** Hits every enemy inside Radius of the cast point for Damage. */
 	void DamageEnemiesInRadius(float Damage) const;
+
+	/** Rotation for a streak at Location running at Elevation/Yaw (degrees), with its flat face turned
+	 * toward the camera so steep slashes are never seen edge-on. */
+	FRotator MakeSlashRotation(const FVector& Location, float Elevation, float Yaw) const;
 
 	AFlurrySlashEffect* SpawnSlashEffect(const FVector& Location, const FRotator& Rotation, float Length, float Width, float Life) const;
 

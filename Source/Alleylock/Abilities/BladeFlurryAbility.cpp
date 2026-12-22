@@ -5,6 +5,8 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 #include "VFX/FlurryRingEffect.h"
 #include "VFX/FlurrySlashEffect.h"
@@ -83,12 +85,17 @@ void UBladeFlurryAbility::PerformSlash()
 	++SlashesDone;
 	DamageEnemiesInRadius(CalculateDamage()); // Base Damage + ratios, scaled by rank
 
-	// A streak at a random spot inside the circle, random direction, leaning a little out of flat.
+	// A streak at a random spot inside the circle, random direction, anywhere from flat to near-vertical.
 	const float Distance = Radius * SlashSpread * FMath::Sqrt(FMath::FRand()); // sqrt: even spread over the disc
 	const FVector Offset = FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f).Vector() * Distance;
-	const FVector Location(CastCentre.X + Offset.X, CastCentre.Y + Offset.Y, GroundZ + FMath::FRandRange(SlashHeightMin, SlashHeightMax));
-	const FRotator Rotation(FMath::FRandRange(-SlashMaxTilt, SlashMaxTilt), FMath::FRandRange(0.f, 360.f), FMath::FRandRange(-SlashMaxTilt, SlashMaxTilt));
-	SpawnSlashEffect(Location, Rotation, FMath::FRandRange(SlashLengthMin, FMath::Max(SlashLengthMin, SlashLengthMax)), SlashWidth, SlashLifetime);
+	const float Length = FMath::FRandRange(SlashLengthMin, FMath::Max(SlashLengthMin, SlashLengthMax));
+	const float Elevation = FMath::FRandRange(-SlashMaxElevation, SlashMaxElevation);
+	// Steep slashes go higher so their lower tip doesn't dip into the floor.
+	const float MinHeight = FMath::Abs(FMath::Sin(FMath::DegreesToRadians(Elevation))) * Length * 0.5f + 15.f;
+	const float Height = FMath::Max(FMath::FRandRange(SlashHeightMin, SlashHeightMax), MinHeight);
+	const FVector Location(CastCentre.X + Offset.X, CastCentre.Y + Offset.Y, GroundZ + Height);
+	const FRotator Rotation = MakeSlashRotation(Location, Elevation, FMath::FRandRange(0.f, 360.f));
+	SpawnSlashEffect(Location, Rotation, Length, SlashWidth, SlashLifetime);
 
 	if (SlashesDone >= SlashCount)
 	{
@@ -128,11 +135,16 @@ void UBladeFlurryAbility::FinishFlurry()
 		const float FinalDamage = (FinalHitBaseDamage + Hero->GetAttackDamage() * FinalHitAttackDamageRatio) * RankScale;
 		DamageEnemiesInRadius(FinalDamage);
 
-		// Two big slashes crossing over the centre.
-		const FVector Location(CastCentre.X, CastCentre.Y, GroundZ + 90.f);
-		const float Yaw = FMath::FRandRange(0.f, 180.f);
-		SpawnSlashEffect(Location, FRotator(8.f, Yaw, 0.f), FinalSlashLength, FinalSlashWidth, FinalSlashLifetime);
-		SpawnSlashEffect(Location, FRotator(-8.f, Yaw + 90.f, 0.f), FinalSlashLength, FinalSlashWidth, FinalSlashLifetime);
+		// Two big slashes crossing in an X over the centre: running across the screen, one rising, one falling.
+		const float FinalHeight = FMath::Max(90.f, FMath::Sin(FMath::DegreesToRadians(FinalSlashElevation)) * FinalSlashLength * 0.5f + 15.f);
+		const FVector Location(CastCentre.X, CastCentre.Y, GroundZ + FinalHeight);
+		float Yaw = FMath::FRandRange(0.f, 180.f);
+		if (const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(World, 0))
+		{
+			Yaw = Camera->GetCameraRotation().Yaw + 90.f;
+		}
+		SpawnSlashEffect(Location, MakeSlashRotation(Location, FinalSlashElevation, Yaw), FinalSlashLength, FinalSlashWidth, FinalSlashLifetime);
+		SpawnSlashEffect(Location, MakeSlashRotation(Location, -FinalSlashElevation, Yaw), FinalSlashLength, FinalSlashWidth, FinalSlashLifetime);
 	}
 }
 
@@ -147,6 +159,24 @@ void UBladeFlurryAbility::DamageEnemiesInRadius(float Damage) const
 	{
 		Hero->DealDamage(Enemy, Damage, EDamageKind::Ability); // passives and armor apply as usual
 	}
+}
+
+FRotator UBladeFlurryAbility::MakeSlashRotation(const FVector& Location, float Elevation, float Yaw) const
+{
+	// The line the streak runs along (the effect's X axis).
+	const FVector Along = FRotator(Elevation, Yaw, 0.f).Vector();
+
+	// Spin the flat plane around that line so its face points at the camera as much as it can.
+	FVector ToView = FVector::UpVector;
+	if (const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(GetWorld(), 0))
+	{
+		ToView = (Camera->GetCameraLocation() - Location).GetSafeNormal();
+	}
+	if (FMath::Abs(FVector::DotProduct(Along, ToView)) > 0.98f)
+	{
+		return Along.Rotation(); // pointing almost straight at the camera: any spin looks the same
+	}
+	return FRotationMatrix::MakeFromXZ(Along, ToView).Rotator();
 }
 
 AFlurrySlashEffect* UBladeFlurryAbility::SpawnSlashEffect(const FVector& Location, const FRotator& Rotation, float Length, float Width, float Life) const
