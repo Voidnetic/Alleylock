@@ -66,7 +66,7 @@ AFighter::AFighter()
 	// Base Damage + Attack Damage Ratio are per slash: about 11 x 20 + 110 = ~330 at level 6 (85 attack damage).
 	UBladeFlurryAbility* Decimate = AddUltimate<UBladeFlurryAbility>(TEXT("Decimate"));
 	Decimate->AbilityName = FText::FromString(TEXT("Decimate"));
-	Decimate->Description = FText::FromString(TEXT("A long, fast dash that slams down, dealing heavy damage and slowing enemies by 50% for 2 seconds."));
+	Decimate->Description = FText::FromString(TEXT("Vanish and slash every enemy around the target area 20 times over 2 seconds, then reappear with a finishing strike."));
 	Decimate->Cooldown = 45.f;
 	Decimate->ManaCost = 100.f;
 	Decimate->SlashCount = 20;
