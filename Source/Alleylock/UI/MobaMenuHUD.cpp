@@ -20,7 +20,7 @@ namespace
 	const FLinearColor BlueTeam(FColor(70, 150, 255));
 	const FLinearColor RedTeam(FColor(235, 75, 60));
 
-	FLinearColor WithAlpha(FLinearColor Colour, float Alpha)
+	FLinearColor MenuAlpha(FLinearColor Colour, float Alpha)
 	{
 		Colour.A = Alpha;
 		return Colour;
@@ -63,7 +63,7 @@ void AMobaMenuHUD::DrawMainMenu(AMobaPlayerController* PC)
 	if (!PC->CanUseMainMenu())
 	{
 		PC->SetShowcaseScreenPosition(FVector2D(0.f, 0.1f));
-		DrawGradient(0.f, Canvas->ClipY * 0.55f, Canvas->ClipX, Canvas->ClipY * 0.45f, WithAlpha(Navy, 0.f), WithAlpha(Navy, 0.9f), false);
+		DrawGradient(0.f, Canvas->ClipY * 0.55f, Canvas->ClipX, Canvas->ClipY * 0.45f, MenuAlpha(Navy, 0.f), MenuAlpha(Navy, 0.9f), false);
 		DrawLabelCentred(TEXT("ALLEYLOCK"), Canvas->ClipX * 0.5f, Canvas->ClipY * 0.72f, MenuFont(56.f, TEXT("Black")), GoldBright, true);
 		DrawLabelCentred(TEXT("Player 1 is choosing a mode..."), Canvas->ClipX * 0.5f, Canvas->ClipY * 0.72f + Px(80.f), MenuFont(18.f), TextGrey);
 		return;
@@ -82,7 +82,7 @@ void AMobaMenuHUD::DrawMainMenu(AMobaPlayerController* PC)
 void AMobaMenuHUD::DrawLobbyTopBar(AMobaPlayerController* PC, float BarHeight)
 {
 	const float W = Canvas->ClipX;
-	DrawGradient(0.f, 0.f, W, BarHeight, WithAlpha(Navy, 0.97f), WithAlpha(NavyLight, 0.94f), false);
+	DrawGradient(0.f, 0.f, W, BarHeight, MenuAlpha(Navy, 0.97f), MenuAlpha(NavyLight, 0.94f), false);
 	DrawRect(GoldDark, 0.f, BarHeight - 1.f, W, 1.f);
 
 	const bool bOnHome = PC->GetMenuPage() == EMenuPage::Home;
@@ -157,8 +157,8 @@ void AMobaMenuHUD::DrawHomePage(AMobaPlayerController* PC, float Top)
 
 	// The hero stands on the right; the left fades to dark for the text.
 	PC->SetShowcaseScreenPosition(FVector2D(bNarrow ? 0.5f : 0.36f, 0.08f));
-	DrawGradient(0.f, Top, W * (bNarrow ? 0.75f : 0.62f), H - Top, WithAlpha(Navy, 0.93f), WithAlpha(Navy, 0.f), true);
-	DrawGradient(0.f, H * 0.7f, W, H * 0.3f, WithAlpha(Navy, 0.f), WithAlpha(Navy, 0.85f), false);
+	DrawGradient(0.f, Top, W * (bNarrow ? 0.75f : 0.62f), H - Top, MenuAlpha(Navy, 0.93f), MenuAlpha(Navy, 0.f), true);
+	DrawGradient(0.f, H * 0.7f, W, H * 0.3f, MenuAlpha(Navy, 0.f), MenuAlpha(Navy, 0.85f), false);
 
 	const float X = Px(bNarrow ? 40.f : 80.f);
 	const float TextWidth = bNarrow ? W * 0.52f - X : Px(560.f);
@@ -200,7 +200,7 @@ void AMobaMenuHUD::DrawHomePage(AMobaPlayerController* PC, float Top)
 		{
 			const bool bHovered = AddMenuButton(DotX - Px(10.f), SpotY - Px(10.f), Px(20.f), Px(20.f), HeroButton(Index));
 			const bool bCurrent = Index == PC->GetSelectedHeroIndex();
-			DrawDiamond(DotX, SpotY, Px(bCurrent ? 7.f : 5.f), bCurrent ? Gold : (bHovered ? GoldBright : WithAlpha(TextGrey, 0.5f)));
+			DrawDiamond(DotX, SpotY, Px(bCurrent ? 7.f : 5.f), bCurrent ? Gold : (bHovered ? GoldBright : MenuAlpha(TextGrey, 0.5f)));
 			DotX += Px(26.f);
 		}
 		DrawButton(DotX + Px(16.f), SpotY - Px(17.f), Px(170.f), Px(34.f), TEXT("VIEW HEROES"), EMenuButton::TabHeroes,
@@ -216,7 +216,7 @@ void AMobaMenuHUD::DrawHomePage(AMobaPlayerController* PC, float Top)
 	const float PanelWidth = Px(250.f);
 	const float PanelX = W - PanelWidth - Px(24.f);
 	float PanelY = Top + Px(24.f);
-	DrawRect(WithAlpha(Navy, 0.8f), PanelX, PanelY, PanelWidth, Px(140.f));
+	DrawRect(MenuAlpha(Navy, 0.8f), PanelX, PanelY, PanelWidth, Px(140.f));
 	DrawFrame(PanelX, PanelY, PanelWidth, Px(140.f), GoldDark, 1.f);
 	DrawLabel(TEXT("LOCAL PLAYERS"), PanelX + Px(16.f), PanelY + Px(12.f), MenuFont(12.f, TEXT("Bold")), Gold);
 	PanelY += Px(42.f);
@@ -239,8 +239,8 @@ void AMobaMenuHUD::DrawHomePage(AMobaPlayerController* PC, float Top)
 		PanelY += Px(46.f);
 	}
 
-	DrawLabel(TEXT("OOP final project  |  Hassan & Rayyan  |  Unreal Engine 5"), X, H - Px(40.f), MenuFont(12.f), WithAlpha(TextGrey, 0.7f));
-	DrawLabel(TEXT("Up/Down or 1-5: choose     Enter: open     Mouse: click"), W - Px(430.f), H - Px(40.f), MenuFont(12.f), WithAlpha(TextGrey, 0.7f));
+	DrawLabel(TEXT("OOP final project  |  Hassan & Rayyan  |  Unreal Engine 5"), X, H - Px(40.f), MenuFont(12.f), MenuAlpha(TextGrey, 0.7f));
+	DrawLabel(TEXT("Up/Down or 1-5: choose     Enter: open     Mouse: click"), W - Px(430.f), H - Px(40.f), MenuFont(12.f), MenuAlpha(TextGrey, 0.7f));
 }
 
 void AMobaMenuHUD::DrawPlayPage(AMobaPlayerController* PC, float Top)
@@ -249,7 +249,7 @@ void AMobaMenuHUD::DrawPlayPage(AMobaPlayerController* PC, float Top)
 	const float H = Canvas->ClipY;
 
 	PC->SetShowcaseScreenPosition(FVector2D(bNarrow ? 0.62f : 0.55f, 0.08f));
-	DrawGradient(0.f, Top, W * (bNarrow ? 1.f : 0.8f), H - Top, WithAlpha(Navy, 0.95f), WithAlpha(Navy, bNarrow ? 0.6f : 0.35f), true);
+	DrawGradient(0.f, Top, W * (bNarrow ? 1.f : 0.8f), H - Top, MenuAlpha(Navy, 0.95f), MenuAlpha(Navy, bNarrow ? 0.6f : 0.35f), true);
 
 	const float X = Px(bNarrow ? 40.f : 80.f);
 	float Y = Top + Px(44.f);
@@ -272,7 +272,7 @@ void AMobaMenuHUD::DrawPlayPage(AMobaPlayerController* PC, float Top)
 	DrawButton(RightEdge - ConfirmWidth, RowY, ConfirmWidth, ButtonHeight, TEXT("CONFIRM"), EMenuButton::Confirm, EMenuButtonStyle::Primary, true);
 	DrawButton(RightEdge - ConfirmWidth - Px(16.f) - Px(150.f), RowY, Px(150.f), ButtonHeight, TEXT("CANCEL"), EMenuButton::Back, EMenuButtonStyle::Secondary);
 	const float HelpY = bNarrow ? RowY + ButtonHeight + Px(18.f) : RowY + Px(14.f);
-	DrawLabel(TEXT("Up/Down or 1-2: choose     Enter: confirm     Backspace: back"), X, HelpY, MenuFont(13.f), WithAlpha(TextGrey, 0.8f));
+	DrawLabel(TEXT("Up/Down or 1-2: choose     Enter: confirm     Backspace: back"), X, HelpY, MenuFont(13.f), MenuAlpha(TextGrey, 0.8f));
 }
 
 void AMobaMenuHUD::DrawModeCard(AMobaPlayerController* PC, float X, float Y, float Width, float Height, EMatchMode Mode)
@@ -283,9 +283,9 @@ void AMobaMenuHUD::DrawModeCard(AMobaPlayerController* PC, float X, float Y, flo
 
 	if (bSelected)
 	{
-		DrawFrame(X - Px(5.f), Y - Px(5.f), Width + Px(10.f), Height + Px(10.f), WithAlpha(Gold, 0.3f), Px(3.f)); // glow
+		DrawFrame(X - Px(5.f), Y - Px(5.f), Width + Px(10.f), Height + Px(10.f), MenuAlpha(Gold, 0.3f), Px(3.f)); // glow
 	}
-	DrawGradient(X, Y, Width, Height, WithAlpha(NavyLight, 0.96f), WithAlpha(Navy, 0.96f), false);
+	DrawGradient(X, Y, Width, Height, MenuAlpha(NavyLight, 0.96f), MenuAlpha(Navy, 0.96f), false);
 	DrawFrame(X, Y, Width, Height, bSelected ? Gold : (bHovered ? GoldBright : GoldDark), bSelected ? Px(2.f) : 1.f);
 
 	// Emblem: a gold diamond with a short label inside.
@@ -293,7 +293,7 @@ void AMobaMenuHUD::DrawModeCard(AMobaPlayerController* PC, float X, float Y, flo
 	const float EmblemY = Y + Px(92.f);
 	DrawDiamond(CentreX, EmblemY, Px(58.f), bSelected ? Gold : GoldDark);
 	DrawDiamond(CentreX, EmblemY, Px(52.f), Navy);
-	DrawDiamond(CentreX, EmblemY, Px(40.f), WithAlpha(bVsBot ? RedTeam : BlueTeam, 0.35f));
+	DrawDiamond(CentreX, EmblemY, Px(40.f), MenuAlpha(bVsBot ? RedTeam : BlueTeam, 0.35f));
 	const FSlateFontInfo EmblemFont = MenuFont(26.f, TEXT("Black"));
 	const FString EmblemText = bVsBot ? TEXT("AI") : TEXT("2P");
 	DrawLabelCentred(EmblemText, CentreX, EmblemY - MeasureText(EmblemText, EmblemFont).Y * 0.5f, EmblemFont, GoldBright);
@@ -332,8 +332,8 @@ void AMobaMenuHUD::DrawHeroesPage(AMobaPlayerController* PC, float Top)
 		const float HeroCentreX = W * 0.23f;
 		PC->SetShowcaseScreenPosition(FVector2D(HeroCentreX / W * 2.f - 1.f, 0.14f));
 
-		DrawGradient(0.f, Top, W, Px(170.f), WithAlpha(Navy, 0.9f), WithAlpha(Navy, 0.f), false);
-		DrawGradient(PanelX - W * 0.08f, Top, W - PanelX + W * 0.08f, H - Top, WithAlpha(Navy, 0.f), WithAlpha(Navy, 0.94f), true);
+		DrawGradient(0.f, Top, W, Px(170.f), MenuAlpha(Navy, 0.9f), MenuAlpha(Navy, 0.f), false);
+		DrawGradient(PanelX - W * 0.08f, Top, W - PanelX + W * 0.08f, H - Top, MenuAlpha(Navy, 0.f), MenuAlpha(Navy, 0.94f), true);
 		DrawGhostName(Hero, HeroCentreX, H * 0.5f);
 
 		DrawLabelCentred(TEXT("HEROES"), W * 0.5f, Top + Px(16.f), MenuFont(13.f, TEXT("Bold")), Gold);
@@ -350,8 +350,8 @@ void AMobaMenuHUD::DrawHeroesPage(AMobaPlayerController* PC, float Top)
 	const float HeroCentreX = (TilesX + TileSize + PanelX) * 0.5f;
 	PC->SetShowcaseScreenPosition(FVector2D(HeroCentreX / W * 2.f - 1.f, 0.06f));
 
-	DrawGradient(W * 0.48f, Top, W * 0.52f, H - Top, WithAlpha(Navy, 0.f), WithAlpha(Navy, 0.94f), true);
-	DrawGradient(0.f, Top, Px(260.f), H - Top, WithAlpha(Navy, 0.85f), WithAlpha(Navy, 0.f), true);
+	DrawGradient(W * 0.48f, Top, W * 0.52f, H - Top, MenuAlpha(Navy, 0.f), MenuAlpha(Navy, 0.94f), true);
+	DrawGradient(0.f, Top, Px(260.f), H - Top, MenuAlpha(Navy, 0.85f), MenuAlpha(Navy, 0.f), true);
 
 	DrawGhostName(Hero, HeroCentreX, H * 0.42f);
 
@@ -368,7 +368,7 @@ void AMobaMenuHUD::DrawHowToPlayPage(AMobaPlayerController* PC, float Top)
 	const float W = Canvas->ClipX;
 	const float H = Canvas->ClipY;
 	PC->SetShowcaseScreenPosition(FVector2D(0.6f, 0.08f));
-	DrawGradient(0.f, Top, W * (bNarrow ? 1.f : 0.85f), H - Top, WithAlpha(Navy, 0.95f), WithAlpha(Navy, bNarrow ? 0.75f : 0.4f), true);
+	DrawGradient(0.f, Top, W * (bNarrow ? 1.f : 0.85f), H - Top, MenuAlpha(Navy, 0.95f), MenuAlpha(Navy, bNarrow ? 0.75f : 0.4f), true);
 
 	struct FHelpLine
 	{
@@ -428,7 +428,7 @@ float AMobaMenuHUD::DrawHeroTiles(AMobaPlayerController* PC, float X, float Y, f
 		DrawHeroTile(GetHeroDefaults(Index), TileX, TileY, TileSize, Index == PC->GetSelectedHeroIndex(), bHovered, bLocked);
 
 		// Number key in the corner.
-		DrawLabel(FString::FromInt(Index + 1), TileX + Px(5.f), TileY + Px(3.f), MenuFont(11.f, TEXT("Bold")), WithAlpha(GoldBright, 0.7f));
+		DrawLabel(FString::FromInt(Index + 1), TileX + Px(5.f), TileY + Px(3.f), MenuFont(11.f, TEXT("Bold")), MenuAlpha(GoldBright, 0.7f));
 	}
 	return bColumn ? Y + 4 * TileSize + 3 * Gap : X + 4 * TileSize + 3 * Gap;
 }
@@ -437,7 +437,7 @@ void AMobaMenuHUD::DrawHeroTile(const AHero* Hero, float X, float Y, float Size,
 {
 	if (bSelected)
 	{
-		DrawFrame(X - Px(4.f), Y - Px(4.f), Size + Px(8.f), Size + Px(8.f), WithAlpha(bLocked ? Teal : Gold, 0.35f), Px(3.f)); // glow
+		DrawFrame(X - Px(4.f), Y - Px(4.f), Size + Px(8.f), Size + Px(8.f), MenuAlpha(bLocked ? Teal : Gold, 0.35f), Px(3.f)); // glow
 	}
 	DrawGradient(X, Y, Size, Size, NavyLight, Navy, false);
 	if (!Hero)
@@ -462,12 +462,12 @@ void AMobaMenuHUD::DrawHeroTile(const AHero* Hero, float X, float Y, float Size,
 	{
 		const FString Initial = UpperName(Hero).Left(1);
 		const FSlateFontInfo InitialFont = MenuFont(Size / UIScale * 0.5f, TEXT("Black"));
-		DrawLabelCentred(Initial, X + Size * 0.5f, Y + Size * 0.12f, InitialFont, WithAlpha(Hero->GetThemeColour(), 0.4f + 0.6f * Brightness));
+		DrawLabelCentred(Initial, X + Size * 0.5f, Y + Size * 0.12f, InitialFont, MenuAlpha(Hero->GetThemeColour(), 0.4f + 0.6f * Brightness));
 	}
 
 	// Name band along the bottom.
 	const float BandHeight = Size * 0.26f;
-	DrawRect(WithAlpha(Navy, 0.8f), X, Y + Size - BandHeight, Size, BandHeight);
+	DrawRect(MenuAlpha(Navy, 0.8f), X, Y + Size - BandHeight, Size, BandHeight);
 	const FSlateFontInfo NameFont = MenuFont(FMath::Min(12.f, Size / UIScale * 0.13f), TEXT("Bold"));
 	DrawLabelCentred(UpperName(Hero), X + Size * 0.5f, Y + Size - BandHeight + (BandHeight - MeasureText(TEXT("A"), NameFont).Y) * 0.5f,
 		NameFont, bSelected ? GoldBright : TextGrey);
@@ -488,7 +488,7 @@ void AMobaMenuHUD::DrawHeroDetails(const AMobaPlayerController* PC, const AHero*
 	const FString RoleChip = FString::Printf(TEXT("%s  |  %s"), *UpperName(Hero), Hero->HasRangedBasicAttack() ? TEXT("RANGED") : TEXT("MELEE"));
 	const FSlateFontInfo ChipFont = MenuFont(11.f, TEXT("Bold"));
 	const FVector2D ChipSize = MeasureText(RoleChip, ChipFont);
-	DrawRect(WithAlpha(Navy, 0.7f), X, Y, ChipSize.X + Px(20.f), ChipSize.Y + Px(8.f));
+	DrawRect(MenuAlpha(Navy, 0.7f), X, Y, ChipSize.X + Px(20.f), ChipSize.Y + Px(8.f));
 	DrawFrame(X, Y, ChipSize.X + Px(20.f), ChipSize.Y + Px(8.f), GoldDark, 1.f);
 	DrawLabel(RoleChip, X + Px(10.f), Y + Px(4.f), ChipFont, Gold);
 	Y += ChipSize.Y + Px(16.f);
@@ -540,8 +540,8 @@ void AMobaMenuHUD::DrawHeroDetails(const AMobaPlayerController* PC, const AHero*
 		const float Fill = FMath::Clamp(Value / Best, 0.05f, 1.f);
 		DrawLabel(Row.Label, X, Y, StatFont, TextGrey);
 		const float BarY = Y + (RowHeight - Px(7.f)) * 0.5f - Px(1.f);
-		DrawRect(WithAlpha(NavyLight, 0.9f), X + LabelWidth, BarY, BarWidth, Px(7.f));
-		DrawGradient(X + LabelWidth, BarY, BarWidth * Fill, Px(7.f), WithAlpha(Hero->GetThemeColour(), 0.55f), Hero->GetThemeColour(), true);
+		DrawRect(MenuAlpha(NavyLight, 0.9f), X + LabelWidth, BarY, BarWidth, Px(7.f));
+		DrawGradient(X + LabelWidth, BarY, BarWidth * Fill, Px(7.f), MenuAlpha(Hero->GetThemeColour(), 0.55f), Hero->GetThemeColour(), true);
 		DrawLabel(FString::Printf(TEXT("%.0f"), Value), X + LabelWidth + BarWidth + Px(10.f), Y, StatFont, GoldBright);
 		Y += RowHeight;
 	}
@@ -601,7 +601,7 @@ float AMobaMenuHUD::DrawAbilityRow(const UAbility* Ability, const FString& Key, 
 	DrawFrame(X, Y, IconSize, IconSize, Ability->bIsUltimate ? UltimateColour : GoldDark, 1.f);
 	const FSlateFontInfo KeyFont = MenuFont(10.f, TEXT("Bold"));
 	const FVector2D KeySize = MeasureText(Key, KeyFont);
-	DrawRect(WithAlpha(Navy, 0.9f), X, Y + IconSize - KeySize.Y - Px(2.f), KeySize.X + Px(8.f), KeySize.Y + Px(2.f));
+	DrawRect(MenuAlpha(Navy, 0.9f), X, Y + IconSize - KeySize.Y - Px(2.f), KeySize.X + Px(8.f), KeySize.Y + Px(2.f));
 	DrawLabel(Key, X + Px(4.f), Y + IconSize - KeySize.Y - Px(1.f), KeyFont, GoldBright);
 
 	// Name, numbers, description.
@@ -636,7 +636,7 @@ void AMobaMenuHUD::DrawGhostName(const AHero* Hero, float CentreX, float CentreY
 	const FString Name = UpperName(Hero);
 	const FSlateFontInfo GhostFont = MenuFont(230.f, TEXT("Black"));
 	const FVector2D Size = MeasureText(Name, GhostFont);
-	DrawLabel(Name, CentreX - Size.X * 0.5f, CentreY - Size.Y * 0.5f, GhostFont, WithAlpha(Hero->GetThemeColour(), 0.07f));
+	DrawLabel(Name, CentreX - Size.X * 0.5f, CentreY - Size.Y * 0.5f, GhostFont, MenuAlpha(Hero->GetThemeColour(), 0.07f));
 }
 
 const AHero* AMobaMenuHUD::GetHeroDefaults(int32 Index) const
@@ -677,10 +677,10 @@ void AMobaMenuHUD::DrawMatchResult(AMobaPlayerController* PC, ETeam WinningTeam)
 	const float CentreY = H * 0.4f;
 
 	// Darken the frozen match, with a soft glow behind the banner.
-	DrawRect(WithAlpha(Navy, 0.6f), 0.f, 0.f, W, H);
-	DrawDiamond(CentreX, CentreY, Px(420.f), WithAlpha(Glow, 0.06f));
-	DrawDiamond(CentreX, CentreY, Px(320.f), WithAlpha(Glow, 0.09f));
-	DrawDiamond(CentreX, CentreY, Px(230.f), WithAlpha(Glow, 0.13f));
+	DrawRect(MenuAlpha(Navy, 0.6f), 0.f, 0.f, W, H);
+	DrawDiamond(CentreX, CentreY, Px(420.f), MenuAlpha(Glow, 0.06f));
+	DrawDiamond(CentreX, CentreY, Px(320.f), MenuAlpha(Glow, 0.09f));
+	DrawDiamond(CentreX, CentreY, Px(230.f), MenuAlpha(Glow, 0.13f));
 
 	// Wings: three gold feathers on each side of the plate.
 	const float HalfWidth = Px(290.f);
@@ -696,7 +696,7 @@ void AMobaMenuHUD::DrawMatchResult(AMobaPlayerController* PC, ETeam WinningTeam)
 			const FVector2D Root(BaseX, CentreY - HalfHeight * 0.4f + Index * Px(18.f));
 			const FVector2D Tip(BaseX + Side * Reach, CentreY - Lift);
 			const FVector2D Back(BaseX + Side * Reach * 0.35f, CentreY + Index * Px(16.f));
-			DrawTriangle(Root, Tip, Back, WithAlpha(Feather, 0.85f - Index * 0.2f));
+			DrawTriangle(Root, Tip, Back, MenuAlpha(Feather, 0.85f - Index * 0.2f));
 			DrawLine(Root.X, Root.Y, Tip.X, Tip.Y, GoldBright, 1.f);
 		}
 	}
@@ -710,7 +710,7 @@ void AMobaMenuHUD::DrawMatchResult(AMobaPlayerController* PC, ETeam WinningTeam)
 	const FLinearColor PlateBottom = bWon ? FLinearColor(FColor(22, 16, 8)) : FLinearColor(FColor(20, 10, 10));
 	DrawPointedBox(CentreX - HalfWidth, CentreY - HalfHeight, HalfWidth * 2.f, HalfHeight * 2.f, PlateTop, PlateBottom, Feather, Px(3.f));
 	DrawPointedBox(CentreX - HalfWidth + Px(10.f), CentreY - HalfHeight + Px(8.f), HalfWidth * 2.f - Px(20.f), HalfHeight * 2.f - Px(16.f),
-		WithAlpha(PlateTop, 0.f), WithAlpha(PlateBottom, 0.f), WithAlpha(Feather, 0.5f), 1.f);
+		MenuAlpha(PlateTop, 0.f), MenuAlpha(PlateBottom, 0.f), MenuAlpha(Feather, 0.5f), 1.f);
 
 	const FString Result = bWon ? TEXT("VICTORY") : TEXT("DEFEAT");
 	const FSlateFontInfo ResultFont = MenuFont(92.f, TEXT("Black"));
@@ -735,7 +735,7 @@ void AMobaMenuHUD::DrawMatchResult(AMobaPlayerController* PC, ETeam WinningTeam)
 			MobaPlayerState->GetHeroLevel(), MobaPlayerState->GetGold());
 		const FSlateFontInfo StatsFont = MenuFont(15.f, TEXT("Bold"));
 		const FVector2D StatsSize = MeasureText(Stats, StatsFont);
-		DrawRect(WithAlpha(Navy, 0.85f), CentreX - StatsSize.X * 0.5f - Px(24.f), Y - Px(10.f), StatsSize.X + Px(48.f), StatsSize.Y + Px(20.f));
+		DrawRect(MenuAlpha(Navy, 0.85f), CentreX - StatsSize.X * 0.5f - Px(24.f), Y - Px(10.f), StatsSize.X + Px(48.f), StatsSize.Y + Px(20.f));
 		DrawFrame(CentreX - StatsSize.X * 0.5f - Px(24.f), Y - Px(10.f), StatsSize.X + Px(48.f), StatsSize.Y + Px(20.f), GoldDark, 1.f);
 		DrawLabelCentred(Stats, CentreX, Y, StatsFont, GoldBright);
 		Y += StatsSize.Y + Px(52.f);
@@ -756,7 +756,7 @@ void AMobaMenuHUD::DrawMatchResult(AMobaPlayerController* PC, ETeam WinningTeam)
 	if (RestartIn > 0.f)
 	{
 		DrawLabelCentred(FString::Printf(TEXT("Next match starts in %.0f s"), FMath::CeilToFloat(RestartIn)), CentreX, Y + Px(24.f),
-			MenuFont(13.f), WithAlpha(TextGrey, 0.7f));
+			MenuFont(13.f), MenuAlpha(TextGrey, 0.7f));
 	}
 }
 
@@ -996,7 +996,7 @@ bool AMobaMenuHUD::DrawButton(float X, float Y, float Width, float Height, const
 	const bool bHovered = AddMenuButton(X, Y, Width, Height, Button) && bEnabled;
 	const float Alpha = bEnabled ? 1.f : 0.45f;
 	const bool bLit = bHovered || bActive;
-	FLinearColor LabelColour = WithAlpha(bLit ? GoldBright : Gold, Alpha);
+	FLinearColor LabelColour = MenuAlpha(bLit ? GoldBright : Gold, Alpha);
 
 	switch (Style)
 	{
@@ -1004,22 +1004,22 @@ bool AMobaMenuHUD::DrawButton(float X, float Y, float Width, float Height, const
 	{
 		const FLinearColor TopColour = bHovered ? FLinearColor(FColor(20, 90, 100)) : FLinearColor(FColor(10, 55, 66));
 		const FLinearColor BottomColour = bHovered ? FLinearColor(FColor(8, 40, 50)) : FLinearColor(FColor(4, 22, 30));
-		DrawPointedBox(X, Y, Width, Height, WithAlpha(TopColour, 0.95f * Alpha), WithAlpha(BottomColour, 0.95f * Alpha),
-			WithAlpha(bLit ? GoldBright : Gold, Alpha), Px(2.f));
+		DrawPointedBox(X, Y, Width, Height, MenuAlpha(TopColour, 0.95f * Alpha), MenuAlpha(BottomColour, 0.95f * Alpha),
+			MenuAlpha(bLit ? GoldBright : Gold, Alpha), Px(2.f));
 		break;
 	}
 	case EMenuButtonStyle::Danger:
 	{
 		const FLinearColor TopColour = bHovered ? FLinearColor(FColor(170, 40, 30)) : FLinearColor(FColor(130, 25, 20));
 		const FLinearColor BottomColour = bHovered ? FLinearColor(FColor(90, 15, 10)) : FLinearColor(FColor(60, 10, 8));
-		DrawGradient(X, Y, Width, Height, WithAlpha(TopColour, Alpha), WithAlpha(BottomColour, Alpha), false);
-		DrawFrame(X, Y, Width, Height, WithAlpha(bLit ? GoldBright : Gold, Alpha), Px(2.f));
+		DrawGradient(X, Y, Width, Height, MenuAlpha(TopColour, Alpha), MenuAlpha(BottomColour, Alpha), false);
+		DrawFrame(X, Y, Width, Height, MenuAlpha(bLit ? GoldBright : Gold, Alpha), Px(2.f));
 		break;
 	}
 	case EMenuButtonStyle::Secondary:
 	default:
-		DrawRect(WithAlpha(bHovered ? NavyLight : Navy, 0.88f * Alpha), X, Y, Width, Height);
-		DrawFrame(X, Y, Width, Height, WithAlpha(bLit ? Gold : GoldDark, Alpha), bActive ? Px(2.f) : 1.f);
+		DrawRect(MenuAlpha(bHovered ? NavyLight : Navy, 0.88f * Alpha), X, Y, Width, Height);
+		DrawFrame(X, Y, Width, Height, MenuAlpha(bLit ? Gold : GoldDark, Alpha), bActive ? Px(2.f) : 1.f);
 		break;
 	}
 
@@ -1031,6 +1031,6 @@ bool AMobaMenuHUD::DrawButton(float X, float Y, float Width, float Height, const
 
 void AMobaMenuHUD::DrawDivider(float X, float Y, float Width)
 {
-	DrawRect(WithAlpha(GoldDark, 0.8f), X, Y, Width, 1.f);
+	DrawRect(MenuAlpha(GoldDark, 0.8f), X, Y, Width, 1.f);
 	DrawDiamond(X + Width * 0.5f, Y + 0.5f, Px(4.f), Gold);
 }
