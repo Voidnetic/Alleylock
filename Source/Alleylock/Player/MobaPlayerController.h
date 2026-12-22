@@ -153,6 +153,10 @@ public:
 	UFUNCTION(Exec)
 	void SkipHeroSelect();
 
+	/** Hero select, Player 1 only: switches between playing the bot and split-screen (Tab does the same). */
+	UFUNCTION(Exec)
+	void ToggleSplitScreen();
+
 protected:
 	virtual void SetupInputComponent() override;
 	virtual void OnPossess(APawn* InPawn) override;
@@ -224,6 +228,10 @@ private:
 	/** Enter / Space / gamepad A: lock in on the hero select screen. */
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ConfirmAction;
+
+	/** Tab: bot or split-screen, on the hero select screen. */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> SplitScreenAction;
 
 	/** Keys 1-6 all trigger this one action; each key is scaled so the value says which number it was. */
 	UPROPERTY(Transient)

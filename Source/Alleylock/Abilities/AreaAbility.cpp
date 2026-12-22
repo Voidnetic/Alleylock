@@ -1,9 +1,12 @@
 #include "Abilities/AreaAbility.h"
 #include "Characters/Hero.h"
+#include "Components/CapsuleComponent.h"
 #include "Core/MobaQuery.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
+#include "VFX/AimPreviewSubsystem.h"
+#include "VFX/RockEruption.h"
 
 bool UAreaAbility::Activate(const FVector& AimTarget)
 {
@@ -14,6 +17,32 @@ bool UAreaAbility::Activate(const FVector& AimTarget)
 		return false;
 	}
 
+	// Delayed hits first show where they will land, to everybody, so they can be dodged.
+	UAimPreviewSubsystem* Preview = World->GetSubsystem<UAimPreviewSubsystem>();
+	if (Delay > 0.f && Preview)
+	{
+		Preview->ShowWarning(*Hero, *this, GetAimPreview(AimTarget), Delay);
+	}
+
+	if (bLine)
+	{
+		// The line is fixed at the cast: it stays where it was aimed even if the enemy moves.
+		LineStart = Hero->GetActorLocation();
+		LineDirection = GetAimDirection(AimTarget);
+		Hero->SetActorRotation(LineDirection.Rotation());
+		World->GetTimerManager().ClearTimer(LineTimer);
+
+		if (Delay > 0.f)
+		{
+			World->GetTimerManager().SetTimer(LineTimer, this, &UAreaAbility::StartLine, Delay, false);
+		}
+		else
+		{
+			StartLine();
+		}
+		return true;
+	}
+
 	const FVector Center = bCenteredOnSelf ? Hero->GetActorLocation() : ClampToRange(AimTarget);
 	if (!bCenteredOnSelf)
 	{
@@ -22,8 +51,6 @@ bool UAreaAbility::Activate(const FVector& AimTarget)
 
 	if (Delay > 0.f)
 	{
-		// Warning circle, then the hit.
-		DrawDebugCircle(World, Center, Radius, 32, FColor::Yellow, false, Delay, 0, 2.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
 		FTimerHandle Handle;
 		World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateUObject(this, &UAreaAbility::Detonate, Center), Delay, false);
 	}
@@ -46,6 +73,16 @@ void UAreaAbility::Detonate(FVector Center)
 	{
 		HitTarget(Enemy);
 	}
+
+	if (RockClass)
+	{
+		for (int32 Index = 0; Index < RingRockCount; ++Index)
+		{
+			const FVector Outward = FRotator(0.f, 360.f * Index / RingRockCount, 0.f).Vector();
+			SpawnRock(Center + Outward * Radius * RingRadiusShare, Outward);
+		}
+	}
+
 	if (bEffectsInMontage)
 	{
 		// The montage's effect notify plays the visuals in time with the animation.
@@ -54,21 +91,108 @@ void UAreaAbility::Detonate(FVector Center)
 	{
 		SpawnImpactEffect(Center, Radius);
 	}
-	else
+	else if (!RockClass)
 	{
 		// No effect set (heroes still on placeholders): show the hit area.
 		DrawDebugCircle(GetWorld(), Center, Radius, 32, FColor::Red, false, 0.4f, 0, 4.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
 	}
 }
 
+void UAreaAbility::StartLine()
+{
+	LineStepsDone = 0;
+	LineHits.Reset();
+	HitNextLineStep();
+
+	UWorld* World = GetWorld();
+	if (World && LineStepsDone < LineSteps)
+	{
+		World->GetTimerManager().SetTimer(LineTimer, this, &UAreaAbility::HitNextLineStep, FMath::Max(0.01f, LineStepInterval), true);
+	}
+}
+
+void UAreaAbility::HitNextLineStep()
+{
+	AHero* Hero = GetOwnerHero();
+	UWorld* World = GetWorld();
+	if (!Hero || !World)
+	{
+		return;
+	}
+
+	// The stretch of the line this step covers.
+	const float StepLength = LineLength / FMath::Max(1, LineSteps);
+	const FVector From = LineStart + LineDirection * StepLength * LineStepsDone;
+	const FVector To = From + LineDirection * StepLength;
+	++LineStepsDone;
+	if (LineStepsDone >= LineSteps)
+	{
+		World->GetTimerManager().ClearTimer(LineTimer);
+	}
+
+	const FVector Middle = (From + To) * 0.5f;
+	for (AActor* Enemy : MobaQuery::FindEnemiesInRadius<AActor>(Hero, Middle, (StepLength + LineWidth) * 0.5f))
+	{
+		// Flat distance to the stretch, so height differences do not matter.
+		FVector Location = Enemy->GetActorLocation();
+		Location.Z = LineStart.Z;
+		if (FMath::PointDistToSegment(Location, From, To) <= LineWidth * 0.5f && !LineHits.Contains(Enemy))
+		{
+			LineHits.Add(Enemy);
+			HitTarget(Enemy);
+		}
+	}
+
+	SpawnRock(Middle, LineDirection);
+}
+
+void UAreaAbility::SpawnRock(const FVector& Location, const FVector& Facing) const
+{
+	const AHero* Hero = GetOwnerHero();
+	UWorld* World = GetWorld();
+	if (!Hero || !World || !RockClass)
+	{
+		return;
+	}
+
+	// Stand it on the floor: Location is at the hero's height, so look for the ground just below.
+	const float HalfHeight = Hero->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	FVector Ground = Location - FVector(0.f, 0.f, HalfHeight);
+	FHitResult Hit;
+	if (World->LineTraceSingleByObjectType(Hit, Location, Location - FVector(0.f, 0.f, HalfHeight * 3.f),
+		FCollisionObjectQueryParams(ECC_WorldStatic)) && !Hit.bStartPenetrating)
+	{
+		Ground.Z = Hit.ImpactPoint.Z;
+	}
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (ARockEruption* Rock = World->SpawnActor<ARockEruption>(RockClass, Ground, Facing.Rotation(), Params))
+	{
+		Rock->Erupt(RockScale);
+	}
+}
+
 FAbilityAimPreview UAreaAbility::GetAimPreview(const FVector& AimTarget) const
 {
 	FAbilityAimPreview Preview;
+	if (bLine)
+	{
+		// Always the full length, whichever way it is aimed.
+		if (const AHero* Hero = GetOwnerHero())
+		{
+			Preview.PathStyle = EAimPathStyle::Lane;
+			Preview.PathHalfWidth = LineWidth * 0.5f;
+			Preview.PathEnd = Hero->GetActorLocation() + GetAimDirection(AimTarget) * LineLength;
+		}
+		return Preview;
+	}
 	if (bCenteredOnSelf)
 	{
 		// Hits around the hero: only that circle matters.
 		if (const AHero* Hero = GetOwnerHero())
 		{
+			Preview.TargetStyle = EAimTargetStyle::Area;
 			Preview.TargetCentre = Hero->GetActorLocation();
 			Preview.TargetRadius = Radius;
 		}
@@ -76,7 +200,7 @@ FAbilityAimPreview UAreaAbility::GetAimPreview(const FVector& AimTarget) const
 	}
 
 	Preview = Super::GetAimPreview(AimTarget);
-	Preview.TargetCentre = Preview.AimLineEnd;
+	Preview.TargetStyle = EAimTargetStyle::Area;
 	Preview.TargetRadius = Radius;
 	return Preview;
 }

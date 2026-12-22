@@ -132,7 +132,11 @@ void AMobaGameMode::LockInHero(AMobaPlayerController* Player, EHeroClass HeroCla
 		SwapHero(Player, HeroClass);
 	}
 
-	// Start once every human player has locked in.
+	StartMatchIfAllLockedIn();
+}
+
+void AMobaGameMode::StartMatchIfAllLockedIn()
+{
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		const AMobaPlayerController* PC = Cast<AMobaPlayerController>(It->Get());
@@ -142,6 +146,59 @@ void AMobaGameMode::LockInHero(AMobaPlayerController* Player, EHeroClass HeroCla
 		}
 	}
 	StartMatch();
+}
+
+bool AMobaGameMode::IsSplitScreen() const
+{
+	const UGameInstance* GameInstance = GetGameInstance();
+	return GameInstance && GameInstance->GetNumLocalPlayers() > 1;
+}
+
+void AMobaGameMode::SetSplitScreen(bool bEnable)
+{
+	GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateUObject(this, &AMobaGameMode::ApplySplitScreen, bEnable));
+}
+
+void AMobaGameMode::ApplySplitScreen(bool bEnable)
+{
+	if (!IsHeroSelect() || bEnable == IsSplitScreen())
+	{
+		return;
+	}
+
+	if (bEnable)
+	{
+		// The bot leaves, Player 2 takes its place.
+		for (TActorIterator<AHeroBotController> It(GetWorld()); It; ++It)
+		{
+			if (APawn* BotHero = It->GetPawn())
+			{
+				It->UnPossess();
+				BotHero->Destroy();
+			}
+			It->Destroy();
+		}
+		UGameplayStatics::CreatePlayer(this, -1, /*bSpawnPlayerController=*/true);
+	}
+	else
+	{
+		for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		{
+			APlayerController* PC = It->Get();
+			if (PC && GetPlayerIndex(PC) > 0)
+			{
+				UGameplayStatics::RemovePlayer(PC, /*bDestroyPawn=*/true);
+				break; // the list just changed
+			}
+		}
+		if (bSpawnBotOpponent)
+		{
+			SpawnBotOpponent();
+		}
+	}
+
+	FreezeAllHeroes(); // the new hero waits for the match like everyone else
+	StartMatchIfAllLockedIn(); // Player 1 may have been waiting for a Player 2 who just left
 }
 
 void AMobaGameMode::StartMatch()
@@ -320,7 +377,7 @@ void AMobaGameMode::OnUnitKilled(AMobaCharacter* Victim, AActor* Killer)
 	const ETeam KillerTeam = IDamageable::GetTeamOf(Killer);
 	if (KillerTeam != ETeam::Neutral)
 	{
-		const float XP = Victim->GetXPBounty();
+		const float XP = Victim->GetXPBounty() * XPGainMultiplier;
 		for (TActorIterator<AHero> It(GetWorld()); It; ++It)
 		{
 			AHero* Hero = *It;

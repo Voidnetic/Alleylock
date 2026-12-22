@@ -1,5 +1,6 @@
 #include "VFX/EnemyHealthArcSubsystem.h"
 #include "VFX/TeamVisibleEffect.h"
+#include "VFX/UltimateBlackoutSubsystem.h"
 #include "Characters/Hero.h"
 #include "Characters/Minions/Minion.h"
 #include "Combat/HealthComponent.h"
@@ -66,7 +67,7 @@ void UEnemyHealthArcSubsystem::Tick(float DeltaTime)
 	}
 }
 
-bool UEnemyHealthArcSubsystem::WantsArc(const AMobaCharacter* Unit) const
+bool UEnemyHealthArcSubsystem::WantsArc(const AMobaCharacter* Unit, bool bFriendly) const
 {
 	if (!Unit || Unit->GetTeam() == ETeam::Neutral)
 	{
@@ -74,11 +75,11 @@ bool UEnemyHealthArcSubsystem::WantsArc(const AMobaCharacter* Unit) const
 	}
 	if (Unit->IsA<AMinion>())
 	{
-		return bShowOnMinions;
+		return bFriendly ? bShowOnFriendlyMinions : bShowOnMinions;
 	}
 	if (Unit->IsA<AHero>())
 	{
-		return bShowOnHeroes;
+		return bFriendly ? bShowOnOwnHeroInBlackout : bShowOnHeroes; // your own: only when the HUD is hidden, see GetAlphaFor
 	}
 	return false;
 }
@@ -90,41 +91,66 @@ void UEnemyHealthArcSubsystem::AddArcsToNewUnits()
 
 	for (TActorIterator<AMobaCharacter> It(GetWorld()); It; ++It)
 	{
-		AMobaCharacter* Unit = *It;
-		if (!WantsArc(Unit) || Arcs.ContainsByPredicate([Unit](const FArc& Arc) { return Arc.Unit.Get() == Unit; }))
+		for (const bool bFriendly : { false, true })
 		{
-			continue;
+			if (WantsArc(*It, bFriendly) && !Arcs.ContainsByPredicate([Unit = *It, bFriendly](const FArc& Arc)
+				{ return Arc.Unit.Get() == Unit && Arc.bFriendly == bFriendly; }))
+			{
+				AddArc(*It, bFriendly);
+			}
 		}
-
-		UCapsuleComponent* Capsule = Unit->GetCapsuleComponent();
-		UStaticMeshComponent* Plane = NewObject<UStaticMeshComponent>(Unit, TEXT("EnemyHealthArc"));
-		Plane->SetStaticMesh(PlaneMesh);
-		Plane->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Plane->SetCastShadow(false);
-		Plane->SetCanEverAffectNavigation(false);
-		Plane->SetupAttachment(Capsule);
-		// Follows the unit, but never turns or scales with it: the material works in world directions.
-		Plane->SetUsingAbsoluteRotation(true);
-		Plane->SetUsingAbsoluteScale(true);
-		Plane->SetRelativeLocation(FVector(0.f, 0.f, -Capsule->GetScaledCapsuleHalfHeight() + HeightAboveFeet));
-		Plane->SetWorldRotation(FRotator::ZeroRotator);
-		Plane->RegisterComponent();
-
-		UMaterialInstanceDynamic* Material = Plane->CreateDynamicMaterialInstance(0, LoadedMaterial);
-
-		FArc& Arc = Arcs.AddDefaulted_GetRef();
-		Arc.Unit = Unit;
-		Arc.Plane = Plane;
-		Arc.Material = Material;
 	}
 }
 
-APlayerController* UEnemyHealthArcSubsystem::GetEnemyViewer(ETeam Team) const
+void UEnemyHealthArcSubsystem::AddArc(AMobaCharacter* Unit, bool bFriendly)
+{
+	UCapsuleComponent* Capsule = Unit->GetCapsuleComponent();
+	// HitFlashSubsystem leaves out meshes whose name starts with "EnemyHealthArc".
+	UStaticMeshComponent* Plane = NewObject<UStaticMeshComponent>(Unit, bFriendly ? TEXT("EnemyHealthArcFriendly") : TEXT("EnemyHealthArc"));
+	Plane->SetStaticMesh(PlaneMesh);
+	Plane->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Plane->SetCastShadow(false);
+	Plane->SetCanEverAffectNavigation(false);
+	Plane->SetupAttachment(Capsule);
+	// Follows the unit, but never turns or scales with it: the material works in world directions.
+	Plane->SetUsingAbsoluteRotation(true);
+	Plane->SetUsingAbsoluteScale(true);
+	Plane->SetRelativeLocation(FVector(0.f, 0.f, -Capsule->GetScaledCapsuleHalfHeight() + HeightAboveFeet));
+	Plane->SetWorldRotation(FRotator::ZeroRotator);
+	Plane->RegisterComponent();
+
+	UMaterialInstanceDynamic* Material = Plane->CreateDynamicMaterialInstance(0, LoadedMaterial);
+	// Different paint for every unit, so no two arcs look like copies.
+	Material->SetScalarParameterValue(TEXT("Seed"), FMath::FRandRange(0.f, 100.f));
+
+	FArc& Arc = Arcs.AddDefaulted_GetRef();
+	Arc.Unit = Unit;
+	Arc.Plane = Plane;
+	Arc.Material = Material;
+	Arc.bFriendly = bFriendly;
+}
+
+float UEnemyHealthArcSubsystem::GetAlphaFor(const APlayerController* Controller, const FArc& Arc, const AMobaCharacter& Unit) const
+{
+	if ((ATeamVisibleEffect::GetViewerTeam(Controller) == Unit.GetTeam()) != Arc.bFriendly)
+	{
+		return 0.f;
+	}
+	if (Arc.bFriendly && Unit.IsA<AHero>())
+	{
+		// Stands in for the health bar on the HUD, so it fades in and out with the blackout.
+		const UUltimateBlackoutSubsystem* Blackout = GetWorld()->GetSubsystem<UUltimateBlackoutSubsystem>();
+		return Blackout ? Blackout->GetAmount(Controller) : 0.f;
+	}
+	return 1.f;
+}
+
+APlayerController* UEnemyHealthArcSubsystem::GetViewer(const FArc& Arc, const AMobaCharacter& Unit) const
 {
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		APlayerController* Controller = It->Get();
-		if (Controller && Controller->IsLocalController() && ATeamVisibleEffect::GetViewerTeam(Controller) != Team)
+		if (Controller && Controller->IsLocalController() && GetAlphaFor(Controller, Arc, Unit) > 0.f)
 		{
 			return Controller;
 		}
@@ -142,8 +168,7 @@ void UEnemyHealthArcSubsystem::UpdateArc(const FArc& Arc) const
 		return;
 	}
 
-	const ETeam Team = Unit->GetTeam();
-	APlayerController* Viewer = GetEnemyViewer(Team);
+	APlayerController* Viewer = GetViewer(Arc, *Unit);
 	const bool bShow = Viewer && Unit->IsAlive() && !Unit->IsHidden();
 	Plane->SetVisibility(bShow);
 	if (!bShow)
@@ -151,7 +176,7 @@ void UEnemyHealthArcSubsystem::UpdateArc(const FArc& Arc) const
 		return;
 	}
 
-	// Players on the unit's own team never see it.
+	// Only one side sees it: the unit's own team (friendly arc) or the other one.
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		APlayerController* Controller = It->Get();
@@ -159,7 +184,7 @@ void UEnemyHealthArcSubsystem::UpdateArc(const FArc& Arc) const
 		{
 			continue;
 		}
-		if (ATeamVisibleEffect::GetViewerTeam(Controller) == Team)
+		if (GetAlphaFor(Controller, Arc, *Unit) <= 0.f)
 		{
 			Controller->HiddenPrimitiveComponents.AddUnique(Plane);
 		}
@@ -172,7 +197,7 @@ void UEnemyHealthArcSubsystem::UpdateArc(const FArc& Arc) const
 	// Size: the band starts ArcGap outside the capsule; the plane is just big enough to hold it.
 	const float InnerRadius = Unit->GetCapsuleComponent()->GetScaledCapsuleRadius() + ArcGap;
 	const float OuterRadius = InnerRadius + ArcThickness;
-	const float HalfSize = OuterRadius * 1.05f;
+	const float HalfSize = OuterRadius * 1.05f + ArcThickness * 0.25f * HandDrawnAmount; // room for uneven ink lines
 	Plane->SetWorldScale3D(FVector(HalfSize * 2.f / 100.f)); // the engine plane is 100 cm across
 
 	// South = towards the bottom of the viewer's screen (opposite to where the camera looks).
@@ -183,12 +208,15 @@ void UEnemyHealthArcSubsystem::UpdateArc(const FArc& Arc) const
 	const float MaxHP = Health ? Health->GetMaxHealth() : 0.f;
 	const float Fraction = MaxHP > 0.f ? FMath::Clamp(Health->GetHealth() / MaxHP, 0.f, 1.f) : 0.f;
 
-	Material->SetVectorParameterValue(TEXT("Colour"), ArcColour);
+	Material->SetVectorParameterValue(TEXT("Colour"), Arc.bFriendly ? FriendlyArcColour : ArcColour);
+	Material->SetVectorParameterValue(TEXT("OutlineColour"), Arc.bFriendly ? FriendlyOutlineColour : OutlineColour);
+	Material->SetScalarParameterValue(TEXT("OutlineWidth"), OutlineThickness / FMath::Max(1.f, ArcThickness)); // share of the band
+	Material->SetScalarParameterValue(TEXT("Roughness"), HandDrawnAmount);
 	Material->SetVectorParameterValue(TEXT("Dir"), FLinearColor(South.X, South.Y, 0.f, 0.f));
 	Material->SetScalarParameterValue(TEXT("Health"), Fraction);
 	Material->SetScalarParameterValue(TEXT("Inner"), InnerRadius / HalfSize);
 	Material->SetScalarParameterValue(TEXT("Outer"), OuterRadius / HalfSize);
 	Material->SetScalarParameterValue(TEXT("Span"), ArcSpan);
 	Material->SetScalarParameterValue(TEXT("EmptyAlpha"), EmptyAlpha);
-	Material->SetScalarParameterValue(TEXT("Alpha"), 1.f);
+	Material->SetScalarParameterValue(TEXT("Alpha"), GetAlphaFor(Viewer, Arc, *Unit));
 }

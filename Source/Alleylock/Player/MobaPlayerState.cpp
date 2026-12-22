@@ -89,6 +89,18 @@ void AMobaPlayerState::AddExperience(float Amount)
 	BroadcastExperience();
 }
 
+void AMobaPlayerState::SetHeroLevel(int32 NewLevel)
+{
+	HeroLevel = FMath::Clamp(NewLevel, 1, AHero::MaxLevel);
+	TotalXP = GetTotalXPForLevel(HeroLevel);
+
+	if (AHero* Hero = GetHero())
+	{
+		Hero->SetLevel(HeroLevel);
+	}
+	BroadcastExperience();
+}
+
 void AMobaPlayerState::BroadcastExperience()
 {
 	OnExperienceChanged.Broadcast(HeroLevel, GetXPIntoLevel(), GetXPNeededForNextLevel());

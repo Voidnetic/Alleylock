@@ -97,6 +97,9 @@ public:
 	/** The tower/core model itself (not the orb, range ring or hit box). The enemy outline marks only this. */
 	UStaticMeshComponent* GetModelMesh() const { return Mesh; }
 
+	/** Object type of the model while playing. Only the camera fade (Camera/CameraFadeSubsystem) traces for it. */
+	static constexpr ECollisionChannel ModelTraceChannel = ECC_Destructible;
+
 	/** Places the blocker and health text whenever the actor is placed, moved or edited in the level. */
 	virtual void OnConstruction(const FTransform& Transform) override;
 
@@ -140,6 +143,17 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Structure|Collision")
 	float BlockerPadding = 0.f;
 
+	/**
+	 * Size (X, Y) of the part of the model that stands on the floor, in the mesh's own unscaled units.
+	 * Set it when the model is much wider overhead than at its base; 0 = use the whole model's width.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Structure|Collision", meta = (ClampMin = "0"))
+	FVector2D BaseFootprintSize = FVector2D::ZeroVector;
+
+	/** Middle of that part, measured from the mesh's origin in the same units. Only used with BaseFootprintSize. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Collision")
+	FVector2D BaseFootprintCentre = FVector2D::ZeroVector;
+
 	/** Extra gap (cm) past the hit box when picking a walkable spot next to it (GetApproachPoint). */
 	UPROPERTY(EditAnywhere, Category = "Structure|Collision", meta = (ClampMin = "0"))
 	float ApproachPadding = 50.f;
@@ -169,7 +183,7 @@ protected:
 
 	/** Damage per shot, before the target's armor. */
 	UPROPERTY(EditAnywhere, Category = "Structure|Attack", meta = (ClampMin = "0", EditCondition = "bCanAttack"))
-	float AttackDamage = 100.f;
+	float AttackDamage = 60.f;
 
 	/** Seconds between shots. */
 	UPROPERTY(EditAnywhere, Category = "Structure|Attack", meta = (ClampMin = "0.1", EditCondition = "bCanAttack"))

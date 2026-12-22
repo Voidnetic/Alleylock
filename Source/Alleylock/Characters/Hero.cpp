@@ -160,7 +160,12 @@ bool AHero::TryActivateAbility(int32 Slot, const FVector& AimTarget)
 	{
 		PlayAnimMontage(AbilityMontages[Slot]);
 	}
-	StartCastLock(Ability->GetCastLockDuration()); // polymorphic: dashes lock for the whole dash
+	const float CastLock = Ability->GetCastLockDuration(); // polymorphic: dashes lock for the whole dash
+	if (CastLock <= 0.f)
+	{
+		EndAttackLock(); // cast on the move (Blink): a swing just before it doesn't hold the hero either
+	}
+	StartCastLock(CastLock);
 	return true;
 }
 
@@ -244,11 +249,30 @@ UAbility* AHero::GetAbility(int32 Slot) const
 	return Abilities.IsValidIndex(Slot) ? Abilities[Slot].Get() : nullptr;
 }
 
+UAnimMontage* AHero::GetAbilityMontage(const UAbility* Ability) const
+{
+	const int32 Slot = Abilities.IndexOfByKey(Ability);
+	return AbilityMontages.IsValidIndex(Slot) ? AbilityMontages[Slot].Get() : nullptr;
+}
+
 // ---------------------------------------------------------------- Damage + passives
+
+float AHero::GetLevelAdvantageMultiplier(const AActor* Target) const
+{
+	const AHero* Enemy = Cast<AHero>(Target);
+	if (!Enemy)
+	{
+		return 1.f;
+	}
+
+	const int32 LevelsAhead = Level - Enemy->GetLevel();
+	const float Advantage = 1.f + LevelAdvantagePerLevel * FMath::Min(FMath::Abs(LevelsAhead), MaxLevelAdvantage);
+	return LevelsAhead >= 0 ? Advantage : 1.f / Advantage;
+}
 
 float AHero::DealDamage(AActor* Target, float Amount, EDamageKind Kind)
 {
-	const float Modified = ModifyOutgoingDamage(Amount, Target, Kind);
+	const float Modified = ModifyOutgoingDamage(Amount, Target, Kind) * GetLevelAdvantageMultiplier(Target);
 	const float Dealt = Super::DealDamage(Target, Modified, Kind);
 
 	if (Dealt > 0.f)

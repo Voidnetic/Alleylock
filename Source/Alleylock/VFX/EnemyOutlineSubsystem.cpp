@@ -1,5 +1,6 @@
 #include "VFX/EnemyOutlineSubsystem.h"
 #include "VFX/EnemyOutlineCameraModifier.h"
+#include "VFX/UltimateBlackoutSubsystem.h"
 #include "Characters/Hero.h"
 #include "Characters/Minions/Minion.h"
 #include "Structures/Structure.h"
@@ -40,19 +41,29 @@ TStatId UEnemyOutlineSubsystem::GetStatId() const
 
 void UEnemyOutlineSubsystem::Tick(float DeltaTime)
 {
-	if (!bEnabled || !LoadedMaterial)
+	const UUltimateBlackoutSubsystem* Blackout = GetWorld()->GetSubsystem<UUltimateBlackoutSubsystem>();
+	const bool bBlackoutNow = Blackout && Blackout->IsAnyActive();
+	const bool bBlackoutChanged = bBlackoutNow != bBlackout;
+	bBlackout = bBlackoutNow;
+
+	// The marks are also what keeps units visible in an ultimate's blackout, so those need them even without outlines.
+	if (!HasOutlines() && !bBlackout && !bBlackoutChanged)
 	{
 		return;
 	}
 
+	// Right away when a blackout starts or ends, otherwise a few times a second.
 	TimeToRefresh -= DeltaTime;
-	if (TimeToRefresh > 0.f)
+	if (TimeToRefresh > 0.f && !bBlackoutChanged)
 	{
 		return;
 	}
 	TimeToRefresh = RefreshInterval;
 
-	AddModifiersToPlayers();
+	if (HasOutlines())
+	{
+		AddModifiersToPlayers();
+	}
 	RefreshMarks();
 }
 
@@ -64,6 +75,15 @@ uint8 UEnemyOutlineSubsystem::StencilFor(ETeam Team) const
 	case ETeam::Red:  return static_cast<uint8>(FMath::Clamp(RedStencil, 1, 255));
 	default:          return 0;
 	}
+}
+
+uint8 UEnemyOutlineSubsystem::MarkFor(bool bOutlined, ETeam Team) const
+{
+	if (bOutlined && HasOutlines())
+	{
+		return StencilFor(Team);
+	}
+	return bBlackout ? UUltimateBlackoutSubsystem::VisibleStencil : 0;
 }
 
 void UEnemyOutlineSubsystem::AddModifiersToPlayers()
@@ -97,42 +117,42 @@ void UEnemyOutlineSubsystem::RefreshMarks()
 
 	for (TActorIterator<AMinion> It(World); It; ++It)
 	{
-		MarkActor(*It, bOutlineMinions && It->IsAlive() ? StencilFor(It->GetTeam()) : 0);
+		MarkActor(*It, MarkFor(bOutlineMinions && It->IsAlive(), It->GetTeam()));
 	}
 
 	for (TActorIterator<AHero> It(World); It; ++It)
 	{
-		MarkActor(*It, bOutlineHeroes && It->IsAlive() ? StencilFor(It->GetTeam()) : 0);
+		MarkActor(*It, MarkFor(bOutlineHeroes && It->IsAlive(), It->GetTeam()));
 	}
 
-	// Structures: only the model, not the orb, range ring or invisible hit box.
+	// Structures: outline only the model, not the orb, range ring or invisible hit box.
 	for (TActorIterator<AStructure> It(World); It; ++It)
 	{
-		const uint8 Stencil = bOutlineStructures && It->IsAlive() ? StencilFor(It->GetTeam()) : 0;
-		if (UStaticMeshComponent* Model = It->GetModelMesh())
+		const UMeshComponent* Model = It->GetModelMesh();
+		TInlineComponentArray<UMeshComponent*> Meshes(*It);
+		for (UMeshComponent* Mesh : Meshes)
 		{
-			const bool bOn = Stencil != 0;
-			if (Model->bRenderCustomDepth != bOn || Model->CustomDepthStencilValue != Stencil)
-			{
-				Model->SetRenderCustomDepth(bOn);
-				Model->SetCustomDepthStencilValue(Stencil);
-			}
+			MarkMesh(*Mesh, MarkFor(Mesh == Model && bOutlineStructures && It->IsAlive(), It->GetTeam()));
 		}
 	}
 }
 
 void UEnemyOutlineSubsystem::MarkActor(AActor* Actor, uint8 Stencil)
 {
-	const bool bOn = Stencil != 0;
-
 	TInlineComponentArray<UMeshComponent*> Meshes(Actor);
 	for (UMeshComponent* Mesh : Meshes)
 	{
-		// Only change what differs, so the render state isn't rebuilt every refresh.
-		if (Mesh->bRenderCustomDepth != bOn || Mesh->CustomDepthStencilValue != Stencil)
-		{
-			Mesh->SetRenderCustomDepth(bOn);
-			Mesh->SetCustomDepthStencilValue(Stencil);
-		}
+		MarkMesh(*Mesh, Stencil);
+	}
+}
+
+void UEnemyOutlineSubsystem::MarkMesh(UMeshComponent& Mesh, uint8 Stencil)
+{
+	// Only change what differs, so the render state isn't rebuilt every refresh.
+	const bool bOn = Stencil != 0;
+	if (Mesh.bRenderCustomDepth != bOn || Mesh.CustomDepthStencilValue != Stencil)
+	{
+		Mesh.SetRenderCustomDepth(bOn);
+		Mesh.SetCustomDepthStencilValue(Stencil);
 	}
 }

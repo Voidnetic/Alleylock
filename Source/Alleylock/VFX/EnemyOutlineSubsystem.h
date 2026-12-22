@@ -7,6 +7,7 @@
 
 class AActor;
 class UMaterialInterface;
+class UMeshComponent;
 
 /**
  * Gives enemy minions and towers a red outline, so they stand out from your
@@ -22,6 +23,10 @@ class UMaterialInterface;
  *      line around the pixels that carry that number.
  * So in split-screen each half outlines its own enemies, and friendly units
  * never get an outline.
+ *
+ * During an ultimate's blackout (UUltimateBlackoutSubsystem) it also marks the
+ * units without an outline, with VisibleStencil, because the blackout leaves
+ * exactly the marked pixels visible.
  *
  * Needs r.CustomDepth=3 (Config/DefaultEngine.ini). Values live in
  * Config/DefaultGame.ini under [/Script/Alleylock.EnemyOutlineSubsystem].
@@ -96,10 +101,21 @@ private:
 	/** Gives each local player's camera an outline modifier, if it doesn't have one yet. */
 	void AddModifiersToPlayers();
 
+	/** Like MarkActor, for one mesh. */
+	static void MarkMesh(UMeshComponent& Mesh, uint8 Stencil);
+
 	uint8 StencilFor(ETeam Team) const;
+
+	/** The number a mesh should have now: its team's if outlined, VisibleStencil during a blackout, else 0. */
+	uint8 MarkFor(bool bOutlined, ETeam Team) const;
+
+	bool HasOutlines() const { return bEnabled && LoadedMaterial; }
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> LoadedMaterial;
 
 	float TimeToRefresh = 0.f;
+
+	/** A player's screen is dark for their ultimate (as of the last tick). */
+	bool bBlackout = false;
 };

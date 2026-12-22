@@ -1,14 +1,19 @@
 #include "Abilities/DashAbility.h"
 #include "Characters/Hero.h"
+#include "Blueprint/AIBlueprintHelperLibrary.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "Core/MobaQuery.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
+#include "Navigation/PathFollowingComponent.h"
 #include "TimerManager.h"
+#include "VFX/AfterimageEffect.h"
 
 bool UDashAbility::Activate(const FVector& AimTarget)
 {
@@ -21,31 +26,36 @@ bool UDashAbility::Activate(const FVector& AimTarget)
 
 	const FVector Destination = ClampToRange(AimTarget);
 	Hero->SetActorRotation(GetAimDirection(AimTarget).Rotation());
-	if (AController* Controller = Hero->GetController())
-	{
-		Controller->StopMovement();
-	}
-
 	if (bTeleport)
 	{
 		DashDuration = 0.f; // instant
 		const FVector Start = Hero->GetActorLocation();
+		const FVector StartVelocity = Hero->GetVelocity();
+		const FTransform StartMesh = Hero->GetMesh()->GetComponentTransform();
 		// TeleportTo nudges the hero out of walls; it fails if there's no room at all.
 		if (!Hero->TeleportTo(Destination, Hero->GetActorRotation()))
 		{
 			return false;
 		}
 		SpawnTeleportTrail(Start, Hero->GetActorLocation());
+		SpawnAfterimages(StartMesh, Hero->GetActorLocation() - Start);
+		ContinueMoving(Start, StartVelocity);
 		FinishDash();
 		return true;
 	}
 
-	// Slide from start to end over a short time, sweeping so walls stop us.
+	if (AController* Controller = Hero->GetController())
+	{
+		Controller->StopMovement();
+	}
+
+	// Slide from start to end over a short time, sweeping so walls and enemies stop us (our own minions don't).
 	DashStart = Hero->GetActorLocation();
 	DashEnd = Destination;
 	DashStartTime = World->GetTimeSeconds();
 	DashDuration = FVector::Dist(DashStart, DashEnd) / FMath::Max(1.f, DashSpeed);
 	Hero->GetCharacterMovement()->StopMovementImmediately();
+	IgnoreAllies();
 
 	World->GetTimerManager().SetTimer(DashTimer, FTimerDelegate::CreateUObject(this, &UDashAbility::TickDash), 0.01f, true);
 	return true;
@@ -60,6 +70,7 @@ void UDashAbility::TickDash()
 		if (World)
 		{
 			World->GetTimerManager().ClearTimer(DashTimer);
+			RestoreAllies();
 		}
 		return;
 	}
@@ -74,7 +85,59 @@ void UDashAbility::TickDash()
 	if (Alpha >= 1.f || Hit.bBlockingHit)
 	{
 		World->GetTimerManager().ClearTimer(DashTimer);
+		RestoreAllies();
 		FinishDash();
+	}
+}
+
+void UDashAbility::IgnoreAllies()
+{
+	AHero* Hero = GetOwnerHero();
+	GetWorld()->GetTimerManager().ClearTimer(RestoreAlliesTimer);
+	for (TActorIterator<AMobaCharacter> It(GetWorld()); It; ++It)
+	{
+		AMobaCharacter* Ally = *It;
+		if (Ally != Hero && Ally->IsAlive() && Ally->GetTeam() == Hero->GetTeam())
+		{
+			Hero->GetCapsuleComponent()->IgnoreActorWhenMoving(Ally, true);
+			Ally->GetCapsuleComponent()->IgnoreActorWhenMoving(Hero, true);
+			IgnoredAllies.AddUnique(Ally);
+		}
+	}
+}
+
+void UDashAbility::RestoreAllies()
+{
+	AHero* Hero = GetOwnerHero();
+	UWorld* World = GetWorld();
+	if (!Hero || !World)
+	{
+		return;
+	}
+
+	for (int32 Index = IgnoredAllies.Num() - 1; Index >= 0; --Index)
+	{
+		if (AMobaCharacter* Ally = IgnoredAllies[Index].Get())
+		{
+			const float TouchDistance = Hero->GetSimpleCollisionRadius() + Ally->GetSimpleCollisionRadius();
+			if (Hero->IsAlive() && Ally->IsAlive()
+				&& FVector::Dist2D(Hero->GetActorLocation(), Ally->GetActorLocation()) <= TouchDistance)
+			{
+				continue; // still inside each other: check again shortly
+			}
+			Hero->GetCapsuleComponent()->IgnoreActorWhenMoving(Ally, false);
+			Ally->GetCapsuleComponent()->IgnoreActorWhenMoving(Hero, false);
+		}
+		IgnoredAllies.RemoveAtSwap(Index);
+	}
+
+	if (IgnoredAllies.IsEmpty())
+	{
+		World->GetTimerManager().ClearTimer(RestoreAlliesTimer);
+	}
+	else if (!World->GetTimerManager().IsTimerActive(RestoreAlliesTimer))
+	{
+		World->GetTimerManager().SetTimer(RestoreAlliesTimer, FTimerDelegate::CreateUObject(this, &UDashAbility::RestoreAllies), 0.1f, true);
 	}
 }
 
@@ -101,6 +164,48 @@ void UDashAbility::FinishDash()
 	}
 }
 
+void UDashAbility::ContinueMoving(const FVector& Start, const FVector& StartVelocity) const
+{
+	AHero* Hero = GetOwnerHero();
+	UCharacterMovementComponent* Movement = Hero->GetCharacterMovement();
+	Movement->Velocity = StartVelocity; // keep running at the same speed
+
+	AController* Controller = Hero->GetController();
+	const UPathFollowingComponent* PathFollowing = Controller ? Controller->FindComponentByClass<UPathFollowingComponent>() : nullptr;
+	if (!PathFollowing || PathFollowing->GetStatus() != EPathFollowingStatus::Moving)
+	{
+		return; // standing still, or walking with a stick / WASD: nothing to pick up again
+	}
+
+	const FVector End = Hero->GetActorLocation();
+	const FVector Goal = PathFollowing->GetPathDestination();
+	const FVector FlatGoal(Goal.X, Goal.Y, End.Z);
+	const FVector FlatStart(Start.X, Start.Y, End.Z);
+	if (FMath::PointDistToSegment(FlatGoal, FlatStart, End) <= PassedGoalDistance)
+	{
+		Controller->StopMovement(); // blinked onto or past the goal: don't run back to it
+		return;
+	}
+
+	// The old path starts from where we were, so ask for a new one from here to the same place.
+	Movement->Velocity = (FlatGoal - End).GetSafeNormal() * StartVelocity.Size2D();
+	UAIBlueprintHelperLibrary::SimpleMoveToLocation(Controller, Goal);
+}
+
+void UDashAbility::SpawnAfterimages(const FTransform& StartMesh, const FVector& Travel) const
+{
+	const AHero* Hero = GetOwnerHero();
+	for (int32 Index = 0; AfterimageClass && Index < AfterimageCount; ++Index)
+	{
+		// Evenly spaced from the start; the ones nearer the landing spot last longer, so the trail closes up on the hero.
+		const float Along = static_cast<float>(Index) / AfterimageCount;
+		FTransform Transform = StartMesh;
+		Transform.AddToTranslation(Travel * Along);
+		AAfterimageEffect::SpawnFrom(AfterimageClass, Hero->GetMesh(), Transform, EffectColour,
+			AfterimageDuration * FMath::Lerp(0.6f, 1.f, Along));
+	}
+}
+
 void UDashAbility::SpawnTeleportTrail(const FVector& Start, const FVector& End) const
 {
 	AHero* Hero = GetOwnerHero();
@@ -121,9 +226,14 @@ void UDashAbility::SpawnTeleportTrail(const FVector& Start, const FVector& End) 
 
 FAbilityAimPreview UDashAbility::GetAimPreview(const FVector& AimTarget) const
 {
-	// Range and path from the base class, plus the circle hit on landing.
+	// Range and landing point from the base class, plus the way there and the circle hit on landing.
 	FAbilityAimPreview Preview = Super::GetAimPreview(AimTarget);
-	Preview.TargetCentre = Preview.AimLineEnd;
-	Preview.TargetRadius = ArrivalRadius;
+	const AHero* Hero = GetOwnerHero();
+	const float BodyRadius = Hero ? Hero->GetCapsuleComponent()->GetScaledCapsuleRadius() : 0.f;
+	Preview.PathStyle = bTeleport ? EAimPathStyle::Blink : EAimPathStyle::Dash;
+	Preview.PathHalfWidth = BodyRadius;
+	const bool bHitsOnLanding = ArrivalRadius > 0.f;
+	Preview.TargetStyle = bHitsOnLanding ? EAimTargetStyle::Area : EAimTargetStyle::Landing;
+	Preview.TargetRadius = bHitsOnLanding ? ArrivalRadius : BodyRadius;
 	return Preview;
 }

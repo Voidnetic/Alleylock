@@ -66,6 +66,7 @@ void AProjectile::Launch(const FProjectileLaunchParams& Params)
 	}
 
 	// Fired point-blank into an enemy? It was already overlapping before we started listening.
+	// No early exit: a piercing wave hits all of them, a normal shot is used up by the first (see CanHit).
 	TArray<AActor*> AlreadyOverlapping;
 	Collision->GetOverlappingActors(AlreadyOverlapping);
 	for (AActor* Other : AlreadyOverlapping)
@@ -73,9 +74,13 @@ void AProjectile::Launch(const FProjectileLaunchParams& Params)
 		if (CanHit(Other))
 		{
 			HandleImpact(Other);
-			return;
 		}
 	}
+}
+
+float AProjectile::GetCollisionRadius() const
+{
+	return Collision ? Collision->GetUnscaledSphereRadius() : 0.f;
 }
 
 bool AProjectile::CanHit(const AActor* Target) const

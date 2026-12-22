@@ -204,6 +204,7 @@ FAbilityAimPreview UBladeFlurryAbility::GetAimPreview(const FVector& AimTarget) 
 	FAbilityAimPreview Preview;
 	if (const AHero* Hero = GetOwnerHero())
 	{
+		Preview.TargetStyle = EAimTargetStyle::Area;
 		Preview.TargetCentre = Hero->GetActorLocation();
 		Preview.TargetRadius = Radius;
 	}

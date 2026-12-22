@@ -120,6 +120,12 @@ void AStructure::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// Let the camera fade find the model when it hides a hero. It ignores every channel, so clicks,
+	// movement and projectiles still only meet Blocker.
+	Mesh->SetCollisionObjectType(ModelTraceChannel);
+	Mesh->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+
 	HealthComponent->SetMaxHealth(MaxHealth, /*bKeepRatio=*/true); // starts full
 	HealthComponent->OnDeath.AddDynamic(this, &AStructure::OnHealthDepleted);
 	HealthComponent->OnHealthChanged.AddDynamic(this, &AStructure::OnHealthChanged);
@@ -478,7 +484,15 @@ void AStructure::PlaceBlocker()
 {
 	// Footprint from the mesh's own box, scaled like the mesh (in the actor's local axes).
 	FVector HalfSize(100.f, 100.f, 0.f);
-	if (const UStaticMesh* StaticMesh = Mesh->GetStaticMesh())
+	FVector CentreOffset = FVector::ZeroVector;
+	if (BaseFootprintSize.X > 0.f && BaseFootprintSize.Y > 0.f)
+	{
+		// Only the part that stands on the floor, so nothing is blocked under a wide top.
+		HalfSize = FVector(BaseFootprintSize * 0.5f, 0.f) * Mesh->GetComponentScale().GetAbs();
+		CentreOffset = Mesh->GetComponentTransform().TransformVector(FVector(BaseFootprintCentre, 0.f));
+		CentreOffset.Z = 0.f;
+	}
+	else if (const UStaticMesh* StaticMesh = Mesh->GetStaticMesh())
 	{
 		HalfSize = StaticMesh->GetBoundingBox().GetExtent() * Mesh->GetComponentScale().GetAbs();
 	}
@@ -500,7 +514,7 @@ void AStructure::PlaceBlocker()
 			FloorZ = Hit.ImpactPoint.Z;
 		}
 	}
-	FVector Location = GetActorLocation();
+	FVector Location = GetActorLocation() + CentreOffset;
 	Location.Z = FloorZ + HalfSize.Z;
 	Blocker->SetWorldLocation(Location);
 }
@@ -527,8 +541,9 @@ FVector AStructure::GetApproachPoint(const FVector& From, float WalkerRadius) co
 void AStructure::GetSimpleCollisionCylinder(float& CollisionRadius, float& CollisionHalfHeight) const
 {
 	// Heroes measure attack range to this radius, so use the footprint (average of its two half-widths).
+	// They measure from the actor's origin, so an off-centre box adds its offset: melee reaches it from every side.
 	const FVector Extent = Blocker->GetUnscaledBoxExtent();
-	CollisionRadius = (Extent.X + Extent.Y) * 0.5f;
+	CollisionRadius = (Extent.X + Extent.Y) * 0.5f + FVector::Dist2D(Blocker->GetComponentLocation(), GetActorLocation());
 	CollisionHalfHeight = Extent.Z;
 }
 

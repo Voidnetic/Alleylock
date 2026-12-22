@@ -309,9 +309,10 @@ void AMobaPlayerController::DamageSelf(float Amount)
 
 void AMobaPlayerController::SetHeroLevel(int32 NewLevel)
 {
-	if (AHero* Hero = GetHero())
+	// Through the player state, which owns the level and XP: the HUD reads them from there.
+	if (AMobaPlayerState* MobaPlayerState = GetPlayerState<AMobaPlayerState>())
 	{
-		Hero->SetLevel(NewLevel);
+		MobaPlayerState->SetHeroLevel(NewLevel);
 	}
 }
 
@@ -430,6 +431,15 @@ void AMobaPlayerController::SkipHeroSelect()
 	OnConfirm(); // does nothing outside hero select
 }
 
+void AMobaPlayerController::ToggleSplitScreen()
+{
+	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	if (GameMode && IsHeroSelect() && GetLocalPlayerIndex() == 0)
+	{
+		GameMode->SetSplitScreen(!GameMode->IsSplitScreen());
+	}
+}
+
 // ---------------------------------------------------------------- Shop
 
 void AMobaPlayerController::SetupShopInput()
@@ -458,6 +468,9 @@ void AMobaPlayerController::SetupShopInput()
 		ShopNumberAction = MakeAction(TEXT("IA_ShopNumber"), EInputActionValueType::Axis1D);
 		ConfirmAction    = MakeAction(TEXT("IA_Confirm"), EInputActionValueType::Boolean);
 
+		SplitScreenAction = MakeAction(TEXT("IA_SplitScreen"), EInputActionValueType::Boolean);
+
+		ShopMappingContext->MapKey(SplitScreenAction, EKeys::Tab);
 		ShopMappingContext->MapKey(ShopToggleAction, EKeys::B);
 		ShopMappingContext->MapKey(ShopToggleAction, EKeys::Gamepad_Special_Left);
 		ShopMappingContext->MapKey(ShopUpAction, EKeys::Up);
@@ -498,6 +511,7 @@ void AMobaPlayerController::SetupShopInput()
 	EnhancedInput->BindAction(ShopSellAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopSellSelected);
 	EnhancedInput->BindAction(ShopNumberAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopNumberKey);
 	EnhancedInput->BindAction(ConfirmAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnConfirm);
+	EnhancedInput->BindAction(SplitScreenAction, ETriggerEvent::Started, this, &AMobaPlayerController::ToggleSplitScreen);
 }
 
 void AMobaPlayerController::ToggleShop()

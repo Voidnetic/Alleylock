@@ -41,6 +41,12 @@ public:
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 
 	/**
+	 * Always false: Unreal picks a first start spot before a new controller knows which local player it is,
+	 * so Player 2 would be sent to the Blue base. This makes it choose again once the player is known.
+	 */
+	virtual bool ShouldSpawnAtStartSpot(AController* Player) override { return false; }
+
+	/**
 	 * Replaces this player's hero with one of another class, on the same spot.
 	 * Team, level, gold and items are kept (they live on the player state).
 	 * Used by the PickHero console command to show every hero in a demo.
@@ -69,6 +75,16 @@ public:
 	void LockInHero(AMobaPlayerController* Player, EHeroClass HeroClass);
 
 	bool IsHeroSelect() const;
+
+	/** Two people on one screen (true) or one player against the bot (false). */
+	bool IsSplitScreen() const;
+
+	/**
+	 * Hero select only: true swaps the bot for a second local player, false swaps Player 2 for the bot.
+	 * Happens on the next tick, because it adds or removes a player and may be called while the screen is
+	 * being drawn. The choice survives RestartMatch: local players are kept when the level reloads.
+	 */
+	void SetSplitScreen(bool bEnable);
 
 	/** Playing: not in hero select and not over. Attacks, abilities, the shop and the bot only work now. */
 	bool IsMatchInProgress() const;
@@ -152,7 +168,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Match")
 	TMap<EHeroClass, TSubclassOf<AHero>> HeroClasses;
 
-	/** Turn on for split-screen. Player 2 uses the first gamepad. */
+	/** Start in split-screen. Off = start against the bot; Player 1 can switch on the hero select screen. Player 2 uses the first gamepad. */
 	UPROPERTY(EditAnywhere, Category = "Match")
 	bool bSpawnSecondLocalPlayer = false;
 
@@ -165,6 +181,10 @@ protected:
 	/** Heroes this close to a kill share its XP, even if they didn't land the last hit. */
 	UPROPERTY(EditAnywhere, Category = "Match|Rewards", meta = (ClampMin = "0"))
 	float XPShareRadius = 1600.f;
+
+	/** Every kill's XP is multiplied by this (1 = the unit's own XP bounty). */
+	UPROPERTY(EditAnywhere, Category = "Match|Rewards", meta = (ClampMin = "0"))
+	float XPGainMultiplier = 3.f;
 
 	/** Gold every player gets each second just for playing. */
 	UPROPERTY(EditAnywhere, Category = "Match|Rewards", meta = (ClampMin = "0"))
@@ -197,6 +217,9 @@ private:
 	void GivePassiveGold();
 	void HealHeroesInBase();
 	void SpawnBotOpponent();
+	void ApplySplitScreen(bool bEnable);
+	/** Starts the match if every human player has locked in. */
+	void StartMatchIfAllLockedIn();
 
 	/** Everyone locked in (or hero select is off): unfreeze heroes, start the clock, gold and healing. */
 	void StartMatch();

@@ -4,6 +4,8 @@
 #include "Abilities/Ability.h"
 #include "StatusAbility.generated.h"
 
+class AMobaCharacter;
+
 /**
  * Puts a status effect (the Status setting) on yourself or on one enemy:
  * shields and buffs on yourself, stuns/slows/poison on an enemy.
@@ -47,7 +49,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Effects")
 	bool bEffectsInMontage = false;
 
-	/** Self-buffs: a ring around the hero. Otherwise the range and where it looks for an enemy. */
+	/** Self-buffs: a ring around the hero, or the cloud it leaves. Otherwise the range and the enemy it will hit. */
 	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const override;
 
 	/** How far from the aim point it looks for an enemy before falling back to the nearest one in range. */
@@ -55,4 +57,11 @@ public:
 
 protected:
 	virtual bool Activate(const FVector& AimTarget) override;
+
+private:
+	/** The enemy a cast at AimTarget would hit, or null. Used by the cast and the preview, so they always agree. */
+	AMobaCharacter* FindTarget(const FVector& AimTarget) const;
+
+	/** How far (between centres) an enemy can be and still get hit. */
+	float GetReach() const;
 };

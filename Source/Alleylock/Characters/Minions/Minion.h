@@ -23,7 +23,7 @@ class AMinionProjectile;
  * OOP: POLYMORPHISM. GetBodyComponent() is pure virtual-style: each minion
  *      says which component is its model (a static mesh for the small one,
  *      the skeletal mesh for the big one) and the shared hover code bobs it.
- *      HandleDeath() is overridden to remove the body after a moment.
+ *      HandleDeath() is overridden to shrink and sink the body away, then remove it.
  *      PerformAttack() is virtual, so a future minion type can attack differently
  *      (e.g. a melee swing) while the controller still just calls TryAttack().
  */
@@ -101,9 +101,21 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Minion|Attack", meta = (ClampMin = "0"))
 	float AttackRangeLeeway = 75.f;
 
-	/** Seconds the body stays after death before it is removed. */
-	UPROPERTY(EditDefaultsOnly, Category = "Minion", meta = (ClampMin = "0"))
-	float CorpseTime = 1.5f;
+	/** Seconds the body takes to rise and grow to full size when it spawns (the death shrink, backwards). 0 = appears at full size. */
+	UPROPERTY(EditDefaultsOnly, Category = "Minion|Spawn", meta = (ClampMin = "0"))
+	float SpawnGrowTime = 0.6f;
+
+	/** How far below its normal spot the body starts while it grows in (cm). */
+	UPROPERTY(EditDefaultsOnly, Category = "Minion|Spawn", meta = (ClampMin = "0"))
+	float SpawnRiseDepth = 40.f;
+
+	/** Seconds the body takes to shrink and sink away after death. 0 = removed instantly. */
+	UPROPERTY(EditDefaultsOnly, Category = "Minion|Death", meta = (ClampMin = "0"))
+	float CorpseTime = 0.6f;
+
+	/** How far the body sinks while it shrinks away (cm). */
+	UPROPERTY(EditDefaultsOnly, Category = "Minion|Death", meta = (ClampMin = "0"))
+	float DeathSinkDepth = 40.f;
 
 	/** How far the model floats up and down (cm). Both minion models hover. 0 = no bob. */
 	UPROPERTY(EditDefaultsOnly, Category = "Minion|Hover", meta = (ClampMin = "0"))
@@ -117,8 +129,30 @@ private:
 	/** The body's resting spot (from the Blueprint/constructor), bobbed around in Tick. */
 	FVector BodyRestLocation = FVector::ZeroVector;
 
+	/** The body's full size (from the Blueprint/constructor), reached at the end of the spawn growth. */
+	FVector BodyRestScale = FVector::OneVector;
+
+	/** World time it spawned, drives the growth in Tick. */
+	double SpawnTime = 0.0;
+
+	/** True until the body has reached full size. */
+	bool bGrowingIn = false;
+
+	/** Grows the body for this frame. Returns how far below its resting spot it still is (cm). */
+	float TickSpawnGrow(USceneComponent& Body);
+
 	/** Random start of the bob, so a wave doesn't bob in lockstep. */
 	float HoverPhase = 0.f;
+
+	/** World time of death, drives the shrink-away in Tick. */
+	double DeathTime = 0.0;
+
+	/** The body's scale and spot when it died, shrunk and sunk from there. */
+	FVector BodyDeathScale = FVector::OneVector;
+	FVector BodyDeathLocation = FVector::ZeroVector;
+
+	/** Shrinks and sinks the body after death, removes the minion when done. */
+	void TickDeathFade();
 
 	/** World time when the next shot is allowed. */
 	double NextAttackTime = 0.0;

@@ -5,7 +5,6 @@
 #include "Combat/StatusComponent.h"
 #include "Controls/ControlScheme.h"
 #include "CanvasItem.h"
-#include "Components/CapsuleComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "EngineUtils.h"
@@ -26,6 +25,7 @@
 #include "Fonts/FontMeasure.h"
 #include "Rendering/SlateRenderer.h"
 #include "Misc/PackageName.h"
+#include "VFX/UltimateBlackoutSubsystem.h"
 
 AMobaPrototypeHUD::AMobaPrototypeHUD()
 {
@@ -35,6 +35,11 @@ AMobaPrototypeHUD::AMobaPrototypeHUD()
 	{
 		BarValueFont = RobotoFont.Object;
 	}
+
+	static ConstructorHelpers::FObjectFinder<UTexture2D> GoldTexture(TEXT("/Game/UI/HudIcons/T_HUD_Gold.T_HUD_Gold"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> SkillPointTexture(TEXT("/Game/UI/HudIcons/T_HUD_SkillPoint.T_HUD_SkillPoint"));
+	GoldIcon = GoldTexture.Object;
+	SkillPointIcon = SkillPointTexture.Object;
 
 	// Hero select cards: a portrait and a colour per hero.
 	static ConstructorHelpers::FObjectFinder<UTexture2D> TankPortrait(TEXT("/Game/UI/HeroIcons/T_Hero_Tank.T_Hero_Tank"));
@@ -84,6 +89,12 @@ void AMobaPrototypeHUD::DrawHUD()
 		return;
 	}
 
+	// Their ultimate is on: only units, health arcs and effects on this player's screen.
+	if (const UUltimateBlackoutSubsystem* Blackout = GetWorld()->GetSubsystem<UUltimateBlackoutSubsystem>(); Blackout && Blackout->ShouldHideUI(PC))
+	{
+		return;
+	}
+
 		// In split-screen each player's HUD canvas covers only their half.
 	const UControlScheme* Scheme = PC->GetControlScheme();
 	if (Scheme && Scheme->WantsCrosshair())
@@ -103,69 +114,20 @@ void AMobaPrototypeHUD::DrawHUD()
 
 	if (const AHero* Hero = PC->GetHero())
 	{
-		DrawAimPreview(PC, Hero);
 		DrawAbilityBar(Hero);
 		DrawPlayerBars(Hero, MobaPlayerState);
+		if (MobaPlayerState)
+		{
+			DrawProgressPanel(Hero, MobaPlayerState);
+		}
 	}
 
 	DrawMatchStatus(PC);
 }
 
-void AMobaPrototypeHUD::DrawAimPreview(const AMobaPlayerController* PC, const AHero* Hero)
+float AMobaPrototypeHUD::GetBottomAboveAbilityBar() const
 {
-	const UControlScheme* Scheme = PC->GetControlScheme();
-	const UAbility* Ability = Hero->GetAbility(PC->GetAimingSlot());
-	if (!Scheme || !Ability || !Hero->IsAlive())
-	{
-		return;
-	}
-
-	// Each ability type says what to show (virtual GetAimPreview); the HUD just draws it.
-	const FAbilityAimPreview Preview = Ability->GetAimPreview(Scheme->GetAimTarget());
-	const FVector HeroLocation = Hero->GetActorLocation();
-	const float GroundZ = HeroLocation.Z - Hero->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f;
-	const bool bCanCast = Ability->IsReady() && Hero->GetMana() >= Ability->ManaCost;
-	const FLinearColor TargetColour = bCanCast ? AimTargetColour : AimBlockedColour;
-
-	if (Preview.RangeRadius > 0.f)
-	{
-		DrawGroundCircle(HeroLocation, Preview.RangeRadius, GroundZ, AimRangeColour, AimLineThickness);
-	}
-	if (Preview.bShowAimLine)
-	{
-		DrawGroundLine(HeroLocation, Preview.AimLineEnd, GroundZ, TargetColour, AimLineThickness + 1.f);
-	}
-	if (Preview.TargetRadius > 0.f)
-	{
-		DrawGroundCircle(Preview.TargetCentre, Preview.TargetRadius, GroundZ, TargetColour, AimLineThickness);
-	}
-}
-
-void AMobaPrototypeHUD::DrawGroundCircle(const FVector& Centre, float Radius, float GroundZ, const FLinearColor& Colour, float Thickness)
-{
-	constexpr int32 NumSegments = 48;
-	FVector Previous;
-	for (int32 Index = 0; Index <= NumSegments; ++Index)
-	{
-		const float Angle = 2.f * PI * Index / NumSegments;
-		const FVector Point(Centre.X + Radius * FMath::Cos(Angle), Centre.Y + Radius * FMath::Sin(Angle), GroundZ);
-		if (Index > 0)
-		{
-			DrawGroundLine(Previous, Point, GroundZ, Colour, Thickness);
-		}
-		Previous = Point;
-	}
-}
-
-void AMobaPrototypeHUD::DrawGroundLine(const FVector& Start, const FVector& End, float GroundZ, const FLinearColor& Colour, float Thickness)
-{
-	const FVector ScreenStart = Project(FVector(Start.X, Start.Y, GroundZ), true);
-	const FVector ScreenEnd = Project(FVector(End.X, End.Y, GroundZ), true);
-	if (ScreenStart.Z <= 0.f || ScreenEnd.Z <= 0.f)
-	{
-		return; // behind the camera
-	}
-	DrawLine(ScreenStart.X, ScreenStart.Y, ScreenEnd.X, ScreenEnd.Y, Colour, Thickness);
+	return Canvas->ClipY - AbilityBarBottomMargin - RankDiamondRadius * 2.f - 8.f - AbilityIconSize - 56.f;
 }
 
 void AMobaPrototypeHUD::DrawAbilityBar(const AHero* Hero)
@@ -176,7 +138,11 @@ void AMobaPrototypeHUD::DrawAbilityBar(const AHero* Hero)
 		return;
 	}
 
-	const TCHAR* Keys[] = { TEXT("Q"), TEXT("W"), TEXT("E"), TEXT("R") };
+	// Player 2 plays on a gamepad: show its buttons instead of the keyboard keys.
+	const AMobaPlayerController* PC = Cast<AMobaPlayerController>(GetOwningPlayerController());
+	const TCHAR* KeyboardKeys[] = { TEXT("Q"), TEXT("W"), TEXT("E"), TEXT("R") };
+	const TCHAR* GamepadKeys[] = { TEXT("X"), TEXT("Y"), TEXT("B"), TEXT("RB") };
+	const TCHAR* const* Keys = PC && PC->UsesGamepad() ? GamepadKeys : KeyboardKeys;
 	const float Size = AbilityIconSize;
 	const float DiamondRowHeight = RankDiamondRadius * 2.f + 8.f;
 	const float BarWidth = NumSlots * Size + (NumSlots - 1) * AbilityIconGap;
@@ -425,7 +391,22 @@ void AMobaPrototypeHUD::DrawPlayerBars(const AHero* Hero, const AMobaPlayerState
 	const FVector2D SmallSize(HealthBarSize.X, ResourceBarHeight);
 	const float SmallBorder = HealthBarBorderThickness * 0.66f;
 	const float Left = PlayerBarsMargin.X;
-	const float XPTop = Canvas->ClipY - PlayerBarsMargin.Y - SmallSize.Y;
+	float Bottom = Canvas->ClipY - PlayerBarsMargin.Y;
+	// Where the numbers beside the bars end.
+	const float BarsRight = Left + HealthBarSize.X + HealthBarTipLength + HealthBarBorderThickness * 1.6f + BarValueGap
+		+ MeasureBoldText(TEXT("0000"), HealthValueFontSize).X;
+	const float AbilityBarLeft = Canvas->ClipX * 0.5f - AbilityIconSize * 2.f - AbilityIconGap * 1.5f;
+	if (BarsRight + 8.f > AbilityBarLeft)
+	{
+		// Narrow screen (split-screen): sit above the ability bar, level with the gold / level panel.
+		Bottom = GetBottomAboveAbilityBar();
+		const float PanelLeft = Canvas->ClipX - ProgressPanelMargin.X - ProgressPanelSize.X - LevelBadgeRadius;
+		if (BarsRight + 8.f > PanelLeft)
+		{
+			Bottom -= FMath::Max(ProgressPanelSize.Y, LevelBadgeRadius * 2.f) + 16.f; // very narrow: above that panel too
+		}
+	}
+	const float XPTop = Bottom - SmallSize.Y;
 	const float HealthTop = XPTop - PlayerBarGap - HealthBarSize.Y;
 	const float ManaTop = HealthTop - PlayerBarGap - SmallSize.Y;
 
@@ -850,13 +831,14 @@ void AMobaPrototypeHUD::DrawDisc(const FVector2D& Centre, float Radius, const FL
 	DrawConvexPolygon(Points, TopColour, BottomColour);
 }
 
-void AMobaPrototypeHUD::DrawRing(const FVector2D& Centre, float Radius, float Thickness, const FLinearColor& Colour)
+void AMobaPrototypeHUD::DrawRing(const FVector2D& Centre, float Radius, float Thickness, const FLinearColor& Colour, float Fraction)
 {
 	constexpr int32 NumSegments = 64;
+	const float Sweep = 2.f * PI * FMath::Clamp(Fraction, 0.f, 1.f);
 	for (int32 Index = 0; Index < NumSegments; ++Index)
 	{
-		const float A0 = 2.f * PI * Index / NumSegments;
-		const float A1 = 2.f * PI * (Index + 1) / NumSegments;
+		const float A0 = -0.5f * PI + Sweep * Index / NumSegments;
+		const float A1 = -0.5f * PI + Sweep * (Index + 1) / NumSegments;
 		FCanvasLineItem Line(Centre + FVector2D(FMath::Cos(A0), FMath::Sin(A0)) * Radius,
 			Centre + FVector2D(FMath::Cos(A1), FMath::Sin(A1)) * Radius);
 		Line.SetColor(Colour);
@@ -864,6 +846,155 @@ void AMobaPrototypeHUD::DrawRing(const FVector2D& Centre, float Radius, float Th
 		Line.BlendMode = SE_BLEND_Translucent;
 		Canvas->DrawItem(Line);
 	}
+}
+
+void AMobaPrototypeHUD::DrawProgressPanel(const AHero* Hero, const AMobaPlayerState* MobaPlayerState)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	const int32 Level = MobaPlayerState->GetHeroLevel();
+	const int32 SkillPoints = Hero->GetSkillPoints();
+	const int32 Gold = MobaPlayerState->GetGold();
+
+	// ---- Notice what went up since the last frame ----
+	if (LastShownLevel == INDEX_NONE)
+	{
+		DisplayedGold = Gold; // first frame: just show the values
+	}
+	else
+	{
+		if (Level > LastShownLevel)
+		{
+			LevelUpAt = Now;
+		}
+		if (SkillPoints > LastShownSkillPoints)
+		{
+			SkillPointsGainedAt = Now;
+			SkillPointsGained = SkillPoints - LastShownSkillPoints;
+		}
+		if (Gold - LastShownGold >= GoldPopMinGain)
+		{
+			GoldGainedAt = Now;
+		}
+	}
+	LastShownLevel = Level;
+	LastShownSkillPoints = SkillPoints;
+	LastShownGold = Gold;
+	DisplayedGold = FMath::FInterpTo(DisplayedGold, float(Gold), GetWorld()->GetDeltaSeconds(), 10.f);
+
+	// 0..1 through an animation that started at Start; 1 once it is over.
+	const auto Progress = [Now](float Start, float Duration) { return FMath::Clamp((Now - Start) / Duration, 0.f, 1.f); };
+	// Bounce: up fast, back slowly, 0 at both ends.
+	const auto Pop = [](float T) { return FMath::Sin(PI * FMath::Sqrt(T)); };
+
+	const float LevelT = Progress(LevelUpAt, 0.7f);
+	const float SkillT = Progress(SkillPointsGainedAt, 0.7f);
+	const float GoldT = Progress(GoldGainedAt, 0.35f);
+
+	// ---- Layout ----
+	const float Right = Canvas->ClipX - ProgressPanelMargin.X;
+	const float Left = Right - ProgressPanelSize.X;
+	float Bottom = Canvas->ClipY - ProgressPanelMargin.Y;
+	const float AbilityBarRight = Canvas->ClipX * 0.5f + AbilityIconSize * 2.f + AbilityIconGap * 1.5f;
+	if (Left - LevelBadgeRadius - 16.f < AbilityBarRight)
+	{
+		// Narrow screen (split-screen): sit above the ability bar and its "+" marks instead of on top of them.
+		Bottom = GetBottomAboveAbilityBar();
+	}
+	const float Top = Bottom - ProgressPanelSize.Y;
+	const float CentreY = (Top + Bottom) * 0.5f;
+
+	// ---- Panel: same dark fill and gold border as the bars, right corners cut ----
+	const float Cut = 14.f;
+	const TArray<FVector2D> Panel = {
+		FVector2D(Left, Top), FVector2D(Right - Cut, Top), FVector2D(Right, Top + Cut),
+		FVector2D(Right, Bottom - Cut), FVector2D(Right - Cut, Bottom), FVector2D(Left, Bottom),
+	};
+	const FLinearColor Rim(0.f, 0.f, 0.f, 0.7f);
+	DrawConvexPolygon(OffsetConvexPolygon(Panel, 3.5f), Rim, Rim);
+	DrawConvexPolygon(OffsetConvexPolygon(Panel, 2.f), PlayerBarBorderColour, PlayerBarBorderColour * 0.55f);
+	DrawConvexPolygon(Panel, WithAlpha(PlayerBarBackgroundColour * 1.8f, 1.f), WithAlpha(PlayerBarBackgroundColour, 1.f));
+
+	if (LevelT < 1.f)
+	{
+		// Level up: a band of light runs across the panel once.
+		const float SweepX = FMath::Lerp(Left - 60.f, Right, LevelT);
+		const FLinearColor Light = WithAlpha(PlayerBarBorderColour, 0.45f * (1.f - LevelT));
+		DrawConvexPolygon(ClipPolygonBetweenX(Panel, SweepX, SweepX + 60.f), Light, Light);
+	}
+
+	// ---- Gold (top row) and skill points (bottom row) ----
+	const float RowOffset = ProgressPanelSize.Y * 0.23f;
+	const float IconX = Left + LevelBadgeRadius + 14.f + ProgressIconSize * 0.5f;
+	const float ValueX = IconX + ProgressIconSize * 0.5f + 10.f;
+	const auto DrawIcon = [&](UTexture2D* Icon, float Y, float Scale, const FLinearColor& Tint)
+	{
+		if (Icon)
+		{
+			const float Size = ProgressIconSize * Scale;
+			DrawTexture(Icon, IconX - Size * 0.5f, Y - Size * 0.5f, Size, Size, 0.f, 0.f, 1.f, 1.f, Tint);
+		}
+	};
+	DrawLine(IconX - ProgressIconSize * 0.5f, CentreY, Right - 14.f, CentreY, FLinearColor(1.f, 1.f, 1.f, 0.12f), 1.f);
+
+	const float GoldY = CentreY - RowOffset;
+	DrawIcon(GoldIcon, GoldY, 1.f + 0.25f * Pop(GoldT), FLinearColor::White);
+	DrawSelectText(FString::FromInt(FMath::RoundToInt(DisplayedGold)), ValueX, GoldY, 20, 1.f, GoldTextColour, false);
+
+	const float SkillY = CentreY + RowOffset;
+	const FVector2D SkillCentre(IconX, SkillY);
+	const bool bHasPoints = SkillPoints > 0;
+	if (bHasPoints)
+	{
+		// Soft breathing glow for as long as there is a point to spend.
+		const float Glow = 0.16f + 0.1f * FMath::Sin(Now * 3.5f);
+		DrawDisc(SkillCentre, ProgressIconSize * 0.62f, WithAlpha(SkillPointColour, Glow), WithAlpha(SkillPointColour, Glow));
+	}
+	DrawIcon(SkillPointIcon, SkillY, 1.f + 0.45f * Pop(SkillT), bHasPoints ? FLinearColor::White : FLinearColor(0.35f, 0.35f, 0.4f, 0.8f));
+	if (SkillT < 1.f)
+	{
+		DrawRing(SkillCentre, ProgressIconSize * (0.5f + 0.8f * SkillT), 2.5f, WithAlpha(SkillPointColour, FMath::Square(1.f - SkillT)));
+	}
+	const FLinearColor SkillTextColour = bHasPoints ? SkillPointColour : FLinearColor(0.5f, 0.5f, 0.55f);
+	DrawSelectText(FString::FromInt(SkillPoints), ValueX, SkillY, 20, 1.f, SkillTextColour, false);
+	const float LabelX = ValueX + MeasureSelectText(FString::FromInt(SkillPoints), 20).X + 9.f;
+	DrawSelectText(SkillPoints == 1 ? TEXT("SKILL POINT") : TEXT("SKILL POINTS"), LabelX, SkillY, 9, 1.f, WithAlpha(SkillTextColour, 0.8f), false);
+
+	// ---- Level badge, over the panel's left end ----
+	const FVector2D Badge(Left, CentreY);
+	const float Radius = LevelBadgeRadius;
+	DrawDisc(Badge, Radius + 3.5f, Rim, Rim);
+	DrawDisc(Badge, Radius + 2.f, PlayerBarBorderColour, PlayerBarBorderColour * 0.55f);
+	DrawDisc(Badge, Radius, WithAlpha(PlayerBarBackgroundColour * 2.5f, 1.f), WithAlpha(PlayerBarBackgroundColour, 1.f));
+
+	const float Needed = MobaPlayerState->GetXPNeededForNextLevel();
+	const float XPFraction = Needed > 0.f ? MobaPlayerState->GetXPIntoLevel() / Needed : 1.f;
+	DrawRing(Badge, Radius - 5.f, 4.f, FLinearColor(1.f, 1.f, 1.f, 0.1f));
+	DrawRing(Badge, Radius - 5.f, 4.f, XPColour, XPFraction);
+
+	if (LevelT < 1.f)
+	{
+		const FLinearColor Flash = WithAlpha(FMath::Lerp(XPColour, FLinearColor::White, 0.5f), 0.7f * FMath::Square(1.f - LevelT));
+		DrawDisc(Badge, Radius, Flash, Flash);
+		DrawRing(Badge, Radius * (1.f + 0.9f * (1.f - FMath::Square(1.f - LevelT))), 3.f, WithAlpha(XPColour, FMath::Square(1.f - LevelT)));
+	}
+	DrawSelectText(TEXT("LEVEL"), Badge.X, Badge.Y - Radius * 0.42f, 8, 1.f, WithAlpha(PlayerBarBorderColour, 0.9f), true);
+	DrawSelectText(FString::FromInt(Level), Badge.X, Badge.Y + Radius * 0.14f, 26, 1.f + 0.4f * Pop(LevelT), FLinearColor::White, true);
+
+	// ---- Captions: rise a little above the panel, then fade ----
+	const auto DrawCaption = [&](const FString& Text, float Start, float BaseY, int32 FontSize, const FLinearColor& Colour)
+	{
+		const float T = (Now - Start) / ProgressCaptionTime;
+		if (T <= 0.f || T >= 1.f)
+		{
+			return;
+		}
+		const float Alpha = FMath::Min(FMath::Clamp(T / 0.1f, 0.f, 1.f), FMath::Clamp((1.f - T) / 0.35f, 0.f, 1.f));
+		const float Rise = 12.f * FMath::InterpEaseOut(0.f, 1.f, FMath::Clamp(T / 0.25f, 0.f, 1.f), 3.f);
+		DrawSelectText(Text, (Left + Right) * 0.5f, BaseY - Rise, FontSize, 1.f, WithAlpha(Colour, Alpha), true);
+	};
+	DrawCaption(TEXT("LEVEL UP!"), LevelUpAt, Top - 34.f, 20, GoldTextColour);
+	DrawCaption(FString::Printf(TEXT("+%d SKILL POINT%s"), SkillPointsGained, SkillPointsGained == 1 ? TEXT("") : TEXT("S")),
+		SkillPointsGainedAt + 0.15f, Top - 8.f, 12, SkillPointColour);
 }
 
 void AMobaPrototypeHUD::DrawHeroSelect(const AMobaPlayerController* PC)
@@ -950,12 +1081,51 @@ void AMobaPrototypeHUD::DrawHeroSelect(const AMobaPlayerController* PC)
 		DrawHeroCard(Hero, Index, Centre, FVector2D(CardWidth, CardHeight), HeroCardFocus[Index], Pop,
 			bLockedIn && Index == Selected, Now - LockedInAt);
 	}
+
+	if (PC->GetLocalPlayerIndex() == 0)
+	{
+		DrawSplitScreenSwitch();
+	}
+}
+
+void AMobaPrototypeHUD::DrawSplitScreenSwitch()
+{
+	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	if (!GameMode)
+	{
+		return;
+	}
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	const FVector2D Side(FMath::Min(W * 0.3f, 210.f), FMath::Clamp(H * 0.055f, 26.f, 44.f));
+	const float CentreX = W * 0.5f;
+	const float Top = H * 0.9f - Side.Y * 0.5f;
+	const float Lean = Side.Y * 0.3f; // slanted like the cards
+	const TCHAR* Labels[2] = { TEXT("VS BOT"), TEXT("SPLIT SCREEN") };
+	const int32 Chosen = GameMode->IsSplitScreen() ? 1 : 0;
+
+	for (int32 Index = 0; Index < 2; ++Index)
+	{
+		const float Left = CentreX + (Index - 1) * Side.X + (Index == 0 ? -3.f : 3.f);
+		SplitSwitchShapes[Index] = {
+			FVector2D(Left + Lean, Top), FVector2D(Left + Side.X + Lean, Top),
+			FVector2D(Left + Side.X - Lean, Top + Side.Y), FVector2D(Left - Lean, Top + Side.Y),
+		};
+		const bool bChosen = Index == Chosen;
+		const FLinearColor Border = bChosen ? PlayerBarBorderColour : FLinearColor(0.35f, 0.35f, 0.4f);
+		DrawConvexPolygon(OffsetConvexPolygon(SplitSwitchShapes[Index], 2.f), WithAlpha(Border, 1.f), WithAlpha(Border * 0.45f, 1.f));
+		DrawConvexPolygon(SplitSwitchShapes[Index],
+			bChosen ? WithAlpha(PlayerBarBorderColour * 0.35f, 1.f) : FLinearColor(0.05f, 0.05f, 0.08f, 1.f), FLinearColor(0.02f, 0.02f, 0.035f, 1.f));
+		DrawSelectText(Labels[Index], Left + Side.X * 0.5f, Top + Side.Y * 0.5f, 14, 1.f,
+			bChosen ? FLinearColor::White : FLinearColor(0.5f, 0.5f, 0.55f), true);
+	}
+	DrawSelectText(TEXT("TAB"), CentreX, Top + Side.Y + 14.f, 10, 1.f, FLinearColor(0.6f, 0.6f, 0.65f), true);
 }
 
 void AMobaPrototypeHUD::HandleHeroSelectMouse(AMobaPlayerController* PC)
 {
-	// Only the keyboard + mouse player, and only while they can still choose.
-	if (!PC || PC->UsesGamepad() || PC->IsHeroLockedIn() || !Canvas)
+	// Only the keyboard + mouse player.
+	if (!PC || PC->UsesGamepad() || !Canvas)
 	{
 		return;
 	}
@@ -975,28 +1145,47 @@ void AMobaPrototypeHUD::HandleHeroSelectMouse(AMobaPlayerController* PC)
 		Mouse -= LocalPlayer->Origin * ViewportSize;
 	}
 
+	const auto IsInside = [&Mouse](const TArray<FVector2D>& Shape)
+	{
+		// Inside a convex shape = on the same side of every edge.
+		float Sign = 0.f;
+		for (int32 Index = 0; Index < Shape.Num(); ++Index)
+		{
+			const FVector2D Edge = Shape[(Index + 1) % Shape.Num()] - Shape[Index];
+			const float Cross = FVector2D::CrossProduct(Edge, Mouse - Shape[Index]);
+			if (Sign == 0.f)
+			{
+				Sign = FMath::Sign(Cross);
+			}
+			else if (Cross * Sign < 0.f)
+			{
+				return false;
+			}
+		}
+		return Shape.Num() >= 3;
+	};
+
+	// The bot / split-screen switch works even after locking in, so nobody gets stuck waiting for a Player 2.
+	if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+	{
+		for (int32 Index = 0; Index < 2; ++Index)
+		{
+			AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+			if (GameMode && IsInside(SplitSwitchShapes[Index]))
+			{
+				GameMode->SetSplitScreen(Index == 1);
+				return;
+			}
+		}
+	}
+	if (PC->IsHeroLockedIn())
+	{
+		return;
+	}
+
 	// Topmost card first: the chosen one is drawn last and grows over its neighbours.
 	int32 Hovered = INDEX_NONE;
 	{
-		const auto IsInside = [&Mouse](const TArray<FVector2D>& Shape)
-		{
-			// Inside a convex shape = on the same side of every edge.
-			float Sign = 0.f;
-			for (int32 Index = 0; Index < Shape.Num(); ++Index)
-			{
-				const FVector2D Edge = Shape[(Index + 1) % Shape.Num()] - Shape[Index];
-				const float Cross = FVector2D::CrossProduct(Edge, Mouse - Shape[Index]);
-				if (Sign == 0.f)
-				{
-					Sign = FMath::Sign(Cross);
-				}
-				else if (Cross * Sign < 0.f)
-				{
-					return false;
-				}
-			}
-			return Shape.Num() >= 3;
-		};
 		const int32 Selected = PC->GetSelectedHeroIndex();
 		if (Selected >= 0 && Selected < 4 && IsInside(HeroCardShapes[Selected]))
 		{

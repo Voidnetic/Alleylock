@@ -67,7 +67,7 @@ It exposes `Speed`, `bIsMoving`, `bIsDead`, `bIsStunned` as `BlueprintReadOnly`.
 
 **No running lean:** there used to be a C++ forward tilt of the whole mesh while running. It was removed for all heroes because it made the runs look tilted, so any lean now comes from the run animation itself.
 
-**Idle tilt:** if a hero's idle animation hunches too far forward, open its `ABP_` > **Class Defaults** and set **Idle Tilt Back** (degrees, positive leans back). It only applies while standing still and fades out when the hero moves or plays an attack/ability montage, so runs and abilities look as authored. The Assassin uses 5. For an idle that stands crooked sideways, use **Idle Tilt Side** the same way (degrees, positive leans the model to its own right, negative to its left). Judge it from the top-down camera (60° down, from behind), not in third person: from up there you mostly see the head, shoulders and torso, and any side lean looks about twice as strong, so balance the torso (pelvis to head) against the whole body (feet to head) on screen: with a wide stance, a straight torso still makes the hero look tipped over. **Idle Turn** turns the model about the vertical axis instead (positive = to its right), for an idle that stands turned sideways. Tilt Back and Tilt Side go up to ±60, Turn to ±90. Don't rotate the Mesh component in `BP_` instead: that tilts every animation, not just the idle. Current values: Assassin Tilt Back 5; Mage Tilt Back 4 (her idle leans forward about as much as the Assassin's did); Tank Tilt Back 45 (the Mutant's Taunt is hunched far forward, judged by eye from the top-down camera); Mage Tilt Side -1 (she stands with her feet out to one side; at 1.5 her torso was straight but she looked tipped to the right, and -1 splits it: torso 6° one way, feet-to-head 6° the other).
+**Idle tilt:** if a hero's idle animation hunches too far forward, open its `ABP_` > **Class Defaults** and set **Idle Tilt Back** (degrees, positive leans back). It only applies while standing still and fades out when the hero moves or plays an attack/ability montage, so runs and abilities look as authored. The Assassin uses 5. For an idle that stands crooked sideways, use **Idle Tilt Side** the same way (degrees, positive leans the model to its own right, negative to its left). Judge it from the top-down camera (60° down, from behind), not in third person: from up there you mostly see the head, shoulders and torso, and any side lean looks about twice as strong, so balance the torso (pelvis to head) against the whole body (feet to head) on screen: with a wide stance, a straight torso still makes the hero look tipped over. **Idle Turn** turns the model about the vertical axis instead (positive = to its right), for an idle that stands turned sideways. Tilt Back and Tilt Side go up to ±60, Turn to ±90. Don't rotate the Mesh component in `BP_` instead: that tilts every animation, not just the idle. Current values: Assassin Tilt Back 5; Tank none (it used 45 to hide a Force Root Lock problem, see section 10). The Mage uses none: her idle is now the upright `Idle/Idle_Mage` (see section 9); Meshy's `storm_mageIdle_6` needed Tilt Back 4 and Tilt Side -1, and still looked tipped over because its feet stand about 13 cm to one side of the body.
 
 If all heroes share `SK_Mannequin`, one Animation Blueprint can be reused; only the montages differ per hero.
 
@@ -194,7 +194,7 @@ Everything is in `Content/Heros/Mage/`. Source files: `Assets/mage/mage/` (Meshy
 | Asset | What it is |
 |---|---|
 | `storm_mage` | skeletal mesh, own skeleton `storm_mage_Skeleton`. Material `M_Mage` (a copy of `M_fighter` using this model's `texture_0*` textures) |
-| `ABP_Mage` | parent `HeroAnimInstance`. Same graph as `ABP_Fighter`: **Blend Poses by bool** on `Is Moving` (True = `storm_mageRunning`, False = `storm_mageIdle_6`, 0.2 s blend) -> Slot 'DefaultSlot' -> Output Pose |
+| `ABP_Mage` | parent `HeroAnimInstance`. Same graph as `ABP_Fighter`: **Blend Poses by bool** on `Is Moving` (True = `Run/Run_Mage`, False = `Idle/Idle_Mage`, 0.2 s blend) -> Slot 'DefaultSlot' -> Output Pose |
 | `BP_Mage` | child of `Mage`; Mesh = `storm_mage` (Z -96, yaw -90, **scale 0.9**: the model is 190 cm, the others about 170), Anim Class = `ABP_Mage` |
 
 `BP_MobaGameMode` > **Hero Classes** > Mage = `BP_Mage`, and **Player 2 Hero** (the bot) is `BP_Mage` too.
@@ -206,16 +206,25 @@ FBX takes (Meshy spells "spell" as "soell"): `Dead`, `Idle_6`, `Running`, `Walki
 | Basic attack (1st, 3rd...) | | `AM_Mage_Attack` | mage_soell_cast_4 | 2.5x (0.88 s) |
 | Basic attack (2nd, 4th...) | | `AM_Mage_Attack2` | mage_soell_cast_7 | 2.5x (1.07 s) |
 
-The Mage's bolt leaves her hand halfway through either cast: `BP_Mage` > **Hero > Basic Attack > Ranged Release Point** (0.5; 0 fires the moment the attack starts). She stands still until then.
-| Q | Arc Bolt | `AM_Mage_Q` | mage_soell_cast_3 | 3x (1.1 s) |
-| W | Static Field | `AM_Mage_W` | Angry_Ground_Stomp_2 | 2x (0.9 s) |
-| E | Blink | none (instant teleport, `AbilityMontages[2]` left empty) | | |
-| R | Thunderstorm | `AM_Mage_R` | Charged_Ground_Slam | 2.5x (1.2 s, the strike lands after 1 s) |
+The Mage's bolt leaves as her hand comes forward (29% of the way through cast 4, 35% through cast 7): `BP_Mage` > **Hero > Basic Attack > Ranged Release Point** (0.31, one value for both; 0 fires the moment the attack starts). She stands still until then.
+| Q | Arc Bolt | `AM_Mage_Q` | mage_soell_cast_3 | 3x (1.1 s); the bolt leaves as both hands thrust out: `BP_Mage` > Abilities > Arc Bolt > **Release Point** 0.3 (`UProjectileAbility`; 0 fires the moment she casts). She stands still until it has left |
+| W | Static Field | `AM_Mage_W` | Angry_Ground_Stomp_2 | 1.15x (her foot lands at 0.6 s, with the hit) |
+| E | Blink | `AM_Mage_E` | `Blink/Blink_Mage` (Epic's `MM_Dash_Forward`, retargeted with `Retarget/RTG_Mannequin_to_Mage`, bone translation and scale taken from `Run_Mage`) | 2.5x (0.39 s, 0.2 s blend back to the run); she keeps running during it |
+| R | Thunderstorm | `AM_Mage_R` | Charged_Ground_Slam | 1.8x (her hand hits the ground at 1 s, with the lightning) |
 | Death | | `AM_Mage_Death` | Dead | 1x, **Enable Auto Blend Out** off so the body stays down |
+
+Run: `Run/Run_Mage` is `M_Relaxed_Run_Loop_F` from Epic's **Game Animation Sample** project (UEFN mannequin), retargeted with `Retarget/RTG_UEFN_to_Mage` (IK rigs `/Game/Characters/UEFN_Mannequin/Rigs/IK_UEFN_Mannequin` -> `Retarget/IK_Mage`, a copy of `IK_Assassin` on `storm_mage`) and made to play in place: every bone's translation and scale is reset to the bind pose and rotations are kept, like the Fighter's run, except the pelvis height. That follows the source run (scaled by 1.19, her height over the mannequin's) and is shifted so her feet touch the floor; resetting it to the bind pose like the Fighter's left her running about 7 cm in the air. Root motion is off. Idle: `Idle/Idle_Mage` is the Sample's `M_Relaxed_Stand_Idle_Loop`, done the same way (feet on the floor, upright, centred under her body). How `RTG_UEFN_to_Mage` is set up, and why:
+- It started as a copy of `RTG_Mannequin_to_Assassin`, whose target retarget pose had offsets tuned for the Assassin's body (about 35° on each calf, 19° on each thigh, plus spine and forearms). On the mage those made the legs swing nearly straight, so they were all cleared.
+- The **Run IK Rig** op is off. With the Meshy rig (pelvis scaled x100) the raw retarget puts the pelvis on the floor, so the leg IK straightened the knees to reach the feet. With only the FK chains, her knee bend follows the source run within a few degrees.
+- The only pose offsets left widen the arms: `upperarm_l` +15° and `upperarm_r` -18° (pitch). Her body is wider than the mannequin's, and without them her forearms swing through her torso. With them her hands stay about as far from her body as in Meshy's own run. To change them, use the retargeter's **Edit Pose** mode, then retarget again and redo the in-place fix.
+
+`/Game/Characters/UEFN_Mannequin/` holds only what the retarget needs (the source run and idle, `SK_`/`SKM_UEFN_Mannequin`, `IK_UEFN_Mannequin`); its materials were left behind, so the mannequin shows the default material. To bring over another Sample anim, copy its `.uasset` into the same path under `Content/Characters/UEFN_Mannequin/` and retarget it with `RTG_UEFN_to_Mage`. Meshy's `storm_mageRunning` and `storm_mageIdle_6` are still in the folder: to get one back, open `ABP_Mage`, click the run or idle Play node, change **Sequence** (Meshy's idle also needs the Idle Tilt values from above). If the feet slide, change that node's **Play Rate**.
 
 Alternating basic attack: `AHero` has an optional **Hero > Animation > Alt Basic Attack Montage**. When it is set, basic attacks take turns between `BasicAttackMontage` and it (`AHero::PlayBasicAttackSwing`). `BP_Mage` sets it to `AM_Mage_Attack2`; the Fighter and Assassin leave it empty and are unchanged.
 
-VFX: none on the Mage yet (no Niagara, no notifies).
+Timing: W and R spawn their effect together with the damage, **Delay** seconds after the cast (W 0.6, R 1.0), so the montage **Rate Scale** is set to make the pose land at that moment. If you change one, change the other. **Cast Lock Duration** (Q 0.55, W 0.8, R 1.2) keeps her planted until the pose is over, and each montage's **Blend Out Trigger Time** starts the blend back to idle or running at about that point.
+
+VFX: `Content/Heros/Mage/VFX/` (orb, Arc Bolt, Static Field, Thunderbolt); no notifies.
 
 ## 10. The Tank (done, Mixamo model instead of Meshy)
 
@@ -230,22 +239,24 @@ Everything is in `Content/Heros/Tank/`. Source files: `Assets/tank/` (Mixamo "Mu
 
 `BP_MobaGameMode` > **Hero Classes** > Tank = `BP_Tank`.
 
-Mixamo takes move the Hips forward (there is no root bone to lock). `Tank_Run` and `Tank_SwordShieldJump` had their Hips X/Y pinned to the reference pose so the Tank stays on its capsule; the jump keeps its height. `Tank_Run` and `Tank_Taunt` also have **Force Root Lock** on.
+Mixamo takes move the Hips forward (there is no root bone to lock). `Tank_Run` and `Tank_SwordShieldJump` had their Hips X/Y pinned to the reference pose so the Tank stays on its capsule; the jump keeps its height. **Keep Force Root Lock off on every Tank animation.** With no root bone it locks the *Hips*, and this skeleton's reference pose is a crouched mid-run frame, so it bends the whole body forward and lifts the feet off the ground.
 
 | Slot | Ability | Montage | Animation | Play rate |
 |---|---|---|---|---|
 | Idle | | (AnimBP) | Taunt | 1x, loops |
-| Run | | (AnimBP) | Run | 1x, loops |
-| Basic attack | | `AM_Tank_Attack` | Great Sword Slash | 1.5x (0.85 s) |
+| Run | | (AnimBP) | Run | 0.88x, loops (feet match 480 move speed) |
+| Basic attack | | `AM_Tank_Attack` | Great Sword Slash | 1.5x (0.85 s); `BP_Tank` > **Melee Hit Point** 0.52, when the fists come down |
 | Q | Seismic Slam | `AM_Tank_Q` | Sword And Shield Jump | 1x (0.83 s) |
-| W | Iron Skin | `AM_Tank_W` | Mutant Flexing Muscles | 3x (1.56 s) |
+| W | Iron Skin | `AM_Tank_W` | Mutant Flexing Muscles | 3x, **Blend Out Trigger Time** 0.49 so it starts blending out after about 1.1 s |
 | E | Grapple Bolt | none yet (`AbilityMontages[2]` left empty) | | |
 | R | Earthshatter | `AM_Tank_R` | Sword And Shield Jump | 0.75x (1.1 s, slower and heavier than Q) |
 | Death | | `AM_Tank_Death` | Dying | 1.5x (2.9 s), **Enable Auto Blend Out** off so the body stays down |
 
+Ability timing follows the animations. It is set in `BP_Tank` on the ability components, not in `Tank.cpp` (so the C++ defaults are different): Q **Delay** 0.75 s and **Cast Lock Duration** 0.8 s; R 1.0 s and 1.1 s (damage lands with the feet); W lock 1.2 s. If you change a montage's play rate, change these too.
+
 To give E an animation later: download one more Mixamo take for the Mutant, import it as animation only with Skeleton = `mutant_Skeleton`, make a montage from it, and set `BP_Tank` > **Ability Montages** [2].
 
-VFX: none on the Tank yet.
+VFX: rocks burst out of the ground on Q and R. `BP_TankRock` (`Content/Heros/Tank/Rock/`, child of `ARockEruption`) sets the mesh, height, lean and rise / hold / sink times. On the ability components in `BP_Tank`: Q has **Line** on (**Line Length** 700, **Line Width** 200, **Line Steps** 6 = six rocks, **Line Step Interval** 0.05 s), and each rock hits the enemies around it; turn **Line** off to get the old circle back. R raises **Ring Rock Count** 12 rocks at **Ring Radius Share** 0.75 of its radius, **Rock Scale** 1.3. The mesh is only the stone from `Assets/tank/crystal-stone-rock` (its ground plane is left out) with the textures shrunk from 4K to 1K. `BP_Tank` has **Hero > Basic Attack > Sword Wave > Sword Wave** turned off (it punches, and the wave is the Fighter's effect), so its basic attack only hits the target in melee range.
 
 ## Notes
 

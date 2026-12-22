@@ -22,9 +22,35 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Projectile")
 	TSubclassOf<AProjectile> ProjectileClass;
 
-	/** The projectile always flies its full range, so the line goes all the way out. */
+	/**
+	 * How far through this ability's cast montage (0 = start, 1 = end) the projectile leaves the hand,
+	 * so it flies in step with the animation. 0 fires the moment the ability is cast.
+	 * Mana and cooldown are spent at cast time either way. Ignored when the hero has no montage for it.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Projectile", meta = (ClampMin = "0", ClampMax = "1"))
+	float ReleasePoint = 0.f;
+
+	/** The lane the projectile sweeps: as wide as the projectile and always its full flight. */
 	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const override;
+
+	/** The hero stands still at least until the projectile has left the hand. */
+	virtual float GetCastLockDuration() const override;
 
 protected:
 	virtual bool Activate(const FVector& AimTarget) override;
+
+private:
+	/** Seconds from the cast until the projectile leaves (ReleasePoint of the montage's real length). */
+	float GetReleaseDelay() const;
+
+	/** How far in front of the hero's centre the projectile starts (just outside the hero's body). */
+	float GetLaunchOffset() const;
+
+	/** Spawns and launches the projectile. Called at once or by ReleaseTimer. */
+	bool LaunchProjectile(FVector Direction);
+
+	/** Fires the delayed projectile; skipped if the hero died in the meantime. */
+	void ReleaseDelayedProjectile(FVector Direction);
+
+	FTimerHandle ReleaseTimer;
 };

@@ -17,7 +17,8 @@ class UTexture2D;
  * VICTORY / DEFEAT when the match ends, and the hero select screen before it starts.
  * At the bottom: the ability bar (each ability's Icon, a cooldown shade in the
  * icon's shape that drains downward, and one diamond per rank). Bottom-left:
- * your mana, health and XP bars with their values.
+ * your mana, health and XP bars with their values. Bottom-right: your level
+ * (with a ring of XP progress), gold and unspent skill points.
  * Rayyan's UMG widgets will replace the rest of it.
  */
 UCLASS()
@@ -183,6 +184,42 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Player Bars", meta = (ClampMin = "0"))
 	float BarValueGap = 12.f;
 
+	/** Size of the gold / skill point panel in the bottom-right corner (pixels, without the level badge). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Progress Panel")
+	FVector2D ProgressPanelSize = FVector2D(250.f, 92.f);
+
+	/** Gap between the panel and the right / bottom edges of the screen (pixels). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Progress Panel")
+	FVector2D ProgressPanelMargin = FVector2D(40.f, 34.f);
+
+	/** Radius of the round level badge on the panel's left end (pixels). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Progress Panel", meta = (ClampMin = "10"))
+	float LevelBadgeRadius = 48.f;
+
+	/** Width and height of the gold and skill point icons (pixels). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Progress Panel", meta = (ClampMin = "8"))
+	float ProgressIconSize = 32.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Progress Panel")
+	TObjectPtr<UTexture2D> GoldIcon;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Progress Panel")
+	TObjectPtr<UTexture2D> SkillPointIcon;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Progress Panel")
+	FLinearColor GoldTextColour = FLinearColor(1.f, 0.82f, 0.3f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Progress Panel")
+	FLinearColor SkillPointColour = FLinearColor(0.35f, 0.9f, 1.f);
+
+	/** How long the "LEVEL UP" / "+1 SKILL POINT" captions stay above the panel (seconds). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Progress Panel", meta = (ClampMin = "0.1"))
+	float ProgressCaptionTime = 2.f;
+
+	/** The gold icon bounces when at least this much gold comes in at once (so passive gold doesn't set it off). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Progress Panel", meta = (ClampMin = "1"))
+	int32 GoldPopMinGain = 15;
+
 	/** Picture of each hero on its hero select card (a cut-out whose head may stick out of the circle behind it). */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select")
 	TMap<EHeroClass, TObjectPtr<UTexture2D>> HeroPortraits;
@@ -231,34 +268,12 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select", meta = (ClampMin = "0.05"))
 	float HeroSelectAnimDuration = 0.55f;
 
-	/** Range circle drawn around the hero while an ability key is held. */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Aim Preview")
-	FLinearColor AimRangeColour = FLinearColor(1.f, 1.f, 1.f, 0.6f);
-
-	/** Aim line and hit area while the ability can be cast. */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Aim Preview")
-	FLinearColor AimTargetColour = FLinearColor(0.3f, 0.9f, 1.f, 0.9f);
-
-	/** Aim line and hit area while the ability is on cooldown or you lack the mana. */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Aim Preview")
-	FLinearColor AimBlockedColour = FLinearColor(1.f, 0.25f, 0.2f, 0.8f);
-
-	/** Line thickness of the preview (pixels). */
-	UPROPERTY(EditDefaultsOnly, Category = "HUD|Aim Preview", meta = (ClampMin = "1"))
-	float AimLineThickness = 2.5f;
-
 private:
-	/** While an ability key is held: its range, aim line and hit area, drawn on the ground. */
-	void DrawAimPreview(const class AMobaPlayerController* PC, const class AHero* Hero);
-
-	/** A circle lying flat on the ground (at height GroundZ), projected onto this player's screen. */
-	void DrawGroundCircle(const FVector& Centre, float Radius, float GroundZ, const FLinearColor& Colour, float Thickness);
-
-	/** A line between two ground points, projected onto this player's screen. */
-	void DrawGroundLine(const FVector& Start, const FVector& End, float GroundZ, const FLinearColor& Colour, float Thickness);
-
-	/** Q/W/E/R icons centred at the bottom of this player's screen. */
+	/** Q/W/E/R icons (X/Y/B/RB for the gamepad player) centred at the bottom of this player's screen. */
 	void DrawAbilityBar(const class AHero* Hero);
+
+	/** Y just above the ability bar and its "+" marks: corner panels move here when a narrow (split) screen has no room beside the bar. */
+	float GetBottomAboveAbilityBar() const;
 
 	/**
 	 * Bottom-left of this player's screen: mana bar, health bar (with shield, damage trail
@@ -308,14 +323,41 @@ private:
 	/** A circle filled with a top-to-bottom gradient. */
 	void DrawDisc(const FVector2D& Centre, float Radius, const FLinearColor& TopColour, const FLinearColor& BottomColour);
 
-	/** A circle's outline. */
-	void DrawRing(const FVector2D& Centre, float Radius, float Thickness, const FLinearColor& Colour);
+	/** A circle's outline, or the first Fraction of it, clockwise from the top. */
+	void DrawRing(const FVector2D& Centre, float Radius, float Thickness, const FLinearColor& Colour, float Fraction = 1.f);
+
+	/**
+	 * Bottom-right of this player's screen: round level badge with a ring of XP progress, gold and
+	 * unspent skill points. A level up bounces the badge, sends out a ring and a light sweep and shows a
+	 * caption; new skill points bounce their icon, which keeps glowing until they are spent.
+	 */
+	void DrawProgressPanel(const class AHero* Hero, const AMobaPlayerState* MobaPlayerState);
+
+	/** What the panel showed last frame, to notice gains (INDEX_NONE = nothing yet). */
+	int32 LastShownLevel = INDEX_NONE;
+	int32 LastShownSkillPoints = 0;
+	int32 LastShownGold = 0;
+
+	/** Gold number on screen; counts toward the real amount. */
+	float DisplayedGold = 0.f;
+
+	/** World time each panel animation started, and how many points the last gain was. */
+	float LevelUpAt = -100.f;
+	float SkillPointsGainedAt = -100.f;
+	float GoldGainedAt = -100.f;
+	int32 SkillPointsGained = 0;
 
 	/**
 	 * Mouse players: moving the mouse over a card highlights it (it pops out), a left click on it locks it in.
 	 * Uses the card outlines from the last frame. A cursor that stays still doesn't override the keys.
 	 */
 	void HandleHeroSelectMouse(AMobaPlayerController* PC);
+
+	/** Player 1's "VS BOT | SPLIT SCREEN" switch under the hero cards (click a side, or press Tab). */
+	void DrawSplitScreenSwitch();
+
+	/** Outline of each side of the switch from the last frame, for the mouse: 0 = vs bot, 1 = split-screen. */
+	TArray<FVector2D> SplitSwitchShapes[2];
 
 	/** Width and height of Text in the hero select font. */
 	FVector2D MeasureSelectText(const FString& Text, int32 FontSize) const;

@@ -9,20 +9,42 @@ class AHero;
 class UTexture2D;
 class UNiagaraSystem;
 
+/** How the way from the hero to FAbilityAimPreview::PathEnd is drawn. (The numbers are used by the material M_AimPreview.) */
+enum class EAimPathStyle : uint8
+{
+	None = 0,
+	Lane = 1,  // everything on it gets hit (projectiles, line attacks)
+	Dash = 2,  // the hero runs along it
+	Blink = 3  // the hero jumps over it
+};
+
+/** What the shape at FAbilityAimPreview::TargetCentre means. (The numbers are used by the material M_AimPreview.) */
+enum class EAimTargetStyle : uint8
+{
+	None = 0,
+	Area = 1,    // enemies inside TargetRadius get hit
+	Landing = 2, // the hero ends up here, nothing is hit
+	Aura = 3,    // a buff on yourself; TargetRadius 0 = no area, just a ring at the feet
+	LockOn = 4   // the one enemy that will be hit; TargetRadius = the size of its body
+};
+
 /**
- * What the HUD draws on the ground while an ability key is held (before release casts it).
- * All points are in world space; a radius of 0 means "don't draw that circle".
+ * What to show on the ground while an ability key is held (before release casts it).
+ * The ability only fills in where things are; UAimPreviewSubsystem decides how it looks.
+ * All points are in world space; sizes are cm and match what the ability really hits.
  */
 struct FAbilityAimPreview
 {
-	/** Circle around the hero showing how far the ability reaches. */
+	/** Circle around the hero showing how far the ability reaches. 0 = don't show one. */
 	float RangeRadius = 0.f;
 
-	/** Line from the hero to AimLineEnd (where it lands or how far it flies). */
-	bool bShowAimLine = false;
-	FVector AimLineEnd = FVector::ZeroVector;
+	/** Strip from the hero to PathEnd, PathHalfWidth to each side (and round the end). */
+	EAimPathStyle PathStyle = EAimPathStyle::None;
+	FVector PathEnd = FVector::ZeroVector;
+	float PathHalfWidth = 0.f;
 
-	/** Circle showing the area that gets hit. */
+	/** Circle showing what gets hit, or where the hero lands. */
+	EAimTargetStyle TargetStyle = EAimTargetStyle::None;
 	FVector TargetCentre = FVector::ZeroVector;
 	float TargetRadius = 0.f;
 };
@@ -101,10 +123,10 @@ public:
 	virtual float GetEffectiveRange() const { return Range; }
 
 	/**
-	 * Shapes the HUD draws while the player holds this ability's key and aims at AimTarget.
-	 * OOP: POLYMORPHISM. The base shows the range and a line to the (clamped) aim point;
-	 * each ability type overrides it to show its own shape (dash landing circle,
-	 * projectile path, area circle, self-buff ring). The HUD never checks the type.
+	 * What to show on the ground while the player holds this ability's key and aims at AimTarget.
+	 * OOP: POLYMORPHISM. The base gives the range and the (clamped) aim point; each ability
+	 * type overrides it to add its own shape (dash path and landing circle, projectile lane,
+	 * area circle, locked-on enemy, self-buff ring). UAimPreviewSubsystem draws it without checking the type.
 	 */
 	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const;
 
