@@ -1,6 +1,6 @@
 # Alleylock presentation: roles and script
 
-About **12 minutes**: under 4 on slides, about 8 in the game. Open `index.html` (in this folder) in Chrome or Edge.
+About **12 minutes**: under 4 on slides, about 8 in the game. Open `Alleylock.html` (in this folder) in Chrome or Edge.
 
 **Keys:**
 - **F**: fullscreen.

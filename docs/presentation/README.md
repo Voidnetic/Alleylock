@@ -1,6 +1,6 @@
 # Demo-day presentation
 
-- `index.html`: the slide deck. Open it in Chrome or Edge. Arrow keys or a click move between slides; **F** is fullscreen.
+- `Alleylock.html`: the slide deck. Open it in Chrome or Edge. Arrow keys or a click move between slides; **F** is fullscreen.
 - `SCRIPT.md`: who says what on each slide, the demo steps, and likely questions.
 
 It's one HTML file with no build step. Images are in `img/`, and the heading font (Oxanium, the hero select font) is in `fonts/`.
