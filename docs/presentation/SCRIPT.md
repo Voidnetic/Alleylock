@@ -14,6 +14,7 @@ About **12 minutes**: under 4 on slides, about 8 in the game. Open `docs/present
 - Plug in the gamepad (Rayyan is Player 2).
 - Keep the browser and Unreal both open and switch between them with **Alt+Tab**.
 - **Backup:** record a 2-minute video of a match today, and play it if the build breaks tomorrow.
+- **Screenshots:** while playing, press **Win+Shift+S** (or type `HighResShot 1` in the console; it saves to `Saved/Screenshots/`). Save them in `docs/presentation/img/shots/` as `lobby`, `hero-select`, `fight` and `victory` (.png or .jpg). A "From the alley" slide then shows them after slide 2. With none, that slide is skipped.
 - Console commands (`~` in game):
   - `SetHeroLevel 6`: jump to the ultimate.
   - `MainMenu`: back to the lobby.
@@ -24,6 +25,7 @@ About **12 minutes**: under 4 on slides, about 8 in the game. Open `docs/present
 |---|---|---|---|
 | 1 | Title | Hassan | 0:20 |
 | 2 | The game and the team | Hassan, then Rayyan | 0:50 |
+| (2b) | From the alley (screenshots, only if you added them) | Hassan | 0:20 |
 | 3 | **LIVE DEMO 1: Champion Select** | Hassan, then Rayyan | **2:30** |
 | 4 | How it's built (class tree and passives) | Hassan | 1:00 |
 | 5 | Design patterns | Hassan, then Rayyan | 1:10 |
@@ -49,6 +51,10 @@ If you're short on time, skip slide 5 and say "the patterns are on the checklist
 
 **Rayyan:**
 > I built the world and how it feels: minions, towers and cores, the map, models and animation, the effects, the in-match HUD and the hero select.
+
+### 2b · From the alley (only if you added screenshots, Hassan)
+
+> A few shots of the game, and the map is a night-time garden. But it's better live, so let's play.
 
 ### 3 · LIVE DEMO 1: Champion Select
 
