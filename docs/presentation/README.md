@@ -1,6 +1,6 @@
 # Demo-day presentation
 
-- `Alleylock.html`: the slide deck. Open it in Chrome or Edge. Arrow keys or a click move between slides; **F** is fullscreen.
+- `Alleylock.html`: the slide deck. Open it in Chrome or Edge. Arrow keys or a click move between slides; **F** is fullscreen. On a phone, hold it sideways and swipe or tap the sides.
 - `SCRIPT.md`: who says what on each slide, the demo steps, and likely questions.
 
 It's one self-contained HTML file: the logo and hero portraits are stored once in the `IMG` list near the bottom (as base64 WebP), and the heading font (Oxanium, the hero select font, SIL Open Font License) is embedded in the `@font-face` rule. Every slide is laid out on a fixed 1600x900 stage (`#stage`) that scales to fit the screen, so the layout looks the same on a laptop and a projector.
