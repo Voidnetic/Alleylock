@@ -2,14 +2,16 @@
 
 This is the script for the **final deck**: Rayyan's presentation with the night-garden background and the team and OOP slides added (12 slides, `Alleylock_presentation.html`, sent separately because it's 23 MB). Each slide's speaker notes hold a shorter version of these lines.
 
-About **15 minutes**: about 7 on slides, about 8 in the game. Open the deck in Chrome or Edge and press **F11** for fullscreen.
+**How it's split:** **Hassan presents the introduction** (slides 1–11, about 7 minutes): the idea, the team and the OOP. **Rayyan presents the live demo** (slide 12, about 8 minutes). Hassan plays Player 1 on the keyboard during the demo, so Rayyan can talk while you both play.
+
+Open the deck in Chrome or Edge and press **F11** for fullscreen.
 
 **Moving through it:** **→**, Space or the arrow buttons at the bottom go forward; **←** goes back. Slides 2 and 8 build up one click at a time, so press → until the next slide appears.
 
 ## Before you start
 
 - Use the laptop with the **latest packaged build** (Rayyan's `Alleylock.exe`), or the editor with `garden_lane` already played once so the effects' shaders are ready.
-- Plug in the gamepad (Rayyan is Player 2). For a PS5 controller, start the game through Steam or run DS4Windows.
+- Plug in the gamepad: Rayyan is Player 2. For a PS5 controller, start the game through Steam or run DS4Windows.
 - Keep the deck and the game both open and switch with **Alt+Tab**. Have the game waiting on the title screen.
 - **Backup:** record a 2-minute video of a match and play it if the build breaks.
 - Console commands (`~` in game; only in editor or development builds):
@@ -17,34 +19,34 @@ About **15 minutes**: about 7 on slides, about 8 in the game. Open the deck in C
   - `SetHeroLevel 18`: enough skill points for everything.
   - `slomo 0.3`: slow motion, good for the Fighter's ultimate.
 
-## Who says what
+## Running order
 
 | # | Slide | Speaker | Time |
 |---|---|---|---|
-| 1 | Alleylock (title) | Rayyan | 0:20 |
-| 2 | What is Alleylock? | Rayyan | 0:40 |
+| 1 | Alleylock (title) | Hassan | 0:20 |
+| 2 | What is Alleylock? | Hassan | 0:40 |
 | 3 | MOBA matches take too long | Hassan | 0:30 |
 | 4 | Our solution | Hassan | 0:25 |
-| 5 | Tools we used | Rayyan, then Hassan | 0:35 |
-| 6 | Who built what | Hassan, then Rayyan | 0:35 |
-| 7 | Two people, one codebase | Rayyan, then Hassan | 0:45 |
+| 5 | Tools we used | Hassan | 0:30 |
+| 6 | Who built what | Hassan | 0:30 |
+| 7 | Two people, one codebase | Hassan | 0:40 |
 | 8 | Meet the characters | Hassan | 0:45 |
-| 9 | The class tree | Hassan, then Rayyan | 1:10 |
-| 10 | Same rules, different behaviour | Hassan, then Rayyan | 1:00 |
-| 11 | Every OOP concept, in our code | Hassan, then Rayyan | 0:40 |
-| 12 | **LIVE DEMO** | Both | **8:00** + questions |
+| 9 | The class tree | Hassan | 1:10 |
+| 10 | Same rules, different behaviour | Hassan | 1:00 |
+| 11 | Every OOP concept, in our code | Hassan | 0:30 |
+| 12 | **LIVE DEMO** | **Rayyan** (Hassan plays) | **8:00** + questions |
 
 If you're short on time, shorten slides 7 and 11. Never cut the class tree (slide 9): it's the core of the OOP marks. Never cut demo time.
 
 ---
 
-## Script
+## Introduction (Hassan)
 
-### 1 · Alleylock (Rayyan)
+### 1 · Alleylock
 
-> Hello everyone. We're Rayyan and Hassan, and this is **Alleylock**, a game we built in Unreal Engine 5 with C++. We'll spend a few minutes on the idea and how we built it, especially the object-oriented design, and then we'll play it live.
+> Hello everyone. I'm Hassan, this is Rayyan, and this is **Alleylock**, a game we built in Unreal Engine 5 with C++. I'll spend a few minutes on the idea and how we built it, especially the object-oriented design, and then Rayyan will show you the game live.
 
-### 2 · What is Alleylock? (Rayyan)
+### 2 · What is Alleylock?
 
 > Alleylock is a MOBA, a multiplayer online battle arena. There are two sides, one lane, and a line of towers on each side.
 >
@@ -52,39 +54,33 @@ If you're short on time, shorten slides 7 and 11. Never cut the class tree (slid
 >
 > *[Click]* **Destroy:** at the same time you push forward and break the enemy towers one by one. When the last one falls, you win. The whole game is balancing those two jobs.
 
-### 3 · MOBA matches take too long (Hassan)
+### 3 · MOBA matches take too long
 
 > This is League of Legends, the best-known MOBA. The problem is time: if neither side can break through, one match can go on for hours. The longest professional Dota 2 match lasted 3 hours and 20 minutes. You can't fit that into a short break, and you can't leave halfway without letting your team down.
 
-### 4 · Our solution (Hassan)
+### 4 · Our solution
 
 > Our answer is Alleylock. It keeps the parts that make a MOBA fun, heroes, abilities, minions, towers and items, and fits them into about 10 minutes. It's one against one on a single lane, so you're in the fight almost straight away. You can play against our AI bot, or two players on one PC in split-screen.
 
-### 5 · Tools we used (Rayyan, then Hassan)
+### 5 · Tools we used
 
-**Rayyan:**
-> Unreal Engine 5.8 runs the game, the map, the lighting and the effects. Blender was for our 3D work, and Sketchfab gave us some ready-made models.
+> Unreal Engine 5.8 runs the game, the map, the lighting and the effects. Blender was for our 3D work, and Sketchfab gave us some ready-made models. And all the gameplay is written in **C++**. That's where the object-oriented design lives, and it's what the next few slides are about.
 
-**Hassan:**
-> And all the gameplay is written in **C++**. That's where the object-oriented design lives, and it's what the next few slides are about.
+### 6 · Who built what
 
-### 6 · Who built what (Hassan, then Rayyan)
+> We split the work in two. I built the gameplay: the heroes and their abilities, combat, levels, gold and the shop, the controls, split-screen and the AI bot, plus the lobby and the victory screen.
+>
+> Rayyan built the world and how it looks: the minions, towers and cores, the map, the models and animation, all the visual effects, the in-match HUD and the hero select screen.
 
-**Hassan:**
-> I built the gameplay: the heroes and their abilities, combat, levels, gold and the shop, the controls, split-screen and the AI bot, plus the lobby and the victory screen.
+### 7 · Two people, one codebase
 
-**Rayyan:**
-> I built the world and how it looks: the minions, towers and cores, the map, the models and animation, all the visual effects, the in-match HUD and the hero select screen.
-
-### 7 · Two people, one codebase (Rayyan, then Hassan)
-
-**Rayyan:**
-> All the rules are in C++ classes. Blueprints only plug in the models, animations and effects. We each own our own folders, and the shared base classes are the contract between us. My minions and towers plug into Hassan's combat through the same interface, so neither of us had to change the other's code.
-
-**Hassan:**
+> All the rules are in C++ classes. Blueprints only plug in the models, animations and effects.
+>
+> We each own our own folders, and the shared base classes are the contract between us. Rayyan's minions and towers plug into my combat through the same interface, so neither of us had to change the other's code.
+>
 > We used Git with a branch per feature, and Git LFS for the big models and maps. We drew UML class diagrams before writing code and kept an OOP map document up to date. And we tested every feature in the editor, with cheat commands like `SetHeroLevel`, so we didn't have to play ten minutes to test an ultimate.
 
-### 8 · Meet the characters (Hassan)
+### 8 · Meet the characters
 
 > There are four heroes. *[Click for each one.]*
 >
@@ -98,25 +94,22 @@ If you're short on time, shorten slides 7 and 11. Never cut the class tree (slid
 >
 > In the code, each of these is its own class, and that's where the OOP starts.
 
-### 9 · The class tree (Hassan, then Rayyan)
+### 9 · The class tree
 
 This is the most important slide for the OOP marks. Point at the tree as you talk.
 
-**Hassan:**
 > Everything in the game that can be hit, heroes, minions, towers and the core, implements one **interface**: `IDamageable`. It has a single pure virtual function, `ReceiveDamage`. Combat code never asks "is this a hero or a tower?": it just calls `ReceiveDamage` on whatever it hit.
 >
 > Heroes and minions share an **abstract** base class, `AMobaCharacter`, which holds health, team and status effects. It's abstract, so you can never place a plain "MOBA character" in the game, only a real hero or minion.
 >
-> Below that, `AHero` is also abstract. It holds the stats, mana, levels and the abilities. Our four heroes **inherit** from it, so `ATank`, `AFighter`, `AMage` and `AAssassin` only describe what's different about them.
+> Below that, `AHero` is also abstract. It holds the stats, mana, levels and abilities. Our four heroes **inherit** from it, so `ATank`, `AFighter`, `AMage` and `AAssassin` only describe what's different about them.
+>
+> Rayyan's side of the tree works the same way. Minions inherit from the abstract `AMinion`, with a small and a big minion. Towers and the core inherit from the abstract `AStructure`, which also implements `IDamageable`. That's why my abilities can hit his towers without knowing anything about them.
 >
 > On the right is **polymorphism**. When any hero takes damage, the code calls one virtual function, and each hero overrides it with its passive. The Tank's override takes 10% less damage, the Fighter heals on hit, the Mage gets mana back, and the Assassin executes low-health enemies. It's one call with four different behaviours.
 
-**Rayyan:**
-> My side of the tree works the same way. Minions inherit from the abstract `AMinion`, with a small and a big minion. Towers and the core inherit from the abstract `AStructure`, which also implements `IDamageable`. That's why Hassan's abilities can hit my towers without knowing anything about them.
+### 10 · Same rules, different behaviour
 
-### 10 · Same rules, different behaviour (Hassan, then Rayyan)
-
-**Hassan:**
 > We also used design patterns.
 >
 > **Template Method:** every ability goes through one function, `TryActivate`. It checks mana, cooldown and stuns in the same way for every ability, then calls the virtual `Activate`, which each ability fills in. The rules are written once, and the behaviour is different for each ability.
@@ -126,68 +119,76 @@ This is the most important slide for the OOP marks. Point at the tree as you tal
 > **State machine:** the match moves from the main menu to hero select, the match and the end screen. The AI bot switches between pushing, fighting and retreating.
 >
 > **Encapsulation:** health and gold are private. They only change through functions like `ApplyDamage` and `SpendGold`, which check the rules first.
-
-**Rayyan:**
-> The minion spawner is a **Factory**: it builds each wave from a list of minion classes, so adding a new minion type means adding it to the list, not rewriting the spawner. The minions run their own **state machine**: march, chase and attack.
 >
-> The core shows **polymorphism** too: it overrides `HandleDestroyed` so that destroying it ends the match. And my effects use the same **Template Method** idea as the abilities: the base class runs the timing, and each effect only overrides `UpdateEffect`.
+> On Rayyan's side, the minion spawner is a **Factory**: it builds each wave from a list of minion classes, so adding a new minion type means adding it to the list, not rewriting the spawner. Minions run their own state machine: march, chase and attack. The core **overrides** `HandleDestroyed` so that destroying it ends the match. And the effects use the same Template Method idea as the abilities: the base class runs the timing, and each effect only overrides `UpdateEffect`.
 
-### 11 · Every OOP concept, in our code (Hassan, then Rayyan)
+### 11 · Every OOP concept, in our code
 
-**Hassan:**
 > Here's everything in one place. All four pillars: **encapsulation**, **inheritance**, **polymorphism** and **abstraction**. An **interface**, `IDamageable`. **Composition**: a hero *has* a health component and a list of abilities, and the towers reuse the same health component. **Templates**: `AddAbility<T>` builds any ability type, and `FindNearestEnemy<T>` finds the nearest enemy of any type. And **operator overloading**: hero stats are added and multiplied with `+` and `*` on `FStatBlock`.
+>
+> And four design patterns: **Strategy**, **Template Method**, **Observer**, where the HUD listens to `OnHealthChanged` and updates itself, and **Factory**. Every one of these is mapped to its exact class in our OOP map document.
+>
+> Now Rayyan will show you the game.
 
-**Rayyan:**
-> And the four design patterns: **Strategy**, **Template Method**, **Observer**, where the HUD listens to `OnHealthChanged` and updates itself, and **Factory**. Every one of these is mapped to its exact class in our OOP map document. Now let's play it.
+---
 
-### 12 · LIVE DEMO (both)
+## Live demo (Rayyan)
 
-*Alt+Tab to the game. It should be waiting on the title screen: press Enter.*
+*Hassan presses → to the LIVE DEMO slide and Alt+Tabs to the game, which is waiting on the title screen. Press Enter. Rayyan talks; Hassan plays Player 1 on the keyboard and Rayyan plays Player 2 on the gamepad.*
 
-As you play, **point out the OOP you just talked about** (the lines in *[OOP]*). That links the code to what everyone is seeing.
+The lines marked **[OOP]** tie what's on screen back to Hassan's slides. Say them as each thing happens: they're what links the demo to the OOP marks.
 
-**Hassan: the lobby**
-> This is the lobby. The hero isn't a picture: it's the real 3D model, filmed by its own camera on a small stage.
->
-> *[Open the Heroes page.]* Every hero's stats, passive and abilities come straight from the C++ hero classes.
->
-> *[OOP] Each hero is a subclass of `AHero`; this page just asks each one for its data.*
->
-> *[Controls toggle.]* Top-down like League, or third-person with WASD.
->
-> *[OOP] That's the Strategy pattern: switching swaps one control-scheme object.*
->
-> *[Play → Two Players.]* Two players on one PC: me on the keyboard, Rayyan on the gamepad.
+### The lobby
 
-**Rayyan: hero select**
-> This is the hero select. Each card shows the hero and its abilities, and you can use the mouse, keys or the gamepad. Tab switches between the bot and split-screen. *[Both lock in.]*
+> This is the lobby. The hero you see isn't a picture: it's the real 3D model, filmed by its own camera on a small stage.
+>
+> *[Hassan opens the Heroes page.]* Here you can look at every hero's stats, passive and abilities.
+>
+> **[OOP]** *All of this comes straight from the hero classes on the class tree: each hero is a subclass of `AHero`, and this page just asks each one for its data.*
+>
+> *[Hassan flips the controls toggle.]* There are two control schemes: top-down like League, or third-person with WASD.
+>
+> **[OOP]** *That's the Strategy pattern Hassan showed: switching swaps one control-scheme object.*
+>
+> *[Play → Two Players.]* We're playing two players on one PC: Hassan on the keyboard, me on the gamepad.
 
-**Hassan: fighting**
-> Right-click to move, left-click to attack. Holding an ability key shows on the floor exactly where it will hit, and letting go casts it.
->
-> *[OOP] Every cast goes through `TryActivate`: the Template Method from slide 10. If I'm out of mana, the same check stops every ability.*
->
-> Abilities start locked. Each level gives a skill point, and Ctrl plus the key spends it. The ultimate unlocks at level 6. *[`SetHeroLevel 6`, Ctrl+R, cast the ultimate.]*
->
-> *[Back in base, press B.]* The shop: buy an item and the stats go up straight away.
->
-> *[OOP] The new stats are worked out with the overloaded `+` and `*` on `FStatBlock`.*
+### Hero select
 
-**Rayyan: the lane**
-> Here's a minion wave. *[OOP] The Factory built it from a list of minion classes, and each minion runs its own state machine.* They fight each other first. Enemies have a red outline and a health arc under them.
->
-> *[Walk to the enemy tower.]* Only the front tower can be hit; the ones behind are protected until it falls. Towers shoot a laser in their team's colour.
->
-> *[OOP] The tower takes damage through the same `IDamageable` interface as the heroes.*
->
-> *[Cast an ultimate.]* During an ultimate, the screen goes dark around the fight.
+> This is the hero select I made. Each card shows a hero and its four abilities, and you can pick with the mouse, the keys or the gamepad. Tab switches between playing the bot and split-screen. *[Both lock in.]*
 
-**Both: the win**
+### Fighting
+
+> The screen splits in two, one half each. You right-click to move and left-click to attack. Holding an ability key shows on the floor exactly where it will hit, and letting go casts it.
+>
+> **[OOP]** *Every cast goes through `TryActivate`, the Template Method from the slides. If you're out of mana or on cooldown, that same check stops every ability.*
+>
+> Abilities start locked. Each level gives a skill point, and Ctrl plus the key spends it. The ultimate unlocks at level 6. *[Hassan types `SetHeroLevel 6`, learns R and casts the ultimate.]* When an ultimate is cast, the screen goes dark around the fight.
+>
+> *[Hassan goes back to base and presses B.]* This is the shop. Buy an item and your stats go up straight away.
+>
+> **[OOP]** *The new stats are worked out with the overloaded `+` and `*` operators on `FStatBlock`.*
+
+### The lane
+
+> Here comes a minion wave.
+>
+> **[OOP]** *The wave spawner is the Factory: it builds the wave from a list of minion classes. Each minion runs its own state machine: march, chase, attack.*
+>
+> They fight each other first. Enemies get a red outline and a health arc under them, so you can tell sides apart at a glance.
+>
+> *[Walk to the enemy tower.]* Only the front tower can be hit; the ones behind it are protected until it falls. Towers shoot a laser in their team's colour.
+>
+> **[OOP]** *The tower takes damage through the same `IDamageable` interface as the heroes, so the abilities don't need to know they're hitting a tower.*
+
+### The win
+
 > *[Push to the core and destroy it. To save time, one of you can let the other win.]*
 >
-> **Rayyan:** *[OOP] The core overrides `HandleDestroyed`, which ends the match...*
+> **[OOP]** *The core overrides `HandleDestroyed`, which tells the game mode to end the match...*
 >
-> **Hassan:** ...and that's the victory screen. Thank you! Any questions?
+> ...and that's the victory screen. Thank you for watching! Any questions?
+
+Both of you answer questions: Hassan for the code and the OOP, Rayyan for the map, models, effects and the demo.
 
 ---
 
