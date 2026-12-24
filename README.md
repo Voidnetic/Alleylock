@@ -408,7 +408,7 @@ To play a different hero, make a Blueprint child of `MobaGameMode` and change **
 - `WinMatch` / `LoseMatch`: end the match right away to see the VICTORY / DEFEAT screen (works at any moment, hero select included)
 - `RestartMatch`: reload the level for a new match
 - `PressPlay`: leave the title screen (same as Enter)
-- `SkipHeroSelect`: lock in the highlighted hero and start the match (same as Enter on the hero select screen). Typed into the editor's **Cmd** box while playing, it lets Claude/MCP start a match without a keyboard in the game window
+- `SkipHeroSelect`: lock in the highlighted hero and start the match (same as Enter on the hero select screen). Typed into the editor's **Cmd** box while playing, it starts a match without a keyboard in the game window
 - `ToggleSplitScreen`: on the hero select screen, switch between the bot and split-screen (same as **Tab**)
 
 **Split-screen or bot:** on the hero select screen, Player 1 picks **VS BOT** or **SPLIT SCREEN** with the switch under the cards (click it, or press **Tab**). It starts on the bot, and `RestartMatch` keeps the last choice.
