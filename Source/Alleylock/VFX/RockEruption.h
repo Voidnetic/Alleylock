@@ -24,8 +24,8 @@ class ALLEYLOCK_API ARockEruption : public AActor
 public:
 	ARockEruption();
 
-	/** Starts the eruption. SizeScale multiplies Height (1 = as set in the Blueprint). */
-	void Erupt(float SizeScale = 1.f);
+	/** Starts the eruption. SizeScale multiplies Height (1 = as set in the Blueprint); ExtraHold = seconds added to HoldTime. */
+	void Erupt(float SizeScale = 1.f, float ExtraHold = 0.f);
 
 protected:
 	virtual void Tick(float DeltaSeconds) override;

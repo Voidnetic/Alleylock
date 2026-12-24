@@ -6,6 +6,7 @@
 
 class AAfterimageEffect;
 class AMobaCharacter;
+class UAnimMontage;
 
 /**
  * Moves the hero quickly toward the aim point (up to Range).
@@ -31,6 +32,21 @@ public:
 	float ArrivalRadius = 0.f;
 
 	/**
+	 * Dashes only: played the moment the dash ends, taking over from the ability's montage. The way there
+	 * is not always equally long (aim point, walls, enemies), so a strike on arrival needs its own montage.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Dash", meta = (EditCondition = "!bTeleport"))
+	TObjectPtr<UAnimMontage> ArrivalMontage;
+
+	/** Dashes only: seconds from the end of the dash until the hit, to line it up with the blade in Arrival Montage. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Dash", meta = (EditCondition = "!bTeleport", ClampMin = "0"))
+	float ArrivalHitDelay = 0.f;
+
+	/** Dashes only: seconds the hero stays put after the dash, so the strike can finish. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Dash", meta = (EditCondition = "!bTeleport", ClampMin = "0"))
+	float ArrivalLockDuration = 0.f;
+
+	/**
 	 * Teleports only: a trail from where the hero was to where they landed (e.g. the Mage's Blink).
 	 * Spawned at the start, on the ground, facing the landing spot. It gets User.Colour and
 	 * User.Radius = the distance travelled, so the effect draws along +X for that far.
@@ -54,11 +70,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Dash", meta = (EditCondition = "bTeleport", ClampMin = "0"))
 	float PassedGoalDistance = 100.f;
 
+	/** See UAbility::ChooseBotAim. */
+	virtual bool ChooseBotAim(const FBotCast& Cast, FVector& OutAim) const override;
+
 	/** Range, the dash path, and the circle hit on landing. */
 	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const override;
 
-	/** At least as long as the dash, so walking input can't fight the slide. */
-	virtual float GetCastLockDuration() const override { return FMath::Max(CastLockDuration, DashDuration); }
+	/** At least as long as the dash (and the strike after it), so walking input can't fight the slide. */
+	virtual float GetCastLockDuration() const override { return FMath::Max(CastLockDuration, DashDuration + ArrivalLockDuration); }
 
 protected:
 	virtual bool Activate(const FVector& AimTarget) override;
@@ -66,6 +85,9 @@ protected:
 private:
 	void TickDash();
 	void FinishDash();
+
+	/** Hits everyone within ArrivalRadius of the hero. */
+	void HitOnArrival();
 
 	/** Lets the hero and living units on its own team move through each other, so they can't block the dash. */
 	void IgnoreAllies();
@@ -83,6 +105,7 @@ private:
 	void SpawnAfterimages(const FTransform& StartMesh, const FVector& Travel) const;
 
 	FTimerHandle DashTimer;
+	FTimerHandle ArrivalHitTimer;
 	FTimerHandle RestoreAlliesTimer;
 	TArray<TWeakObjectPtr<AMobaCharacter>> IgnoredAllies;
 	FVector DashStart = FVector::ZeroVector;

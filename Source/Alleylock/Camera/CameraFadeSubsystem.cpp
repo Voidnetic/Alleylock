@@ -70,7 +70,8 @@ void UCameraFadeSubsystem::Tick(float DeltaTime)
 	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
 	{
 		const APlayerController* PC = It->Get();
-		if (PC && PC->IsLocalController() && PC->PlayerCameraManager && PC->GetPawn())
+		if (PC && PC->IsLocalController() && PC->PlayerCameraManager && PC->GetPawn()
+			&& PC->GetViewTarget() == PC->GetPawn()) // not on the title screen, whose camera isn't on the hero
 		{
 			MarkBlockers(PC->PlayerCameraManager->GetCameraLocation(), PC->GetPawn());
 		}
@@ -259,12 +260,17 @@ UTexture* UCameraFadeSubsystem::FindColorTexture(const UMaterialInterface* Mater
 		}
 	}
 
-	// Otherwise the first texture it uses that isn't a normal map or mask.
+	// Otherwise the first texture it uses that isn't a normal map or mask (some of those are only recognisable by name).
+	const auto IsDataMap = [](const UTexture& Texture)
+	{
+		const FString Name = Texture.GetName();
+		return Name.Contains(TEXT("roughness")) || Name.Contains(TEXT("metallic")) || Name.Contains(TEXT("normal"));
+	};
 	TArray<UTexture*> Used;
 	Material->GetUsedTextures(Used);
 	for (UTexture* Texture : Used)
 	{
-		if (Texture && Texture->CompressionSettings != TC_Normalmap && Texture->CompressionSettings != TC_Masks)
+		if (Texture && Texture->CompressionSettings != TC_Normalmap && Texture->CompressionSettings != TC_Masks && !IsDataMap(*Texture))
 		{
 			return Texture;
 		}

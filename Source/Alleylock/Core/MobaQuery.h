@@ -4,6 +4,7 @@
 #include "EngineUtils.h"
 #include "Combat/Damageable.h"
 #include "GameFramework/Actor.h"
+#include "Stealth/StealthSubsystem.h"
 
 /**
  * Targeting helpers used by heroes, abilities, towers and minions.
@@ -21,9 +22,19 @@ namespace MobaQuery
 		return Damageable && Damageable->IsAlive() && !Candidate->IsHidden() && IDamageable::AreEnemies(From, Candidate);
 	}
 
-	/** The living enemy of type T closest to Origin, within MaxDistance. Null if none. */
+	/** Like IsValidEnemy, and From can also see it: false for a hero hidden in tall grass. For choosing targets, not for damage. */
+	inline bool CanTarget(const AActor* From, const AActor* Candidate)
+	{
+		return IsValidEnemy(From, Candidate) && UStealthSubsystem::CanTarget(From, Candidate);
+	}
+
+	/**
+	 * The living enemy of type T closest to Origin that From can see, within MaxDistance. Null if none.
+	 * Filter can leave some out, e.g. the bot skips camp minions.
+	 */
 	template <typename T = AActor>
-	T* FindNearestEnemy(const AActor* From, const FVector& Origin, float MaxDistance)
+	T* FindNearestEnemy(const AActor* From, const FVector& Origin, float MaxDistance,
+		TFunctionRef<bool(const T&)> Filter = [](const T&) { return true; })
 	{
 		if (!From || !From->GetWorld())
 		{
@@ -35,7 +46,7 @@ namespace MobaQuery
 		for (TActorIterator<T> It(From->GetWorld()); It; ++It)
 		{
 			T* Candidate = *It;
-			if (!IsValidEnemy(From, Candidate))
+			if (!CanTarget(From, Candidate) || !Filter(*Candidate))
 			{
 				continue;
 			}
@@ -49,7 +60,7 @@ namespace MobaQuery
 		return Nearest;
 	}
 
-	/** Every living enemy of type T within Radius of Center. */
+	/** Every living enemy of type T within Radius of Center, also hidden ones: area damage doesn't need to see its victims. */
 	template <typename T = AActor>
 	TArray<T*> FindEnemiesInRadius(const AActor* From, const FVector& Center, float Radius)
 	{

@@ -1,9 +1,13 @@
 #include "Game/MobaGameMode.h"
+#include "Alleylock.h"
+#include "Audio/MusicSubsystem.h"
+#include "Audio/SfxSubsystem.h"
 #include "Characters/Hero.h"
 #include "Characters/Heroes/Assassin.h"
 #include "Characters/Heroes/Fighter.h"
 #include "Characters/Heroes/Mage.h"
 #include "Characters/Heroes/Tank.h"
+#include "Camera/TitleScene.h"
 #include "EngineUtils.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -19,6 +23,8 @@
 #include "Player/MobaPlayerController.h"
 #include "Player/MobaPlayerState.h"
 #include "Shop/InventoryComponent.h"
+#include "Shop/ItemCatalogue.h"
+#include "Structures/Core.h"
 #include "UI/MobaPrototypeHUD.h"
 
 AMobaGameMode::AMobaGameMode()
@@ -39,20 +45,24 @@ AMobaGameMode::AMobaGameMode()
 	HeroClasses.Add(EHeroClass::Mage, AMage::StaticClass());
 	HeroClasses.Add(EHeroClass::Assassin, AAssassin::StaticClass());
 
-	// The six items for sale. Each one adds a single stat.
-	ShopItems.Emplace_GetRef(TEXT("IronBlade"),   INVTEXT("Iron Blade"),    INVTEXT("+15 attack damage"),        350).Bonus.AttackDamage = 15.f;
-	ShopItems.Emplace_GetRef(TEXT("SparkTome"),   INVTEXT("Spark Tome"),    INVTEXT("+30 ability power"),        400).Bonus.AbilityPower = 30.f;
-	ShopItems.Emplace_GetRef(TEXT("VitalGem"),    INVTEXT("Vital Gem"),     INVTEXT("+180 max health"),          400).Bonus.MaxHealth    = 180.f;
-	ShopItems.Emplace_GetRef(TEXT("PlatedVest"),  INVTEXT("Plated Vest"),   INVTEXT("+20 armor"),                450).Bonus.Armor        = 20.f;
-	ShopItems.Emplace_GetRef(TEXT("QuickGlove"),  INVTEXT("Quick Glove"),   INVTEXT("+0.2 attacks / second"),    450).Bonus.AttackSpeed  = 0.2f;
-	ShopItems.Emplace_GetRef(TEXT("SwiftBoots"),  INVTEXT("Swift Boots"),   INVTEXT("+60 move speed"),           300).Bonus.MoveSpeed    = 60.f;
+	ShopItems = ItemCatalogue::Build();
 }
 
 void AMobaGameMode::BeginPlay()
 {
 	Super::BeginPlay();
 
+	if (UGameplayStatics::HasOption(OptionsString, TEXT("EnemyHero")))
+	{
+		SetBotHero(UGameplayStatics::ParseOption(OptionsString, TEXT("EnemyHero"))); // chosen before the restart
+	}
+
 	const UGameInstance* GameInstance = GetGameInstance();
+	if (UMusicSubsystem* Music = GameInstance ? GameInstance->GetSubsystem<UMusicSubsystem>() : nullptr)
+	{
+		Music->Play(); // still playing after PLAY AGAIN: then this does nothing
+	}
+
 	if (bSpawnSecondLocalPlayer && GameInstance && GameInstance->GetNumLocalPlayers() < 2)
 	{
 		// -1 = next free controller id. The screen splits automatically.
@@ -67,14 +77,108 @@ void AMobaGameMode::BeginPlay()
 	AMobaGameState* MobaGameState = GetGameState<AMobaGameState>();
 	if (bHeroSelect && MobaGameState)
 	{
-		MobaGameState->BeginHeroSelect();
+		if (bTitleScreen && !UGameplayStatics::HasOption(OptionsString, TEXT("SkipTitle")))
+		{
+			MobaGameState->BeginTitle();
+			TitleStartedAt = GetWorld()->GetTimeSeconds();
+			GetWorldTimerManager().SetTimerForNextTick(this, &AMobaGameMode::SetUpTitle);
+		}
+		else
+		{
+			MobaGameState->BeginHeroSelect();
+		}
 		// Next tick, so every player's hero has been spawned.
 		GetWorldTimerManager().SetTimerForNextTick(this, &AMobaGameMode::FreezeAllHeroes);
 	}
 	else
 	{
+		PickBotHero();
 		StartMatch();
 	}
+}
+
+// ---------------------------------------------------------------- Title screen
+
+bool AMobaGameMode::IsTitle() const
+{
+	const AMobaGameState* MobaGameState = GetGameState<AMobaGameState>();
+	return MobaGameState && MobaGameState->IsTitle();
+}
+
+void AMobaGameMode::SetUpTitle()
+{
+	if (!IsTitle())
+	{
+		return;
+	}
+	TitleScene = ATitleScene::Spawn(GetWorld());
+	if (!TitleScene)
+	{
+		return; // no cores in this level: the title is drawn over the heroes' own view
+	}
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (APlayerController* PC = It->Get())
+		{
+			PC->SetViewTarget(TitleScene);
+		}
+	}
+	for (TActorIterator<AHero> It(GetWorld()); It; ++It)
+	{
+		It->SetActorHiddenInGame(true); // the bot would stand right behind the core
+	}
+}
+
+void AMobaGameMode::PressPlay()
+{
+	if (!IsTitle() || GetWorldTimerManager().IsTimerActive(TitleEnterTimer))
+	{
+		return;
+	}
+	if (TitleScene)
+	{
+		TitleScene->Enter(TitleEnterDuration);
+	}
+	USfxSubsystem::Play(this, ESfx::TitleEnter);
+	GetWorldTimerManager().SetTimer(TitleEnterTimer, this, &AMobaGameMode::FinishTitle, FMath::Max(TitleEnterDuration, 0.8f), false);
+}
+
+void AMobaGameMode::FinishTitle()
+{
+	GetWorldTimerManager().ClearTimer(TitleEnterTimer);
+	if (AMobaGameState* MobaGameState = GetGameState<AMobaGameState>(); MobaGameState && MobaGameState->IsTitle())
+	{
+		MobaGameState->BeginHeroSelect();
+	}
+	for (TActorIterator<AHero> It(GetWorld()); It; ++It)
+	{
+		It->SetActorHiddenInGame(false);
+	}
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (APlayerController* PC = It->Get(); PC && PC->GetPawn())
+		{
+			PC->SetViewTarget(PC->GetPawn());
+		}
+	}
+	if (TitleScene)
+	{
+		TitleScene->Destroy();
+		TitleScene = nullptr;
+	}
+}
+
+bool AMobaGameMode::GetTitleState(float& OutAge, float& OutPressAge, float& OutFlash) const
+{
+	if (!IsTitle())
+	{
+		return false;
+	}
+	OutAge = GetWorld()->GetTimeSeconds() - TitleStartedAt;
+	const FTimerManager& Timers = GetWorldTimerManager();
+	OutPressAge = Timers.IsTimerActive(TitleEnterTimer) ? Timers.GetTimerElapsed(TitleEnterTimer) : -1.f;
+	OutFlash = TitleScene ? TitleScene->GetFlash() : 0.f;
+	return true;
 }
 
 // ---------------------------------------------------------------- Hero select
@@ -135,8 +239,22 @@ void AMobaGameMode::LockInHero(AMobaPlayerController* Player, EHeroClass HeroCla
 	StartMatchIfAllLockedIn();
 }
 
+bool AMobaGameMode::GetMatchIntroAge(float& OutAge) const
+{
+	if (!GetWorldTimerManager().IsTimerActive(MatchIntroTimer))
+	{
+		return false;
+	}
+	OutAge = GetWorldTimerManager().GetTimerElapsed(MatchIntroTimer);
+	return true;
+}
+
 void AMobaGameMode::StartMatchIfAllLockedIn()
 {
+	if (GetWorldTimerManager().IsTimerActive(MatchIntroTimer))
+	{
+		return; // already on its way
+	}
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		const AMobaPlayerController* PC = Cast<AMobaPlayerController>(It->Get());
@@ -145,7 +263,16 @@ void AMobaGameMode::StartMatchIfAllLockedIn()
 			return;
 		}
 	}
-	StartMatch();
+
+	// Still hero select while the logo plays: everyone stays frozen and no clock runs yet.
+	if (MatchIntroDuration > 0.f)
+	{
+		GetWorldTimerManager().SetTimer(MatchIntroTimer, this, &AMobaGameMode::StartCountdown, MatchIntroDuration, false);
+	}
+	else
+	{
+		StartCountdown();
+	}
 }
 
 bool AMobaGameMode::IsSplitScreen() const
@@ -161,11 +288,13 @@ void AMobaGameMode::SetSplitScreen(bool bEnable)
 
 void AMobaGameMode::ApplySplitScreen(bool bEnable)
 {
-	if (!IsHeroSelect() || bEnable == IsSplitScreen())
+	// Too late to add or remove a player once the logo plays.
+	if (!IsHeroSelect() || GetWorldTimerManager().IsTimerActive(MatchIntroTimer) || bEnable == IsSplitScreen())
 	{
 		return;
 	}
 
+	USfxSubsystem::Play(this, ESfx::UiToggle);
 	if (bEnable)
 	{
 		// The bot leaves, Player 2 takes its place.
@@ -201,20 +330,88 @@ void AMobaGameMode::ApplySplitScreen(bool bEnable)
 	StartMatchIfAllLockedIn(); // Player 1 may have been waiting for a Player 2 who just left
 }
 
+void AMobaGameMode::StartCountdown()
+{
+	AMobaGameState* MobaGameState = GetGameState<AMobaGameState>();
+	if (!MobaGameState || !MobaGameState->IsHeroSelect())
+	{
+		return;
+	}
+	PickBotHero(); // now, so nobody changes in front of the players when the match starts
+	if (CountdownSeconds <= 0)
+	{
+		StartMatch();
+		return;
+	}
+	MobaGameState->BeginCountdown();
+	FreezeAllHeroes();
+	GetWorldTimerManager().SetTimer(CountdownTimer, this, &AMobaGameMode::StartMatch, CountdownDelay + CountdownSeconds, false);
+}
+
+void AMobaGameMode::PickBotHero()
+{
+	// The bot chooses last, so it isn't decided before the players.
+	for (TActorIterator<AHeroBotController> It(GetWorld()); It; ++It)
+	{
+		const AHero* Picked = SwapHero(*It, bBotPicksRandomHero ? static_cast<EHeroClass>(FMath::RandRange(0, 3)) : BotHeroClass);
+		UE_LOG(LogAlleylock, Log, TEXT("Bot: plays %s"), *GetNameSafe(Picked));
+	}
+}
+
+bool AMobaGameMode::SetBotHero(const FString& HeroName)
+{
+	const bool bRandom = HeroName.Equals(TEXT("Random"), ESearchCase::IgnoreCase);
+	if (!bRandom && !FindHeroByName(HeroName, BotHeroClass))
+	{
+		return false;
+	}
+	bBotPicksRandomHero = bRandom;
+	BotHeroOption = HeroName;
+
+	// Hero select: PickBotHero() does it when the match starts.
+	const AMobaGameState* MobaGameState = GetGameState<AMobaGameState>();
+	if (MobaGameState && (MobaGameState->IsCountdown() || MobaGameState->IsMatchInProgress()))
+	{
+		PickBotHero();
+	}
+	return true;
+}
+
+bool AMobaGameMode::FindHeroByName(const FString& HeroName, EHeroClass& OutHero)
+{
+	const UEnum* HeroEnum = StaticEnum<EHeroClass>();
+	for (int32 Index = 0; Index < HeroEnum->NumEnums() - 1; ++Index) // last entry is the hidden _MAX
+	{
+		if (HeroEnum->GetNameStringByIndex(Index).Equals(HeroName, ESearchCase::IgnoreCase))
+		{
+			OutHero = static_cast<EHeroClass>(HeroEnum->GetValueByIndex(Index));
+			return true;
+		}
+	}
+	return false;
+}
+
+bool AMobaGameMode::GetCountdownTime(float& OutTime) const
+{
+	const AMobaGameState* MobaGameState = GetGameState<AMobaGameState>();
+	if (!MobaGameState)
+	{
+		return false;
+	}
+	if (MobaGameState->IsCountdown())
+	{
+		OutTime = -FMath::Max(GetWorldTimerManager().GetTimerRemaining(CountdownTimer), 0.001f);
+		return true;
+	}
+	OutTime = MobaGameState->GetMatchTime();
+	return CountdownSeconds > 0 && MobaGameState->IsMatchInProgress();
+}
+
 void AMobaGameMode::StartMatch()
 {
 	if (AMobaGameState* MobaGameState = GetGameState<AMobaGameState>())
 	{
 		MobaGameState->StartMatch();
-	}
-
-	// The bot chooses now, so it isn't decided before the players.
-	if (bBotPicksRandomHero)
-	{
-		for (TActorIterator<AHeroBotController> It(GetWorld()); It; ++It)
-		{
-			SwapHero(*It, static_cast<EHeroClass>(FMath::RandRange(0, 3)));
-		}
 	}
 
 	for (TActorIterator<AHero> It(GetWorld()); It; ++It)
@@ -229,11 +426,6 @@ void AMobaGameMode::StartMatch()
 
 	const float HealTickSeconds = 0.25f;
 	GetWorldTimerManager().SetTimer(BaseHealTimer, this, &AMobaGameMode::HealHeroesInBase, HealTickSeconds, true);
-
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor::Green, TEXT("Match started!"));
-	}
 }
 
 void AMobaGameMode::SpawnBotOpponent()
@@ -350,7 +542,22 @@ AActor* AMobaGameMode::FindPlayerStartForTeam(ETeam Team) const
 
 float AMobaGameMode::GetRespawnDelay(const AHero* Hero) const
 {
-	return Hero ? BaseRespawnTime + RespawnTimePerLevel * Hero->GetLevel() : BaseRespawnTime;
+	// The death it is waiting for is already counted.
+	const AMobaPlayerState* PlayerState = Hero ? Hero->GetPlayerState<AMobaPlayerState>() : nullptr;
+	const int32 EarlierDeaths = PlayerState ? FMath::Max(0, PlayerState->GetDeaths() - 1) : 0;
+	return FMath::Min(MinRespawnTime + RespawnTimePerDeath * EarlierDeaths, MaxRespawnTime);
+}
+
+bool AMobaGameMode::GetRespawnProgress(const AHero* Hero, float& OutRemaining, float& OutTotal) const
+{
+	const FTimerHandle* Handle = RespawnTimers.Find(Hero);
+	if (!Handle || !GetWorldTimerManager().IsTimerActive(*Handle))
+	{
+		return false;
+	}
+	OutRemaining = GetWorldTimerManager().GetTimerRemaining(*Handle);
+	OutTotal = GetWorldTimerManager().GetTimerRate(*Handle);
+	return true;
 }
 
 void AMobaGameMode::OnUnitKilled(AMobaCharacter* Victim, AActor* Killer)
@@ -401,16 +608,18 @@ void AMobaGameMode::OnUnitKilled(AMobaCharacter* Victim, AActor* Killer)
 		if (GEngine)
 		{
 			GEngine->AddOnScreenDebugMessage(-1, 4.f, FColor::Red,
-				FString::Printf(TEXT("%s was killed by %s - respawn in %.0fs"),
+				FString::Printf(TEXT("%s was killed by %s - respawn in %.1fs"),
 					*VictimHero->GetName(), *GetNameSafe(Killer), GetRespawnDelay(VictimHero)));
 		}
+		// With one person at the screen it is their loss or their kill. In split-screen it is always both.
+		USfxSubsystem::Play(this, VictimHero->IsPlayerControlled() && !IsSplitScreen() ? ESfx::PlayerDeath : ESfx::HeroSlain);
 		StartRespawnTimer(VictimHero);
 	}
 }
 
 void AMobaGameMode::StartRespawnTimer(AHero* Hero)
 {
-	FTimerHandle Handle;
+	FTimerHandle& Handle = RespawnTimers.FindOrAdd(Hero);
 	GetWorldTimerManager().SetTimer(Handle,
 		FTimerDelegate::CreateUObject(this, &AMobaGameMode::RespawnHero, TWeakObjectPtr<AHero>(Hero)),
 		GetRespawnDelay(Hero), false);
@@ -418,6 +627,7 @@ void AMobaGameMode::StartRespawnTimer(AHero* Hero)
 
 void AMobaGameMode::RespawnHero(TWeakObjectPtr<AHero> WeakHero)
 {
+	RespawnTimers.Remove(WeakHero);
 	AHero* Hero = WeakHero.Get();
 	if (!Hero || IsMatchOver())
 	{
@@ -484,7 +694,7 @@ AHero* AMobaGameMode::SwapHero(AController* Player, EHeroClass NewClass)
 	}
 	NewHero->RestoreMana(NewHero->GetStats().MaxMana); // start full after the level-up raised max mana
 	Player->Possess(NewHero); // the controller re-applies controls and item stats on possess
-	if (IsHeroSelect())
+	if (!IsMatchInProgress())
 	{
 		SetHeroFrozen(NewHero, true);
 	}
@@ -517,7 +727,13 @@ void AMobaGameMode::EndMatch(ETeam WinningTeam)
 		return;
 	}
 
+	if (MobaGameState->IsTitle())
+	{
+		FinishTitle(); // WinMatch can be typed on the title screen
+	}
 	MobaGameState->EndMatch(WinningTeam, RestartDelay);
+	GetWorldTimerManager().ClearTimer(CountdownTimer);
+	GetWorldTimerManager().ClearTimer(MatchIntroTimer); // WinMatch can be typed while the logo plays
 	GetWorldTimerManager().ClearTimer(PassiveGoldTimer);
 
 	// Freeze every player and their hero.
@@ -544,7 +760,9 @@ bool AMobaGameMode::IsMatchOver() const
 void AMobaGameMode::RestartMatch()
 {
 	// Reopening the level resets everything (heroes, gold, items, the map).
-	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)));
+	// SkipTitle: another match starts at hero select, not at the title screen.
+	const FString Options = BotHeroOption.IsEmpty() ? TEXT("SkipTitle") : TEXT("SkipTitle?EnemyHero=") + BotHeroOption;
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this)), true, Options);
 }
 
 // ---------------------------------------------------------------- Shop
@@ -578,52 +796,62 @@ int32 AMobaGameMode::FindShopItemIndex(FName ItemId) const
 	return ShopItems.IndexOfByPredicate([ItemId](const FShopItem& Item) { return Item.Id == ItemId; });
 }
 
+const ACore* AMobaGameMode::FindCore(ETeam Team) const
+{
+	for (TActorIterator<ACore> It(GetWorld()); It; ++It)
+	{
+		if (It->GetTeam() == Team)
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
 bool AMobaGameMode::CanUseShop(const AHero* Hero) const
 {
-	if (!Hero)
+	if (!Hero || !Hero->IsAlive() || !IsMatchInProgress())
 	{
 		return false;
 	}
-	return !Hero->IsAlive() || IsInOwnBase(Hero); // dead players can always shop
+	const ACore* FinalTower = FindCore(Hero->GetTeam());
+	return FinalTower ? FinalTower->IsInsideRangeRing(Hero) : IsInOwnBase(Hero);
+}
+
+EShopResult AMobaGameMode::CheckShopAction(const AMobaPlayerState* Player, int32 ItemIndex) const
+{
+	if (!Player || !ShopItems.IsValidIndex(ItemIndex))
+	{
+		return EShopResult::InvalidItem;
+	}
+	return CanUseShop(Player->GetHero()) ? EShopResult::Success : EShopResult::NotInShopRange;
 }
 
 EShopResult AMobaGameMode::TryBuyItem(AMobaPlayerState* Buyer, int32 ItemIndex)
 {
-	if (!Buyer || !ShopItems.IsValidIndex(ItemIndex))
+	if (const EShopResult Check = CheckShopAction(Buyer, ItemIndex); Check != EShopResult::Success)
 	{
-		return EShopResult::InvalidItem;
+		return Check;
 	}
-	if (!CanUseShop(Buyer->GetHero()))
-	{
-		return EShopResult::NotInShopRange;
-	}
-
-	UInventoryComponent* Inventory = Buyer->GetInventory();
-	if (Inventory->IsFull())
-	{
-		return EShopResult::InventoryFull;
-	}
-
 	const FShopItem& Item = ShopItems[ItemIndex];
+	if (Buyer->GetInventory()->OwnsItem(Item.Id))
+	{
+		return EShopResult::AlreadyOwned;
+	}
 	if (!Buyer->SpendGold(Item.Cost))
 	{
 		return EShopResult::NotEnoughGold;
 	}
-	Inventory->AddItem(Item); // the player state hears this and updates the hero's stats
+	Buyer->GetInventory()->AddItem(Item); // the player state hears this and updates the hero's stats
 	return EShopResult::Success;
 }
 
 EShopResult AMobaGameMode::TrySellItem(AMobaPlayerState* Seller, int32 ItemIndex)
 {
-	if (!Seller || !ShopItems.IsValidIndex(ItemIndex))
+	if (const EShopResult Check = CheckShopAction(Seller, ItemIndex); Check != EShopResult::Success)
 	{
-		return EShopResult::InvalidItem;
+		return Check;
 	}
-	if (!CanUseShop(Seller->GetHero()))
-	{
-		return EShopResult::NotInShopRange;
-	}
-
 	FShopItem Sold;
 	if (!Seller->GetInventory()->RemoveItem(ShopItems[ItemIndex].Id, Sold))
 	{
@@ -631,6 +859,28 @@ EShopResult AMobaGameMode::TrySellItem(AMobaPlayerState* Seller, int32 ItemIndex
 	}
 	Seller->AddGold(GetSellPrice(Sold));
 	return EShopResult::Success;
+}
+
+EShopResult AMobaGameMode::TryEquipItem(AMobaPlayerState* Player, int32 ItemIndex)
+{
+	if (const EShopResult Check = CheckShopAction(Player, ItemIndex); Check != EShopResult::Success)
+	{
+		return Check;
+	}
+	if (Player->GetInventory()->EquipItem(ShopItems[ItemIndex].Id))
+	{
+		return EShopResult::Success;
+	}
+	return Player->GetInventory()->OwnsItem(ShopItems[ItemIndex].Id) ? EShopResult::LoadoutFull : EShopResult::NotOwned;
+}
+
+EShopResult AMobaGameMode::TryUnequipItem(AMobaPlayerState* Player, int32 ItemIndex)
+{
+	if (const EShopResult Check = CheckShopAction(Player, ItemIndex); Check != EShopResult::Success)
+	{
+		return Check;
+	}
+	return Player->GetInventory()->UnequipItem(ShopItems[ItemIndex].Id) ? EShopResult::Success : EShopResult::NotOwned;
 }
 
 int32 AMobaGameMode::GetSellPrice(const FShopItem& Item) const

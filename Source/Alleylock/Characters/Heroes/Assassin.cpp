@@ -1,5 +1,6 @@
 #include "Characters/Heroes/Assassin.h"
 #include "Abilities/DashAbility.h"
+#include "Abilities/HellrendAbility.h"
 #include "Abilities/StatusAbility.h"
 #include "Combat/HealthComponent.h"
 
@@ -18,6 +19,10 @@ AAssassin::AAssassin()
 	BaseStats.AttackRange  = 175.f;
 	BaseStats.MoveSpeed    = 540.f;
 
+	bScaleSwingWithAttackSpeed = true;
+	SwingSound = ESfx::SwingBlade;
+	HitSound = ESfx::HitBlade;
+
 	// Added per level.
 	GrowthPerLevel.MaxHealth    = 105.f;
 	GrowthPerLevel.MaxMana      = 35.f;
@@ -35,6 +40,10 @@ AAssassin::AAssassin()
 	Strike->ArrivalRadius = 180.f;
 	Strike->BaseDamage = 60.f;
 	Strike->AttackDamageRatio = 0.9f;
+	Strike->ArrivalHitDelay = 0.08f; // the blade comes down in AM_Assassin_Q_Strike
+	Strike->ArrivalLockDuration = 0.25f;
+	Strike->CastSound = ESfx::ShadowDash;
+	Strike->ImpactSound = ESfx::ShadowHit;
 
 	// W: Venom
 	UStatusAbility* Venom = AddAbility<UStatusAbility>(TEXT("Venom"));
@@ -45,6 +54,10 @@ AAssassin::AAssassin()
 	Venom->bTargetSelf = false;
 	Venom->BaseDamage = 30.f;
 	Venom->AttackDamageRatio = 0.5f;
+	Venom->CastSound = ESfx::VenomFlip;
+	Venom->ImpactSound = ESfx::VenomHit;
+	Venom->HitDelay = 0.18f;         // the rising slash in AM_Assassin_W_Flip
+	Venom->CastLockDuration = 0.55f; // until she lands from the backflip
 	Venom->Status = FStatusEffect(EStatusType::DamageOverTime, 30.f, 4.f);
 
 	// E: Smoke Veil
@@ -53,18 +66,23 @@ AAssassin::AAssassin()
 	Smoke->Cooldown = 12.f;
 	Smoke->ManaCost = 40.f;
 	Smoke->bTargetSelf = true;
+	Smoke->ImpactSound = ESfx::SmokeBurst;
+	Smoke->HitDelay = 0.2f; // the smoke bomb hits the ground in AM_Assassin_E_Smoke
 	Smoke->Status = FStatusEffect(EStatusType::SpeedBuff, 0.4f, 2.5f);
 
-	// R (ultimate): Death Mark
-	UStatusAbility* Mark = AddUltimate<UStatusAbility>(TEXT("DeathMark"));
-	Mark->AbilityName = FText::FromString(TEXT("Death Mark"));
-	Mark->Cooldown = 45.f;
-	Mark->ManaCost = 90.f;
-	Mark->Range = 450.f;
-	Mark->bTargetSelf = false;
-	Mark->BaseDamage = 150.f;
-	Mark->AttackDamageRatio = 1.2f;
-	Mark->Status = FStatusEffect(EStatusType::DamageOverTime, 50.f, 5.f);
+	// R (ultimate): Hellrend
+	UHellrendAbility* Hellrend = AddUltimate<UHellrendAbility>(TEXT("Hellrend"));
+	Hellrend->AbilityName = FText::FromString(TEXT("Hellrend"));
+	Hellrend->Cooldown = 45.f;
+	Hellrend->ManaCost = 90.f;
+	Hellrend->EffectColour = FLinearColor(0.08f, 1.f, 0.12f); // her poison green
+	Hellrend->BaseDamage = 220.f;
+	Hellrend->AttackDamageRatio = 1.4f;
+	Hellrend->CastSound = ESfx::HellrendCharge;
+	Hellrend->bStopCastSoundOnDeath = true;
+	Hellrend->ImpactSound = ESfx::HellrendErupt;
+	Hellrend->bApplyStatus = true;
+	Hellrend->Status = FStatusEffect(EStatusType::DamageOverTime, 50.f, 4.f);
 }
 
 float AAssassin::ModifyOutgoingDamage(float Amount, AActor* Target, EDamageKind Kind)

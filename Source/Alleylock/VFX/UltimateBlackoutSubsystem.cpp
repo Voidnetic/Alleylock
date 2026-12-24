@@ -46,6 +46,16 @@ float UUltimateBlackoutSubsystem::GetDuration(EHeroClass HeroClass) const
 	}
 }
 
+float UUltimateBlackoutSubsystem::GetZoomAmount(EHeroClass HeroClass) const
+{
+	switch (HeroClass)
+	{
+	case EHeroClass::Tank:     return TankZoomAmount;
+	case EHeroClass::Assassin: return AssassinZoomAmount;
+	default:                   return ZoomAmount;
+	}
+}
+
 bool UUltimateBlackoutSubsystem::IsMatchOver() const
 {
 	const UWorld* World = GetWorld();
@@ -75,6 +85,17 @@ void UUltimateBlackoutSubsystem::OnUltimateCast(const AHero& Hero)
 	Blackout->TimeLeft = Duration;
 }
 
+void UUltimateBlackoutSubsystem::ShakeCamera(const AHero& Hero, float Strength, float Seconds)
+{
+	FBlackout* Blackout = Blackouts.FindByPredicate([&Hero](const FBlackout& Other) { return Other.Hero.Get() == &Hero; });
+	if (Blackout && Seconds > 0.f && Strength > Blackout->GetShake())
+	{
+		Blackout->ShakeStrength = Strength;
+		Blackout->ShakeDuration = Seconds;
+		Blackout->ShakeLeft = Seconds;
+	}
+}
+
 void UUltimateBlackoutSubsystem::Tick(float DeltaTime)
 {
 	if (Blackouts.IsEmpty())
@@ -95,11 +116,15 @@ void UUltimateBlackoutSubsystem::Tick(float DeltaTime)
 		const bool bDark = Blackout.TimeLeft > 0.f;
 		const float FadeTime = FMath::Max(0.01f, bDark ? FadeInTime : FadeOutTime);
 		Blackout.Fade = FMath::Clamp(Blackout.Fade + (bDark ? DeltaTime : -DeltaTime) / FadeTime, 0.f, 1.f);
+
+		const float ZoomTime = FMath::Max(0.01f, bDark ? ZoomInTime : ZoomOutTime);
+		Blackout.Zoom = FMath::Clamp(Blackout.Zoom + (bDark ? DeltaTime : -DeltaTime) / ZoomTime, 0.f, 1.f);
 		Blackout.TimeLeft -= DeltaTime;
+		Blackout.ShakeLeft = FMath::Max(0.f, Blackout.ShakeLeft - DeltaTime);
 	}
 
 	Blackouts.RemoveAll([](const FBlackout& Blackout)
-		{ return !Blackout.Player.IsValid() || (Blackout.TimeLeft <= 0.f && Blackout.Fade <= 0.f); });
+		{ return !Blackout.Player.IsValid() || (!Blackout.IsDark() && Blackout.Zoom <= 0.f); });
 }
 
 float UUltimateBlackoutSubsystem::GetAmount(const APlayerController* Player) const
@@ -110,7 +135,44 @@ float UUltimateBlackoutSubsystem::GetAmount(const APlayerController* Player) con
 
 bool UUltimateBlackoutSubsystem::ShouldHideUI(const APlayerController* Player) const
 {
-	return Blackouts.ContainsByPredicate([Player](const FBlackout& Other) { return Other.Player.Get() == Player; }) && !IsMatchOver();
+	return Blackouts.ContainsByPredicate([Player](const FBlackout& Other) { return Other.Player.Get() == Player && Other.IsDark(); }) && !IsMatchOver();
+}
+
+FVector UUltimateBlackoutSubsystem::GetZoomedLocation(const APlayerController* Player, const FVector& ViewLocation, const FRotator& ViewRotation) const
+{
+	const FBlackout* Blackout = Blackouts.FindByPredicate([Player](const FBlackout& Other) { return Other.Player.Get() == Player; });
+	const AHero* Hero = Blackout ? Blackout->Hero.Get() : nullptr;
+	if (!Hero)
+	{
+		return ViewLocation;
+	}
+
+	const FVector Forward = ViewRotation.Vector();
+	const FVector Focus = Hero->GetActorLocation();
+	const float Distance = FVector::DotProduct(Focus - ViewLocation, Forward);
+	if (Distance <= 0.f)
+	{
+		return ViewLocation; // the hero is behind the camera, nothing to zoom in on
+	}
+
+	// Same view angle, but looking straight at the hero from closer by (or further away for the Tank and the Assassin).
+	const float Closer = GetZoomAmount(Hero->GetHeroClass());
+	const FVector CloseUp = Focus - Forward * Distance * (1.f - FMath::Clamp(Closer, -1.f, 0.6f));
+
+	// Smoother step: speed and acceleration are both 0 at the start and the end, so no jolt.
+	const float T = Blackout->Zoom;
+	const float Alpha = T * T * T * (T * (T * 6.f - 15.f) + 10.f);
+	FVector Location = FMath::Lerp(ViewLocation, CloseUp, Alpha);
+
+	// Shake up/down and sideways on the screen, never toward or away from the hero.
+	if (const float Shake = Blackout->GetShake(); Shake > 0.f)
+	{
+		const FRotationMatrix View(ViewRotation);
+		const double Time = GetWorld()->GetTimeSeconds();
+		Location += View.GetUnitAxis(EAxis::Z) * Shake * FMath::Sin(Time * 95.0)
+			+ View.GetUnitAxis(EAxis::Y) * Shake * 0.6 * FMath::Sin(Time * 71.0);
+	}
+	return Location;
 }
 
 void UUltimateBlackoutSubsystem::AddModifiersToPlayers()

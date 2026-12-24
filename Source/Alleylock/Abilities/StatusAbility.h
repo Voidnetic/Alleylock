@@ -24,6 +24,13 @@ public:
 	bool bTargetSelf = true;
 
 	/**
+	 * Seconds from the cast until the hit (or the buff) lands, to line it up with the blade in the montage.
+	 * If the hero dies or gets stunned before that, it never lands. 0 = right away.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Status", meta = (ClampMin = "0"))
+	float HitDelay = 0.f;
+
+	/**
 	 * Shown on the enemy this hits for as long as Status lasts, following it
 	 * (e.g. a mark over its head). Only the caster's team sees it. Leave empty for none.
 	 */
@@ -49,6 +56,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Effects")
 	bool bEffectsInMontage = false;
 
+	/** See UAbility::ChooseBotAim. */
+	virtual bool ChooseBotAim(const FBotCast& Cast, FVector& OutAim) const override;
+
 	/** Self-buffs: a ring around the hero, or the cloud it leaves. Otherwise the range and the enemy it will hit. */
 	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const override;
 
@@ -59,6 +69,9 @@ protected:
 	virtual bool Activate(const FVector& AimTarget) override;
 
 private:
+	/** The hit itself, HitDelay after the cast: damage, status, mark and impact effect on Target, or the buff on yourself (Target = the hero). */
+	void Land(TWeakObjectPtr<AMobaCharacter> Target);
+
 	/** The enemy a cast at AimTarget would hit, or null. Used by the cast and the preview, so they always agree. */
 	AMobaCharacter* FindTarget(const FVector& AimTarget) const;
 

@@ -11,6 +11,7 @@
  *   Q        Shadow Strike - dash that hits enemies where it lands
  *   W        Venom         - poison the nearest enemy in melee range
  *   E        Smoke Veil    - 40% move speed boost on self
+ *   R        Hellrend      - charges, then a long thin wall of fire that burns whoever touches it
  */
 UCLASS()
 class ALLEYLOCK_API AAssassin : public AHero

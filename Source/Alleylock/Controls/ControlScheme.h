@@ -55,6 +55,9 @@ public:
 	/** Whether the HUD should draw a crosshair in the middle of the screen. */
 	virtual bool WantsCrosshair() const { return false; }
 
+	/** The mouse is over an enemy that can be attacked right now: the cursor turns red. */
+	virtual bool IsCursorOnEnemy() const { return false; }
+
 protected:
 	/** Subclass adds its own actions and maps keys to them (plus to the shared actions below). */
 	virtual void CreateMappings() PURE_VIRTUAL(UControlScheme::CreateMappings, );

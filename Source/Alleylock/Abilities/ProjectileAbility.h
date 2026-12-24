@@ -30,6 +30,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Projectile", meta = (ClampMin = "0", ClampMax = "1"))
 	float ReleasePoint = 0.f;
 
+	/** The moment the projectile leaves (the cast sound is the charge before it). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Sounds")
+	ESfx ReleaseSound = ESfx::None;
+
+	/** See UAbility::ChooseBotAim. */
+	virtual bool ChooseBotAim(const FBotCast& Cast, FVector& OutAim) const override;
+
 	/** The lane the projectile sweeps: as wide as the projectile and always its full flight. */
 	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const override;
 

@@ -5,50 +5,103 @@ UInventoryComponent::UInventoryComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
+void UInventoryComponent::OnRegister()
+{
+	Super::OnRegister();
+	Slots.SetNum(FMath::Max(1, MaxSlots));
+}
+
+int32 UInventoryComponent::FindSlot(FName ItemId) const
+{
+	return ItemId.IsNone() ? INDEX_NONE : Slots.IndexOfByPredicate([ItemId](const FShopItem& Item) { return Item.Id == ItemId; });
+}
+
+int32 UInventoryComponent::FindFreeSlot() const
+{
+	return Slots.IndexOfByPredicate([](const FShopItem& Item) { return Item.IsEmpty(); });
+}
+
+int32 UInventoryComponent::FindStored(FName ItemId) const
+{
+	return Stored.IndexOfByPredicate([ItemId](const FShopItem& Item) { return Item.Id == ItemId; });
+}
+
+bool UInventoryComponent::OwnsItem(FName ItemId) const
+{
+	return IsEquipped(ItemId) || FindStored(ItemId) != INDEX_NONE;
+}
+
 bool UInventoryComponent::AddItem(const FShopItem& Item)
 {
-	if (IsFull())
+	if (Item.IsEmpty() || OwnsItem(Item.Id))
 	{
 		return false;
 	}
-	Items.Add(Item);
+	if (const int32 Free = FindFreeSlot(); Free != INDEX_NONE)
+	{
+		Slots[Free] = Item;
+	}
+	else
+	{
+		Stored.Add(Item);
+	}
 	OnInventoryChanged.Broadcast();
 	return true;
 }
 
 bool UInventoryComponent::RemoveItem(FName ItemId, FShopItem& OutRemoved)
 {
-	// Remove the most recently bought copy.
-	const int32 Index = Items.FindLastByPredicate([ItemId](const FShopItem& Item) { return Item.Id == ItemId; });
-	if (Index == INDEX_NONE)
+	if (const int32 Slot = FindSlot(ItemId); Slot != INDEX_NONE)
+	{
+		OutRemoved = Slots[Slot];
+		Slots[Slot] = FShopItem();
+	}
+	else if (const int32 Index = FindStored(ItemId); Index != INDEX_NONE)
+	{
+		OutRemoved = Stored[Index];
+		Stored.RemoveAt(Index);
+	}
+	else
 	{
 		return false;
 	}
-	OutRemoved = Items[Index];
-	Items.RemoveAt(Index);
 	OnInventoryChanged.Broadcast();
 	return true;
 }
 
-int32 UInventoryComponent::CountOf(FName ItemId) const
+bool UInventoryComponent::EquipItem(FName ItemId)
 {
-	int32 Count = 0;
-	for (const FShopItem& Item : Items)
+	const int32 Index = FindStored(ItemId);
+	const int32 Free = FindFreeSlot();
+	if (Index == INDEX_NONE || Free == INDEX_NONE)
 	{
-		if (Item.Id == ItemId)
-		{
-			++Count;
-		}
+		return false;
 	}
-	return Count;
+	Slots[Free] = Stored[Index];
+	Stored.RemoveAt(Index);
+	OnInventoryChanged.Broadcast();
+	return true;
+}
+
+bool UInventoryComponent::UnequipItem(FName ItemId)
+{
+	const int32 Slot = FindSlot(ItemId);
+	if (Slot == INDEX_NONE)
+	{
+		return false;
+	}
+	Stored.Add(Slots[Slot]);
+	Slots[Slot] = FShopItem();
+	OnInventoryChanged.Broadcast();
+	return true;
 }
 
 FStatBlock UInventoryComponent::GetTotalBonus() const
 {
 	FStatBlock Total;
-	for (const FShopItem& Item : Items)
+	for (const FShopItem& Item : Slots)
 	{
-		Total += Item.Bonus; // operator overloading
+		Total += Item.Bonus; // operator overloading; an empty slot adds nothing
 	}
 	return Total;
 }

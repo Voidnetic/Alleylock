@@ -1,4 +1,6 @@
 #include "Abilities/ProjectileAbility.h"
+#include "Abilities/BotCast.h"
+#include "Audio/SfxSubsystem.h"
 #include "Characters/Hero.h"
 #include "Combat/Projectile.h"
 #include "Animation/AnimMontage.h"
@@ -99,6 +101,8 @@ bool UProjectileAbility::LaunchProjectile(FVector Direction)
 	Params.Kind = EDamageKind::Ability;
 	Params.bApplyStatus = bApplyStatus;
 	Params.Status = GetScaledStatus();
+	Params.HitSound = ImpactSound;
+	USfxSubsystem::Play(Hero, ReleaseSound, SpawnLocation);
 	Projectile->Launch(Params);
 	return true;
 }
@@ -115,4 +119,21 @@ FAbilityAimPreview UProjectileAbility::GetAimPreview(const FVector& AimTarget) c
 		Preview.PathEnd = Hero->GetActorLocation() + GetAimDirection(AimTarget) * (GetLaunchOffset() + Range);
 	}
 	return Preview;
+}
+
+bool UProjectileAbility::ChooseBotAim(const FBotCast& Cast, FVector& OutAim) const
+{
+	if (!Super::ChooseBotAim(Cast, OutAim))
+	{
+		return false;
+	}
+	if (Cast.Intent == EBotIntent::Farm && bApplyStatus)
+	{
+		return false; // the Tank's stun is for heroes
+	}
+	// Aim where the target will be when the shot gets there, unless a minion would catch it.
+	const FVector From = GetOwnerHero()->GetActorLocation();
+	const float Flight = GetReleaseDelay() + FVector::Dist2D(From, OutAim) / FMath::Max(1.f, ProjectileSpeed);
+	OutAim = FBotCast::Predict(*Cast.Target, Flight);
+	return !Cast.IsWayBlocked(From, OutAim, /*HalfWidth=*/40.f);
 }

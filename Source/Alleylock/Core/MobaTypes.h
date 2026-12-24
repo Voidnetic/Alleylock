@@ -3,13 +3,14 @@
 #include "CoreMinimal.h"
 #include "MobaTypes.generated.h"
 
-/** Which side an actor fights for. Neutral = belongs to nobody (props, test dummies). */
+/** Which side an actor fights for. Neutral = belongs to nobody (props, test dummies). Camp = the neutral minion camps, hostile to Blue and Red. */
 UENUM(BlueprintType)
 enum class ETeam : uint8
 {
 	Neutral,
 	Blue,
-	Red
+	Red,
+	Camp
 };
 
 /** The four core hero classes (Marksman is a stretch goal). */
@@ -65,13 +66,13 @@ struct FStatusEffect
 		: Type(InType), Magnitude(InMagnitude), Duration(InDuration) {}
 };
 
-/** True if A and B are on opposite, non-neutral teams. */
+/** True if A and B are on different, non-neutral teams. Camp minions are everyone's enemy except each other's. */
 inline bool AreEnemyTeams(ETeam A, ETeam B)
 {
 	return A != ETeam::Neutral && B != ETeam::Neutral && A != B;
 }
 
-/** Blue <-> Red. Neutral stays Neutral. */
+/** Blue <-> Red. Neutral and Camp have no opposing team: Neutral. */
 inline ETeam GetOpposingTeam(ETeam Team)
 {
 	switch (Team)

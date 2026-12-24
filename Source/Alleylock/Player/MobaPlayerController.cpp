@@ -1,6 +1,7 @@
 #include "Player/MobaPlayerController.h"
 #include "Abilities/Ability.h"
 #include "Alleylock.h"
+#include "Audio/SfxSubsystem.h"
 #include "Characters/Hero.h"
 #include "Combat/HealthComponent.h"
 #include "Controls/ControlScheme.h"
@@ -17,6 +18,8 @@
 #include "Player/HeroBotController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Player/MobaPlayerState.h"
+#include "Shop/InventoryComponent.h"
+#include "Structures/Tower.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputAction.h"
@@ -35,12 +38,18 @@ void AMobaPlayerController::SetupInputComponent()
 
 	// The input component exists now, so the scheme can bind to it.
 	SetControlScheme(ControlScheme ? ControlScheme->GetClass() : DefaultControlScheme.Get());
-	SetupShopInput();
+	SetupMenuInput();
 }
 
 void AMobaPlayerController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
+
+	// How far away a sound is counts from the hero, not from the camera high above.
+	if (InPawn)
+	{
+		SetAudioListenerAttenuationOverride(InPawn->GetRootComponent(), FVector::ZeroVector);
+	}
 
 	if (ControlScheme)
 	{
@@ -74,6 +83,7 @@ void AMobaPlayerController::SetControlScheme(TSubclassOf<UControlScheme> NewSche
 		return;
 	}
 
+	CloseShop(); // it may have changed the cursor
 	if (ControlScheme)
 	{
 		ControlScheme->Deactivate();
@@ -94,6 +104,21 @@ AHero* AMobaPlayerController::GetHero() const
 	return Cast<AHero>(GetPawn());
 }
 
+EMouseCursor::Type AMobaPlayerController::GetMouseCursor() const
+{
+	const EMouseCursor::Type Usual = Super::GetMouseCursor();
+	if ((bCursorOnButton || bShopOpen) && Usual != EMouseCursor::None)
+	{
+		return EMouseCursor::Default;
+	}
+	// Not while the cursor is hidden, or in the escape menu (paused).
+	if (Usual != EMouseCursor::None && IsMatchInProgress() && !IsPaused() && ControlScheme && ControlScheme->IsCursorOnEnemy())
+	{
+		return EMouseCursor::GrabHand; // the red cursor, set in Config/DefaultEngine.ini
+	}
+	return Usual;
+}
+
 int32 AMobaPlayerController::GetLocalPlayerIndex() const
 {
 	const ULocalPlayer* LocalPlayer = GetLocalPlayer();
@@ -108,9 +133,13 @@ int32 AMobaPlayerController::GetLocalPlayerIndex() const
 void AMobaPlayerController::RequestBasicAttack(AActor* Target)
 {
 	AHero* Hero = GetHero();
-	if (!Hero || !IsMatchInProgress())
+	if (!Hero || !IsMatchInProgress() || bShopOpen)
 	{
 		return;
+	}
+	if (bCursorOnButton && IsInputKeyDown(EKeys::LeftMouseButton))
+	{
+		return; // the click is for the HUD
 	}
 
 	if (!Target)
@@ -135,7 +164,7 @@ void AMobaPlayerController::RequestBasicAttack(AActor* Target)
 void AMobaPlayerController::PressAbility(int32 Slot)
 {
 	AHero* Hero = GetHero();
-	if (!Hero || !ControlScheme || !IsMatchInProgress())
+	if (!Hero || !ControlScheme || !IsMatchInProgress() || bShopOpen)
 	{
 		return;
 	}
@@ -155,6 +184,7 @@ void AMobaPlayerController::PressAbility(int32 Slot)
 	{
 		ShowMessage(FText::Format(INVTEXT("{0} not learned yet: hold Ctrl (gamepad: LB) and press the key to learn it"),
 			Ability->AbilityName), FColor::Orange);
+		USfxSubsystem::Play(this, ESfx::UiRefused);
 		return;
 	}
 
@@ -179,11 +209,15 @@ void AMobaPlayerController::CastAbility(int32 Slot)
 	{
 		return;
 	}
-	if (!Hero->TryActivateAbility(Slot, ControlScheme->GetAimTarget()) && GEngine)
+	if (!Hero->TryActivateAbility(Slot, ControlScheme->GetAimTarget()))
 	{
-		// Quick feedback until the HUD shows cooldowns properly.
-		GEngine->AddOnScreenDebugMessage(-1, 1.f, FColor::Silver,
-			FString::Printf(TEXT("P%d: ability %d not ready"), GetLocalPlayerIndex() + 1, Slot + 1));
+		USfxSubsystem::Play(this, ESfx::UiRefused);
+		if (GEngine)
+		{
+			// Quick feedback until the HUD shows cooldowns properly.
+			GEngine->AddOnScreenDebugMessage(-1, 1.f, FColor::Silver,
+				FString::Printf(TEXT("P%d: ability %d not ready"), GetLocalPlayerIndex() + 1, Slot + 1));
+		}
 	}
 }
 
@@ -202,7 +236,9 @@ void AMobaPlayerController::RequestRankUp(int32 Slot)
 		return;
 	}
 
-	if (Hero->TryRankUpAbility(Slot))
+	const bool bRankedUp = Hero->TryRankUpAbility(Slot);
+	USfxSubsystem::Play(this, bRankedUp ? ESfx::SkillUp : ESfx::UiRefused);
+	if (bRankedUp)
 	{
 		ShowMessage(FText::Format(INVTEXT("{0} is now rank {1}"), Ability->AbilityName, Ability->GetRank()), FColor::Cyan);
 	}
@@ -225,8 +261,17 @@ void AMobaPlayerController::RequestRankUp(int32 Slot)
 
 void AMobaPlayerController::OnMatchEnded(ETeam WinningTeam)
 {
-	bShopOpen = false;
+	CloseShop();
 	StopMovement();
+
+	// A cursor for the PLAY AGAIN button, also in third person.
+	if (!UsesGamepad())
+	{
+		FInputModeGameAndUI InputMode;
+		InputMode.SetHideCursorDuringCapture(false);
+		SetInputMode(InputMode);
+		SetShowMouseCursor(true);
+	}
 
 	if (AHero* Hero = GetHero())
 	{
@@ -240,6 +285,12 @@ bool AMobaPlayerController::IsMatchOver() const
 {
 	const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>();
 	return MobaGameState && MobaGameState->IsMatchOver();
+}
+
+float AMobaPlayerController::GetPlayAgainAge() const
+{
+	const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>();
+	return MobaGameState && MobaGameState->IsMatchOver() ? MobaGameState->GetTimeSinceMatchEnd() - PlayAgainDelay : -1.f;
 }
 
 bool AMobaPlayerController::IsMatchInProgress() const
@@ -274,6 +325,12 @@ void AMobaPlayerController::SelectHero(int32 Index)
 
 void AMobaPlayerController::OnConfirm()
 {
+	if (CanPlayAgain())
+	{
+		RestartMatch();
+		return;
+	}
+	PressPlay(); // does nothing unless the title screen is up
 	if (!IsHeroSelect() || bHeroLockedIn)
 	{
 		return;
@@ -281,6 +338,7 @@ void AMobaPlayerController::OnConfirm()
 	if (AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>())
 	{
 		bHeroLockedIn = true; // set first: the game mode checks every player's flag
+		USfxSubsystem::Play(this, ESfx::HeroLockIn);
 		GameMode->LockInHero(this, static_cast<EHeroClass>(SelectedHeroIndex));
 	}
 }
@@ -350,18 +408,8 @@ void AMobaPlayerController::PickHeroForPlayer(const FString& HeroName, int32 Pla
 		return;
 	}
 
-	// Find the hero type by name (case doesn't matter).
-	const UEnum* HeroEnum = StaticEnum<EHeroClass>();
-	int64 FoundValue = INDEX_NONE;
-	for (int32 Index = 0; Index < HeroEnum->NumEnums() - 1; ++Index) // last entry is the hidden _MAX
-	{
-		if (HeroEnum->GetNameStringByIndex(Index).Equals(HeroName, ESearchCase::IgnoreCase))
-		{
-			FoundValue = HeroEnum->GetValueByIndex(Index);
-			break;
-		}
-	}
-	if (FoundValue == INDEX_NONE)
+	EHeroClass NewHero;
+	if (!AMobaGameMode::FindHeroByName(HeroName, NewHero))
 	{
 		ShowMessage(INVTEXT("PickHero: use Tank, Fighter, Mage or Assassin"), FColor::Orange);
 		return;
@@ -390,9 +438,30 @@ void AMobaPlayerController::PickHeroForPlayer(const FString& HeroName, int32 Pla
 		ShowMessage(INVTEXT("PickHero: there is no Player 2 or bot in this match"), FColor::Orange);
 		return;
 	}
-	if (!GameMode->SwapHero(Target, static_cast<EHeroClass>(FoundValue)))
+	if (!GameMode->SwapHero(Target, NewHero))
 	{
 		ShowMessage(INVTEXT("PickHero: could not swap (no hero, or the match is over)"), FColor::Orange);
+	}
+}
+
+void AMobaPlayerController::EnemyHero(const FString& HeroName)
+{
+	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	if (!GameMode)
+	{
+		return;
+	}
+	if (!TActorIterator<AHeroBotController>(GetWorld()))
+	{
+		ShowMessage(INVTEXT("EnemyHero: there is no bot in this match"), FColor::Orange);
+	}
+	else if (GameMode->SetBotHero(HeroName))
+	{
+		ShowMessage(FText::Format(INVTEXT("Enemy hero: {0}"), FText::FromString(HeroName)), FColor::Green);
+	}
+	else
+	{
+		ShowMessage(INVTEXT("EnemyHero: use Tank, Fighter, Mage, Assassin or Random"), FColor::Orange);
 	}
 }
 
@@ -414,21 +483,64 @@ void AMobaPlayerController::DestroyCore(const FString& TeamName)
 	}
 	else
 	{
-		UE_LOG(LogAlleylock, Warning, TEXT("DestroyCore: use Blue or Red"));
+		ShowMessage(INVTEXT("DestroyCore: use Blue or Red"), FColor::Orange);
+	}
+}
+
+void AMobaPlayerController::DestroyTower(const FString& TeamName)
+{
+	const bool bRed = TeamName.Equals(TEXT("Red"), ESearchCase::IgnoreCase);
+	if (!bRed && !TeamName.Equals(TEXT("Blue"), ESearchCase::IgnoreCase))
+	{
+		ShowMessage(INVTEXT("DestroyTower: use Blue or Red"), FColor::Orange);
+		return;
+	}
+	if (ATower* Tower = Cast<ATower>(AStructure::FindActiveStructure(GetWorld(), bRed ? ETeam::Red : ETeam::Blue)))
+	{
+		Tower->GetHealthComponent()->ApplyDamage(Tower->GetHealthComponent()->GetMaxHealth(), nullptr);
+	}
+}
+
+void AMobaPlayerController::WinMatch()
+{
+	if (AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>())
+	{
+		GameMode->EndMatch(AMobaGameMode::GetTeamForPlayerIndex(GetLocalPlayerIndex()));
+	}
+}
+
+void AMobaPlayerController::LoseMatch()
+{
+	if (AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>())
+	{
+		const ETeam OwnTeam = AMobaGameMode::GetTeamForPlayerIndex(GetLocalPlayerIndex());
+		GameMode->EndMatch(OwnTeam == ETeam::Red ? ETeam::Blue : ETeam::Red);
 	}
 }
 
 void AMobaPlayerController::RestartMatch()
 {
+	USfxSubsystem::Play(this, ESfx::UiClick);
 	if (AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>())
 	{
 		GameMode->RestartMatch();
 	}
 }
 
+void AMobaPlayerController::PressPlay()
+{
+	if (AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>())
+	{
+		GameMode->PressPlay();
+	}
+}
+
 void AMobaPlayerController::SkipHeroSelect()
 {
-	OnConfirm(); // does nothing outside hero select
+	if (IsHeroSelect())
+	{
+		OnConfirm();
+	}
 }
 
 void AMobaPlayerController::ToggleSplitScreen()
@@ -442,7 +554,7 @@ void AMobaPlayerController::ToggleSplitScreen()
 
 // ---------------------------------------------------------------- Shop
 
-void AMobaPlayerController::SetupShopInput()
+void AMobaPlayerController::SetupMenuInput()
 {
 	UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(InputComponent);
 	if (!EnhancedInput)
@@ -450,9 +562,9 @@ void AMobaPlayerController::SetupShopInput()
 		return;
 	}
 
-	if (!ShopMappingContext)
+	if (!MenuMappingContext)
 	{
-		ShopMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Shop"));
+		MenuMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Menu"));
 
 		auto MakeAction = [this](const TCHAR* Name, EInputActionValueType ValueType)
 		{
@@ -460,37 +572,30 @@ void AMobaPlayerController::SetupShopInput()
 			Action->ValueType = ValueType;
 			return Action;
 		};
-		ShopToggleAction = MakeAction(TEXT("IA_ShopToggle"), EInputActionValueType::Boolean);
-		ShopUpAction     = MakeAction(TEXT("IA_ShopUp"), EInputActionValueType::Boolean);
-		ShopDownAction   = MakeAction(TEXT("IA_ShopDown"), EInputActionValueType::Boolean);
-		ShopBuyAction    = MakeAction(TEXT("IA_ShopBuy"), EInputActionValueType::Boolean);
-		ShopSellAction   = MakeAction(TEXT("IA_ShopSell"), EInputActionValueType::Boolean);
-		ShopNumberAction = MakeAction(TEXT("IA_ShopNumber"), EInputActionValueType::Axis1D);
-		ConfirmAction    = MakeAction(TEXT("IA_Confirm"), EInputActionValueType::Boolean);
-
+		ShopToggleAction  = MakeAction(TEXT("IA_ShopToggle"), EInputActionValueType::Boolean);
+		HeroUpAction      = MakeAction(TEXT("IA_HeroUp"), EInputActionValueType::Boolean);
+		HeroDownAction    = MakeAction(TEXT("IA_HeroDown"), EInputActionValueType::Boolean);
+		HeroNumberAction  = MakeAction(TEXT("IA_HeroNumber"), EInputActionValueType::Axis1D);
+		ConfirmAction     = MakeAction(TEXT("IA_Confirm"), EInputActionValueType::Boolean);
 		SplitScreenAction = MakeAction(TEXT("IA_SplitScreen"), EInputActionValueType::Boolean);
 
-		ShopMappingContext->MapKey(SplitScreenAction, EKeys::Tab);
-		ShopMappingContext->MapKey(ShopToggleAction, EKeys::B);
-		ShopMappingContext->MapKey(ShopToggleAction, EKeys::Gamepad_Special_Left);
-		ShopMappingContext->MapKey(ShopUpAction, EKeys::Up);
-		ShopMappingContext->MapKey(ShopUpAction, EKeys::Gamepad_DPad_Up);
-		ShopMappingContext->MapKey(ShopDownAction, EKeys::Down);
-		ShopMappingContext->MapKey(ShopDownAction, EKeys::Gamepad_DPad_Down);
-		ShopMappingContext->MapKey(ShopBuyAction, EKeys::Enter);
-		ShopMappingContext->MapKey(ShopBuyAction, EKeys::Gamepad_DPad_Right);
-		ShopMappingContext->MapKey(ShopSellAction, EKeys::BackSpace);
-		ShopMappingContext->MapKey(ShopSellAction, EKeys::Gamepad_DPad_Left);
-		ShopMappingContext->MapKey(ConfirmAction, EKeys::Enter);
-		ShopMappingContext->MapKey(ConfirmAction, EKeys::SpaceBar);
-		ShopMappingContext->MapKey(ConfirmAction, EKeys::Gamepad_FaceButton_Bottom);
+		MenuMappingContext->MapKey(SplitScreenAction, EKeys::Tab);
+		MenuMappingContext->MapKey(ShopToggleAction, EKeys::B);
+		MenuMappingContext->MapKey(ShopToggleAction, EKeys::Gamepad_Special_Left);
+		MenuMappingContext->MapKey(HeroUpAction, EKeys::Up);
+		MenuMappingContext->MapKey(HeroUpAction, EKeys::Gamepad_DPad_Up);
+		MenuMappingContext->MapKey(HeroDownAction, EKeys::Down);
+		MenuMappingContext->MapKey(HeroDownAction, EKeys::Gamepad_DPad_Down);
+		MenuMappingContext->MapKey(ConfirmAction, EKeys::Enter);
+		MenuMappingContext->MapKey(ConfirmAction, EKeys::SpaceBar);
+		MenuMappingContext->MapKey(ConfirmAction, EKeys::Gamepad_FaceButton_Bottom);
 
 		// Number key N gives the value N (a key press is 1, scaled by N).
-		const TArray<FKey> NumberKeys = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
+		const TArray<FKey> NumberKeys = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four };
 		for (int32 Index = 0; Index < NumberKeys.Num(); ++Index)
 		{
-			FEnhancedActionKeyMapping& Mapping = ShopMappingContext->MapKey(ShopNumberAction, NumberKeys[Index]);
-			UInputModifierScalar* Scale = NewObject<UInputModifierScalar>(ShopMappingContext);
+			FEnhancedActionKeyMapping& Mapping = MenuMappingContext->MapKey(HeroNumberAction, NumberKeys[Index]);
+			UInputModifierScalar* Scale = NewObject<UInputModifierScalar>(MenuMappingContext);
 			Scale->Scalar = FVector(Index + 1.0);
 			Mapping.Modifiers.Add(Scale);
 		}
@@ -500,130 +605,172 @@ void AMobaPlayerController::SetupShopInput()
 	{
 		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
 		{
-			Subsystem->AddMappingContext(ShopMappingContext, 1);
+			Subsystem->AddMappingContext(MenuMappingContext, 1);
 		}
 	}
 
 	EnhancedInput->BindAction(ShopToggleAction, ETriggerEvent::Started, this, &AMobaPlayerController::ToggleShop);
-	EnhancedInput->BindAction(ShopUpAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopUp);
-	EnhancedInput->BindAction(ShopDownAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopDown);
-	EnhancedInput->BindAction(ShopBuyAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopBuySelected);
-	EnhancedInput->BindAction(ShopSellAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopSellSelected);
-	EnhancedInput->BindAction(ShopNumberAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnShopNumberKey);
+	EnhancedInput->BindAction(HeroUpAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnHeroUp);
+	EnhancedInput->BindAction(HeroDownAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnHeroDown);
+	EnhancedInput->BindAction(HeroNumberAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnHeroNumberKey);
 	EnhancedInput->BindAction(ConfirmAction, ETriggerEvent::Started, this, &AMobaPlayerController::OnConfirm);
 	EnhancedInput->BindAction(SplitScreenAction, ETriggerEvent::Started, this, &AMobaPlayerController::ToggleSplitScreen);
 }
 
-void AMobaPlayerController::ToggleShop()
-{
-	bShopOpen = !bShopOpen && IsMatchInProgress();
-}
-
-void AMobaPlayerController::OnShopUp()
-{
-	IsHeroSelect() ? MoveHeroSelection(-1) : MoveShopSelection(-1);
-}
-
-void AMobaPlayerController::OnShopDown()
-{
-	IsHeroSelect() ? MoveHeroSelection(1) : MoveShopSelection(1);
-}
-
-void AMobaPlayerController::MoveShopSelection(int32 Delta)
-{
-	const int32 NumItems = GetNumShopItems();
-	if (bShopOpen && NumItems > 0)
-	{
-		SelectedShopItem = (SelectedShopItem + Delta + NumItems) % NumItems; // wraps around
-	}
-}
-
-void AMobaPlayerController::OnShopBuySelected()
-{
-	if (bShopOpen)
-	{
-		BuyItem(SelectedShopItem);
-	}
-}
-
-void AMobaPlayerController::OnShopSellSelected()
-{
-	if (bShopOpen)
-	{
-		SellItem(SelectedShopItem);
-	}
-}
-
-void AMobaPlayerController::OnShopNumberKey(const FInputActionValue& Value)
+void AMobaPlayerController::OnHeroUp()
 {
 	if (IsHeroSelect())
 	{
-		const int32 HeroIndex = FMath::RoundToInt(Value.Get<float>()) - 1;
-		if (!bHeroLockedIn && HeroIndex >= 0 && HeroIndex < NumHeroChoices)
-		{
-			SelectedHeroIndex = HeroIndex;
-		}
+		MoveHeroSelection(-1);
+	}
+}
+
+void AMobaPlayerController::OnHeroDown()
+{
+	if (IsHeroSelect())
+	{
+		MoveHeroSelection(1);
+	}
+}
+
+void AMobaPlayerController::OnHeroNumberKey(const FInputActionValue& Value)
+{
+	SelectHero(FMath::RoundToInt(Value.Get<float>()) - 1);
+}
+
+void AMobaPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	if (bShopOpen && !CanUseShop())
+	{
+		CloseShop(); // walked or was pushed away, or died
+	}
+}
+
+bool AMobaPlayerController::CanUseShop() const
+{
+	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	return GameMode && GameMode->CanUseShop(GetHero());
+}
+
+void AMobaPlayerController::ToggleShop()
+{
+	if (bShopOpen)
+	{
+		CloseShop();
 		return;
 	}
+	if (!CanUseShop())
+	{
+		return;
+	}
+
+	bShopOpen = true;
+	ShopMessageTime = -1.f;
+	USfxSubsystem::Play(this, ESfx::UiOpen);
+
+	// Stay here: the order to walk away would close the shop again.
+	CancelAiming();
+	StopMovement();
+	GetHero()->ClearAttackTarget();
+
+	if (!UsesGamepad() && !ShouldShowMouseCursor())
+	{
+		bShopShowedCursor = true;
+		FInputModeGameAndUI InputMode;
+		InputMode.SetHideCursorDuringCapture(false);
+		SetInputMode(InputMode);
+		SetShowMouseCursor(true);
+	}
+}
+
+void AMobaPlayerController::CloseShop()
+{
 	if (!bShopOpen)
 	{
 		return;
 	}
-	const int32 ItemIndex = FMath::RoundToInt(Value.Get<float>()) - 1;
-	if (ItemIndex >= 0 && ItemIndex < GetNumShopItems())
+	bShopOpen = false;
+	USfxSubsystem::Play(this, ESfx::UiBack);
+	if (bShopShowedCursor)
 	{
-		SelectedShopItem = ItemIndex;
-		BuyItem(ItemIndex);
+		bShopShowedCursor = false;
+		SetShowMouseCursor(false);
+		SetInputMode(FInputModeGameOnly());
 	}
 }
 
-int32 AMobaPlayerController::GetNumShopItems() const
+void AMobaPlayerController::SelectShopItem(int32 ItemIndex)
 {
 	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
-	return GameMode ? GameMode->GetShopItems().Num() : 0;
+	if (bShopOpen && GameMode && GameMode->GetShopItems().IsValidIndex(ItemIndex) && ItemIndex != SelectedShopItem)
+	{
+		SelectedShopItem = ItemIndex;
+		USfxSubsystem::Play(this, ESfx::UiHover);
+	}
 }
 
-void AMobaPlayerController::BuyItem(int32 ItemIndex)
+void AMobaPlayerController::UseShopItem(int32 ItemIndex)
 {
 	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
-	if (!GameMode)
+	AMobaPlayerState* MobaPlayerState = GetPlayerState<AMobaPlayerState>();
+	if (!GameMode || !MobaPlayerState || !GameMode->GetShopItems().IsValidIndex(ItemIndex))
 	{
 		return;
 	}
+	const FShopItem& Item = GameMode->GetShopItems()[ItemIndex];
+	const UInventoryComponent* Inventory = MobaPlayerState->GetInventory();
 
-	const EShopResult Result = GameMode->TryBuyItem(GetPlayerState<AMobaPlayerState>(), ItemIndex);
-	if (Result == EShopResult::Success)
+	if (Inventory->IsEquipped(Item.Id))
 	{
-		ShowMessage(FText::Format(INVTEXT("Bought {0}"), GameMode->GetShopItems()[ItemIndex].DisplayName), FColor::Green);
+		ReportShopResult(GameMode->TryUnequipItem(MobaPlayerState, ItemIndex),
+			FText::Format(INVTEXT("{0} unequipped"), Item.DisplayName), ESfx::UiToggle);
+	}
+	else if (Inventory->OwnsItem(Item.Id))
+	{
+		ReportShopResult(GameMode->TryEquipItem(MobaPlayerState, ItemIndex),
+			FText::Format(INVTEXT("{0} equipped"), Item.DisplayName), ESfx::UiToggle);
 	}
 	else
 	{
-		ShowMessage(GetShopResultText(Result), FColor::Orange);
+		const FText Bought = Inventory->IsLoadoutFull()
+			? INVTEXT("Bought. Unequip an item to use it")
+			: FText::Format(INVTEXT("Bought {0}"), Item.DisplayName);
+		ReportShopResult(GameMode->TryBuyItem(MobaPlayerState, ItemIndex), Bought, ESfx::ShopBuy);
 	}
 }
 
 void AMobaPlayerController::SellItem(int32 ItemIndex)
 {
 	AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
-	if (!GameMode)
+	if (!GameMode || !GameMode->GetShopItems().IsValidIndex(ItemIndex))
 	{
 		return;
 	}
+	const FShopItem& Item = GameMode->GetShopItems()[ItemIndex];
+	ReportShopResult(GameMode->TrySellItem(GetPlayerState<AMobaPlayerState>(), ItemIndex),
+		FText::Format(INVTEXT("Sold for {0} gold"), GameMode->GetSellPrice(Item)), ESfx::ShopSell);
+}
 
-	const EShopResult Result = GameMode->TrySellItem(GetPlayerState<AMobaPlayerState>(), ItemIndex);
-	if (Result == EShopResult::Success)
-	{
-		const FShopItem& Item = GameMode->GetShopItems()[ItemIndex];
-		ShowMessage(FText::Format(INVTEXT("Sold {0} for {1} gold"), Item.DisplayName, GameMode->GetSellPrice(Item)), FColor::Green);
-	}
-	else
-	{
-		ShowMessage(GetShopResultText(Result), FColor::Orange);
-	}
+void AMobaPlayerController::ReportShopResult(EShopResult Result, const FText& SuccessText, ESfx SuccessSound)
+{
+	bShopMessageSuccess = Result == EShopResult::Success;
+	ShopMessage = bShopMessageSuccess ? SuccessText : GetShopResultText(Result);
+	ShopMessageTime = GetWorld()->GetRealTimeSeconds();
+	USfxSubsystem::Play(this, bShopMessageSuccess ? SuccessSound : ESfx::UiRefused);
+	ShowMessage(ShopMessage, bShopMessageSuccess ? FColor::Green : FColor::Orange);
+}
+
+const FText& AMobaPlayerController::GetShopMessage(bool& bOutSuccess, float& OutAge) const
+{
+	bOutSuccess = bShopMessageSuccess;
+	OutAge = ShopMessageTime < 0.f ? -1.f : GetWorld()->GetRealTimeSeconds() - ShopMessageTime;
+	return ShopMessage;
 }
 
 void AMobaPlayerController::ShowMessage(const FText& Message, const FColor& Colour) const
 {
+	OnMessage.Broadcast(Message.ToString(), FLinearColor(Colour));
 	if (GEngine)
 	{
 		GEngine->AddOnScreenDebugMessage(-1, 2.f, Colour,

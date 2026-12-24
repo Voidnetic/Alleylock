@@ -1,20 +1,25 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Audio/SfxBank.h"
 #include "Characters/MobaCharacter.h"
 #include "Minion.generated.h"
 
 class AStructure;
 class AMinionProjectile;
 
+/** Someone hit this minion. */
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnMinionAttacked, AActor* /*Attacker*/);
+
 /**
- * A lane minion. Spawned in waves by AMinionWaveSpawner next to its team's
+ * A minion, usually in the lane. Spawned in waves by AMinionWaveSpawner next to its team's
  * active tower, then walks down the alley toward the enemy team's active
  * structure (tower, then the next tower once that one falls, then the core).
  * Driven by an AMinionAIController, never by a player: the controller picks
  * a target (enemy minions first, then enemy heroes, then the tower) and
  * calls TryAttack(), which fires a homing AMinionProjectile at the minion's
- * attack speed.
+ * attack speed. The same minions also live in ANeutralCamp, with a different
+ * controller (ACampMinionAIController) and a bigger bounty.
  *
  * OOP: INHERITANCE. AMobaCharacter -> AMinion -> ASmallMinion, ABigMinion.
  *      Gets team, health, armor, damage and status effects from AMobaCharacter,
@@ -36,6 +41,18 @@ public:
 	AMinion();
 
 	virtual void Tick(float DeltaSeconds) override;
+
+	/** Damage as usual, then tells OnAttacked. */
+	virtual float ReceiveDamage(float Amount, AActor* Attacker) override;
+
+	virtual int32 GetGoldBounty() const override;
+	virtual float GetXPBounty() const override;
+
+	/** Makes it worth more (or less) gold and XP than usual, e.g. 1.5 for camp minions. */
+	void SetBountyMultiplier(float NewMultiplier) { BountyMultiplier = FMath::Max(0.f, NewMultiplier); }
+
+	/** OOP: OBSERVER PATTERN. Its camp listens to this, the minion doesn't know who does. */
+	FOnMinionAttacked OnAttacked;
 
 	/** Where this minion is heading: the enemy team's active structure, or null if it has none left. */
 	AStructure* GetLaneGoal() const;
@@ -101,6 +118,12 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Minion|Attack", meta = (ClampMin = "0"))
 	float AttackRangeLeeway = 75.f;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Minion|Sounds")
+	ESfx ShotSound = ESfx::MinionShot;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Minion|Sounds")
+	ESfx DeathSound = ESfx::MinionDeath;
+
 	/** Seconds the body takes to rise and grow to full size when it spawns (the death shrink, backwards). 0 = appears at full size. */
 	UPROPERTY(EditDefaultsOnly, Category = "Minion|Spawn", meta = (ClampMin = "0"))
 	float SpawnGrowTime = 0.6f;
@@ -126,6 +149,9 @@ protected:
 	float HoverBobSpeed = 0.8f;
 
 private:
+	/** See SetBountyMultiplier. */
+	float BountyMultiplier = 1.f;
+
 	/** The body's resting spot (from the Blueprint/constructor), bobbed around in Tick. */
 	FVector BodyRestLocation = FVector::ZeroVector;
 

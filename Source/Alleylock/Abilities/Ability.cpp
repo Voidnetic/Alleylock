@@ -1,6 +1,9 @@
 #include "Abilities/Ability.h"
+#include "Abilities/BotCast.h"
+#include "Audio/SfxSubsystem.h"
 #include "Characters/Hero.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
@@ -22,6 +25,7 @@ bool UAbility::TryActivate(const FVector& AimTarget)
 	Hero->TrySpendMana(ManaCost);
 	CooldownEndTime = GetWorld()->GetTimeSeconds() + GetCurrentCooldown();
 	SpawnCastEffect();
+	CastAudio = USfxSubsystem::Play(Hero, CastSound, Hero->GetActorLocation());
 
 	// The caster's screen goes dark around the ultimate. Which heroes and how long: see the subsystem.
 	if (UUltimateBlackoutSubsystem* Blackout = bIsUltimate ? GetWorld()->GetSubsystem<UUltimateBlackoutSubsystem>() : nullptr)
@@ -29,6 +33,14 @@ bool UAbility::TryActivate(const FVector& AimTarget)
 		Blackout->OnUltimateCast(*Hero);
 	}
 	return true;
+}
+
+void UAbility::OnOwnerDied()
+{
+	if (UAudioComponent* Audio = CastAudio.Get(); Audio && bStopCastSoundOnDeath)
+	{
+		Audio->FadeOut(0.1f, 0.f);
+	}
 }
 
 void UAbility::SpawnCastEffect() const
@@ -77,7 +89,8 @@ float UAbility::GetCooldownRemaining() const
 float UAbility::GetCooldownPercent() const
 {
 	const float CurrentCooldown = GetCurrentCooldown();
-	return CurrentCooldown > 0.f ? GetCooldownRemaining() / CurrentCooldown : 0.f;
+	// At most 1: equipping cooldown reduction only shortens the next cooldown, not the one that is running.
+	return CurrentCooldown > 0.f ? FMath::Min(1.f, GetCooldownRemaining() / CurrentCooldown) : 0.f;
 }
 
 int32 UAbility::GetRankLimitForLevel(int32 HeroLevel) const
@@ -111,7 +124,9 @@ bool UAbility::RankUp(int32 HeroLevel)
 
 float UAbility::GetCurrentCooldown() const
 {
-	return Cooldown * FMath::Max(0.2f, 1.f - CooldownReductionPerRank * GetBonusRanks());
+	const AHero* Hero = GetOwnerHero();
+	const float ItemReduction = Hero ? Hero->GetStats().CooldownReduction : 0.f;
+	return Cooldown * FMath::Max(0.2f, 1.f - CooldownReductionPerRank * GetBonusRanks()) * (1.f - ItemReduction);
 }
 
 FStatusEffect UAbility::GetScaledStatus() const
@@ -205,6 +220,26 @@ FVector UAbility::ClampToRange(const FVector& AimTarget) const
 	const FVector Origin = Hero->GetActorLocation();
 	const float Distance = FMath::Min(FVector::Dist2D(Origin, AimTarget), Range);
 	return Origin + GetAimDirection(AimTarget) * Distance;
+}
+
+bool UAbility::ChooseBotAim(const FBotCast& Cast, FVector& OutAim) const
+{
+	const AHero* Hero = GetOwnerHero();
+	if (!Hero || !Cast.Target || Cast.Intent == EBotIntent::Escape)
+	{
+		return false;
+	}
+	if (bIsUltimate)
+	{
+		// Not on a full-health hero who walks away from it, nor on one who is as good as dead. In trouble: always.
+		const bool bWorthIt = Cast.TargetHealth > 0.12f && Cast.TargetHealth < 0.8f;
+		if (Cast.Intent != EBotIntent::Fight || !(bWorthIt || Cast.MyHealth < 0.35f))
+		{
+			return false;
+		}
+	}
+	OutAim = Cast.Target->GetActorLocation();
+	return FVector::Dist2D(Hero->GetActorLocation(), OutAim) <= GetEffectiveRange();
 }
 
 FAbilityAimPreview UAbility::GetAimPreview(const FVector& AimTarget) const

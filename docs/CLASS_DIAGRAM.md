@@ -320,20 +320,44 @@ classDiagram
     }
 
     class AHeroBotController {
-        #float AggroRange
+        #float ThinkInterval
         #float MinTimeBetweenCasts
-        #float RetreatHealthRatio
-        #TArray~FName~ MageBuild
-        -EBotState BotState
-        +GetBotState() EBotState
+        #float AimError
+        #float Courage
+        #TArray~UBotGoal~ Goals
+        #TMap~EHeroClass, FBotHeroPlan~ HeroPlans
+        -UBotGoal CurrentGoal
+        +WalkTo(Location)
+        +Attack(Target)
+        +TryCast(Situation, Intent, Target) bool
+        +IsInEnemyTowerRange(Location) bool
         #OnPossess(Pawn)
         -Think()
-        -UpdatePushing(Hero, GameMode)
-        -UpdateFighting(Hero, Target)
-        -UpdateRetreating(Hero, GameMode)
-        -TryCastAbility(Hero, Target)
+        -LookAround(Hero, GameMode) FBotSituation
+        -ChooseGoal(Situation) UBotGoal
         -TryBuyItems(Hero, GameMode)
         -SpendSkillPoints(Hero)
+    }
+
+    class UBotGoal {
+        <<abstract>>
+        #float Priority
+        +Score(Situation, Bot)* float
+        +Start(Situation, Bot)
+        +Run(Situation, Bot)*
+        +IsUrgent() bool
+    }
+
+    class UBotPathFilter {
+        +float DangerCost
+        +float CampCost
+        #InitializeFilter(NavData, Querier, Filter)
+    }
+
+    class UDangerAreaComponent {
+        +Mark(Area, Radius, FloorZ)
+        +Clear()
+        +GetNavigationData(Data)
     }
 
     class AMobaPrototypeHUD {
@@ -344,6 +368,18 @@ classDiagram
     AAIController <|-- AHeroBotController
     AHeroBotController ..> AHero : drives like a player
     AHeroBotController ..> AMobaGameMode : bases, shop
+    AHeroBotController *-- "8" UBotGoal : runs the best one
+    UBotGoal <|-- UBotRetreatGoal
+    UBotGoal <|-- UBotLeaveTowerGoal
+    UBotGoal <|-- UBotFightGoal
+    UBotGoal <|-- UBotSiegeGoal
+    UBotGoal <|-- UBotShopGoal
+    UBotGoal <|-- UBotCampGoal
+    UBotGoal <|-- UBotAmbushGoal
+    UBotGoal <|-- UBotLaneGoal
+    AHeroBotController ..> UBotPathFilter : finds paths with
+    AStructure *-- UDangerAreaComponent
+    ANeutralCamp *-- UDangerAreaComponent
     APlayerState <|-- AMobaPlayerState
     AGameModeBase <|-- AMobaGameMode
     AGameStateBase <|-- AMobaGameState
@@ -406,12 +442,11 @@ classDiagram
         InventoryFull
         NotOwned
     }
-    class EBotState {
+    class EBotIntent {
         <<enumeration>>
-        Pushing
-        Fighting
-        Retreating
-        Dead
+        Fight
+        Farm
+        Escape
     }
     class EMatchPhase {
         <<enumeration>>

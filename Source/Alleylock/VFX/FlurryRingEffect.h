@@ -30,7 +30,7 @@ protected:
 
 	/** Brightness while fully shown (it is meant to be faint). */
 	UPROPERTY(EditDefaultsOnly, Category = "Effect|Ring", meta = (ClampMin = "0"))
-	float MaxOpacity = 0.6f;
+	float MaxOpacity = 0.9f;
 
 	/** Share of the life spent growing and fading in. */
 	UPROPERTY(EditDefaultsOnly, Category = "Effect|Ring", meta = (ClampMin = "0.01", ClampMax = "0.5"))

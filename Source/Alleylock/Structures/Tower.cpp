@@ -5,8 +5,9 @@
 
 ATower::ATower()
 {
-	MaxHealth = 1000.f;
+	MaxHealth = 2000.f;
 	Armor = 50.f;
+	XPBountyLevels = 2.5f;
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> MonolithMesh(TEXT("/Game/Structures/Monolith/SM_Monolith.SM_Monolith"));
 	if (MonolithMesh.Succeeded())

@@ -11,6 +11,7 @@
  *   Q        Seismic Slam - area around self: damage + 40% slow
  *   W        Iron Skin    - shield on self
  *   E        Grapple Bolt - skillshot: damage + 1s stun
+ *   R        Earthshatter - slam that throws enemies through three growing rings of rocks
  */
 UCLASS()
 class ALLEYLOCK_API ATank : public AHero

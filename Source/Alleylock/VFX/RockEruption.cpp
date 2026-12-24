@@ -21,7 +21,7 @@ ARockEruption::ARockEruption()
 	Mesh->SetCanEverAffectNavigation(false);
 }
 
-void ARockEruption::Erupt(float SizeScale)
+void ARockEruption::Erupt(float SizeScale, float ExtraHold)
 {
 	const UStaticMesh* RockMesh = Mesh->GetStaticMesh();
 	if (!RockMesh)
@@ -53,6 +53,7 @@ void ARockEruption::Erupt(float SizeScale)
 		Mesh->SetCustomDepthStencilValue(UUltimateBlackoutSubsystem::VisibleStencil);
 	}
 
+	HoldTime += FMath::Max(0.f, ExtraHold);
 	Age = 0.f;
 	bErupting = true;
 	SetRaised(0.f);

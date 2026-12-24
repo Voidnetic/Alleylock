@@ -7,14 +7,24 @@ void AMobaGameState::BeginPlay()
 	MatchStartTime = GetWorld()->GetTimeSeconds();
 }
 
+void AMobaGameState::BeginTitle()
+{
+	MatchPhase = EMatchPhase::Title;
+}
+
 void AMobaGameState::BeginHeroSelect()
 {
 	MatchPhase = EMatchPhase::HeroSelect;
 }
 
+void AMobaGameState::BeginCountdown()
+{
+	MatchPhase = EMatchPhase::Countdown;
+}
+
 void AMobaGameState::StartMatch()
 {
-	if (MatchPhase != EMatchPhase::HeroSelect)
+	if (!IsHeroSelect() && !IsCountdown())
 	{
 		return;
 	}
@@ -25,12 +35,17 @@ void AMobaGameState::StartMatch()
 
 float AMobaGameState::GetMatchTime() const
 {
-	if (IsHeroSelect())
+	if (IsTitle() || IsHeroSelect() || IsCountdown())
 	{
 		return 0.f;
 	}
 	const double Now = IsMatchOver() ? MatchEndTime : GetWorld()->GetTimeSeconds();
 	return static_cast<float>(FMath::Max(0.0, Now - MatchStartTime));
+}
+
+float AMobaGameState::GetTimeSinceMatchEnd() const
+{
+	return IsMatchOver() ? static_cast<float>(FMath::Max(0.0, GetWorld()->GetTimeSeconds() - MatchEndTime)) : 0.f;
 }
 
 float AMobaGameState::GetRestartTimeRemaining() const

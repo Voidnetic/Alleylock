@@ -1,4 +1,5 @@
 #include "Structures/Structure.h"
+#include "Audio/SfxSubsystem.h"
 #include "Alleylock.h"
 #include "Combat/HealthComponent.h"
 #include "Components/BoxComponent.h"
@@ -13,9 +14,11 @@
 #include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
+#include "Player/MobaPlayerState.h"
 #include "Core/MobaQuery.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Navigation/DangerArea.h"
 #include "NavigationSystem.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
@@ -43,6 +46,7 @@ AStructure::AStructure()
 	Blocker->SetHiddenInGame(true);
 
 	HealthComponent = CreateDefaultSubobject<UHealthComponent>(TEXT("HealthComponent"));
+	DangerArea = CreateDefaultSubobject<UDangerAreaComponent>(TEXT("DangerArea"));
 
 	HealthText = CreateDefaultSubobject<UTextRenderComponent>(TEXT("HealthText"));
 	HealthText->SetupAttachment(Mesh);
@@ -144,6 +148,7 @@ void AStructure::BeginPlay()
 	EnemyOrb->SetVisibility(bCanAttack);
 	if (bCanAttack)
 	{
+		DangerArea->Mark(Team == ETeam::Blue ? UNavArea_BlueTower::StaticClass() : UNavArea_RedTower::StaticClass(), AttackRange, FloorZ);
 		bOrbLit = false;
 		SetOrbGlow(OrbIdleGlow);
 		GetWorldTimerManager().SetTimer(AttackTimer, this, &AStructure::TryAttack, AttackInterval, /*bLoop=*/true);
@@ -325,6 +330,11 @@ void AStructure::UpdateHealthRings()
 
 // ---------------------------------------------------------------- Healing
 
+bool AStructure::IsInsideRangeRing(const AActor* Actor) const
+{
+	return Actor && FVector::DistSquared2D(GetActorLocation(), Actor->GetActorLocation()) <= FMath::Square(AttackRange);
+}
+
 bool AStructure::ShouldHeal(const AHero* Hero) const
 {
 	if (!Hero || Hero->IsHidden() || !Hero->IsAlive() || Hero->GetTeam() != Team)
@@ -404,6 +414,7 @@ void AStructure::SetHealEffect(AHero* Hero, bool bOn)
 		UNiagaraComponent* Effect = UNiagaraFunctionLibrary::SpawnSystemAttached(HealEffect, Hero->GetRootComponent(), NAME_None,
 			FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, /*bAutoDestroy=*/true);
 		HealEffects.Add(Hero, Effect);
+		USfxSubsystem::Play(this, ESfx::Heal, Hero->GetActorLocation());
 	}
 	else if (Existing)
 	{
@@ -441,13 +452,15 @@ void AStructure::TryAttack()
 
 	ATowerLaser::Spawn(GetWorld(), Team, GetLaserStart(), Target, LaserMaterial, FriendlyLaserColour, EnemyLaserColour, LaserDuration, LaserThickness);
 
-	Damageable->ReceiveDamage(AttackDamage, this);
+	// At the target: the laser gets there at once, and the orb is far above everyone's ears.
+	USfxSubsystem::Play(this, ShotSound, Target->GetActorLocation());
+	Damageable->ReceiveDamage(Target->IsA<AHero>() ? HeroAttackDamage : AttackDamage, this);
 }
 
 bool AStructure::IsValidTarget(const AActor* Candidate) const
 {
 	// Heroes and minions only (both are AMobaCharacter); never other structures.
-	return Candidate && Candidate->IsA<AMobaCharacter>() && MobaQuery::IsValidEnemy(this, Candidate)
+	return Candidate && Candidate->IsA<AMobaCharacter>() && MobaQuery::CanTarget(this, Candidate)
 		&& FVector::DistSquared2D(GetActorLocation(), Candidate->GetActorLocation()) <= FMath::Square(AttackRange);
 }
 
@@ -657,6 +670,8 @@ void AStructure::HandleDestroyed(AActor* Killer)
 {
 	UE_LOG(LogAlleylock, Log, TEXT("%s (%s) was destroyed by %s"), *GetName(), *UEnum::GetValueAsString(Team), *GetNameSafe(Killer));
 
+	USfxSubsystem::Play(this, DestroyedSound, GetActorLocation());
+
 	// Hidden actors are skipped by MobaQuery, so heroes stop targeting it straight away.
 	SetActorHiddenInGame(true);
 	SetActorEnableCollision(false);
@@ -664,6 +679,7 @@ void AStructure::HandleDestroyed(AActor* Killer)
 	GetWorldTimerManager().ClearTimer(AttackTimer); // destroyed towers stop shooting
 	GetWorldTimerManager().ClearTimer(OrbTimer);
 	CurrentTarget.Reset();
+	DangerArea->Clear();
 
 	// A destroyed structure stops healing; a nearer living one takes over on its next tick.
 	GetWorldTimerManager().ClearTimer(HealTimer);
@@ -674,6 +690,39 @@ void AStructure::HandleDestroyed(AActor* Killer)
 		SetHealEffect(Hero.Get(), false);
 	}
 	HealEffects.Empty();
+
+	GiveXPBounty();
+	OnStructureDestroyed.Broadcast(this);
+}
+
+void AStructure::GiveXPBounty() const
+{
+	if (XPBountyLevels <= 0.f)
+	{
+		return;
+	}
+
+	const ETeam WinningTeam = GetOpposingTeam(Team);
+	for (TActorIterator<AHero> It(GetWorld()); It; ++It)
+	{
+		AMobaPlayerState* HeroState = It->GetTeam() == WinningTeam ? It->GetPlayerState<AMobaPlayerState>() : nullptr;
+		if (!HeroState || HeroState->GetHeroLevel() >= AHero::MaxLevel)
+		{
+			continue;
+		}
+
+		// Where the hero is now, in levels (4.5 = halfway from level 4 to 5), and where the bounty takes it.
+		const float Progress = HeroState->GetHeroLevel() + HeroState->GetXPIntoLevel() / HeroState->GetXPNeededForNextLevel();
+		const float Target = FMath::Min(Progress + XPBountyLevels, static_cast<float>(AHero::MaxLevel));
+
+		// Back to XP points: each level costs more than the last, so go through the level table.
+		const int32 TargetLevel = FMath::FloorToInt32(Target);
+		const float TargetXP = FMath::Lerp(AMobaPlayerState::GetTotalXPForLevel(TargetLevel),
+			AMobaPlayerState::GetTotalXPForLevel(TargetLevel + 1), Target - TargetLevel);
+		const float XP = TargetXP - HeroState->GetTotalXP();
+		HeroState->AddExperience(XP);
+		UE_LOG(LogAlleylock, Log, TEXT("%s gets %.0f XP for %s: level %.2f -> %.2f"), *It->GetName(), XP, *GetName(), Progress, Target);
+	}
 }
 
 void AStructure::UpdateHealthText()

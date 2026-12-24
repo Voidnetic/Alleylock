@@ -136,7 +136,7 @@ Montages (all on DefaultSlot, set in `BP_Fighter` > Class Defaults > Hero > Anim
 |---|---|---|---|---|
 | Basic attack | | `AM_Fighter_Attack` | Left_Slash | 2.5x |
 | Q | Lunge | `AM_Fighter_Q` | Left_Slash | 2.5x |
-| W | Cleave | `AM_Fighter_W` | Sweeping_Kick | 2x |
+| W | Cleave | `AM_Fighter_W` | Sweeping_Kick | 2x (the kick lands at 0.62 s = Cleave's **Delay**; the hero stands still for 0.75 s) |
 | E | Battle Cry | `AM_Fighter_E` | Idle_03 | 2x |
 | R | Decimate | `AM_Fighter_Dash` | `Dash_Forward_Fighter` (Epic's dash, retargeted) | 2.5x |
 | Death | | `AM_Fighter_Death` | Dead | 1x, **Enable Auto Blend Out** off so the body stays down |
@@ -167,19 +167,21 @@ Everything is in `Content/Heros/Assassin/`. Source files: `Assets/assasin/` (Mes
 | Asset | What it is |
 |---|---|
 | `crimson_sentinel` | skeletal mesh, own skeleton `crimson_sentinel_Skeleton`. Material `M_Assassin` (a copy of `M_fighter` using this model's `texture_0*` textures) |
-| `ABP_Assassin` | parent `HeroAnimInstance`. Same graph as `ABP_Fighter`: **Blend Poses by bool** on `Is Moving` (True = `Run/Run_Forward_Assassin`, False = `crimson_sentinelAlert`, 0.2 s blend) -> Slot 'DefaultSlot' -> Output Pose |
+| `ABP_Assassin` | parent `HeroAnimInstance`. Same graph as `ABP_Fighter`: **Blend Poses by bool** on `Is Moving` (True = `Clean/Run_Assassin`, False = `Clean/Idle_Assassin`, 0.2 s blend) -> Slot 'DefaultSlot' -> Output Pose |
 | `BP_Assassin` | child of `Assassin`; Mesh = `crimson_sentinel` (Z -96, yaw -90), Anim Class = `ABP_Assassin` |
 
 `BP_MobaGameMode` > **Hero Classes** > Assassin = `BP_Assassin`, so picking the Assassin at hero select (or `PickHero Assassin`) spawns the model.
 
-| Slot | Ability | Montage | Animation | Play rate |
+| Slot | Ability | Montage (in `Clean/`) | Animation | Hit lands |
 |---|---|---|---|---|
-| Basic attack | | `AM_Assassin_Attack` | Axe_Spin_Attack | 2.5x (1 s) |
-| Q | Shadow Strike | `AM_Assassin_Q` | `Dash/Dash_Forward_Assassin` (Epic's dash, retargeted) | 2.5x |
-| W | Venom | `AM_Assassin_W` | Backflip_inplace | 2x |
-| E | Smoke Veil | `AM_Assassin_E` | Charged_Ground_Slam | 2.5x |
-| R | Death Mark | `AM_Assassin_R` | Charged_Slash | 2x |
-| Death | | none | the pack has no death animation, so the body vanishes on death like before |
+| Basic attack | | `AM_Assassin_Attack_Spin` and `AM_Assassin_Attack_Slash`, taking turns | Axe_Spin_Attack / Charged_Slash, 0.85 s | 0.34 s (`Melee Hit Point` 0.4) |
+| Q | Shadow Strike | `AM_Assassin_Q_Dash`, then `AM_Assassin_Q_Strike` when the dash ends | Epic's dash, then an overhead chop from Charged_Ground_Slam | 0.08 s after arriving (`Arrival Hit Delay`) |
+| W | Venom | `AM_Assassin_W_Flip` | rising slash into the backflip, 0.9 s | 0.18 s (`Hit Delay`) |
+| E | Smoke Veil | `AM_Assassin_E_Smoke` | drops a smoke bomb, 0.6 s | smoke and speed boost at 0.20 s (`Hit Delay`) |
+| R | Hellrend | `Hellrend/AM_Assassin_Hellrend` | `Hellrend/Hellrend_Assassin`: Charged_Ground_Slam retimed (strike at 0.8 s), wrist turned so the katana points up while charging and into the ground on the strike. Made by `Tools/Hellrend/make_animation.py` | 0.8 s (`Delay`) |
+| Death | | none | the pack has no death animation, so the body vanishes on death like before | |
+
+**How the clips are made:** the Meshy clips were made for empty hands, so the katana cut through her chest and face. `Tools/AssassinAnims/clips.py` describes each clean clip with numbers: how the source clip is retimed (`keys`) and where the blade points at each moment (`blade`). To change one: close the editor, edit `clips.py`, run `bake.py`, then `setup.py` (each with `UnrealEditor-Cmd.exe Alleylock.uproject -run=pythonscript -script=<full path>`). Hellrend's clip is in there as well. **The grip:** `grip.py` sets where the `Katana` component of `BP_Assassin` sits: in the palm, turned 25 degrees across the hand. If you move or turn it by hand, the blade no longer points where `clips.py` says (`LEAN` in `animlib.py` is that angle). Keep `blade` directions within reach of the forearm: the wrist bends at most 38 degrees towards them, more looks like the sword is floating. The model has no finger bones, so the fingers stay open around the handle. If you move a hit in a clip, change its time in `Assassin.cpp` too, and the effect times in `setup.py`. Idle and run (`Clean/Idle_Assassin`, `Clean/Run_Assassin`) are made the same way and sit in `ABP_Assassin`. The old `AM_Assassin_Attack` / `_Q` / `_W` / `_E` / `_R` are no longer used.
 
 Run: `Run/Run_Forward_Assassin` is Epic's mannequin run (`Fighter/Run/MM_Run_Fwd`), retargeted with `Retarget/RTG_Mannequin_to_Assassin` (IK rigs `Fighter/Retarget/IK_Mannequin` -> `Retarget/IK_Assassin`) and fixed the same way as the Fighter's (bone translation and scale reset to the bind pose, rotations kept). Meshy's own `crimson_sentinelRunning` and `Walking` are still in the folder.
 
@@ -194,7 +196,7 @@ Everything is in `Content/Heros/Mage/`. Source files: `Assets/mage/mage/` (Meshy
 | Asset | What it is |
 |---|---|
 | `storm_mage` | skeletal mesh, own skeleton `storm_mage_Skeleton`. Material `M_Mage` (a copy of `M_fighter` using this model's `texture_0*` textures) |
-| `ABP_Mage` | parent `HeroAnimInstance`. Same graph as `ABP_Fighter`: **Blend Poses by bool** on `Is Moving` (True = `Run/Run_Mage`, False = `Idle/Idle_Mage`, 0.2 s blend) -> Slot 'DefaultSlot' -> Output Pose |
+| `ABP_Mage` | parent `HeroAnimInstance`. Same graph as `ABP_Fighter`: **Blend Poses by bool** on `Is Moving` (True = `Float/Float_Move_Mage_60fps`, False = `Float/Float_Idle_Mage_60fps`, 0.3 s blend) -> Slot 'DefaultSlot' -> Output Pose |
 | `BP_Mage` | child of `Mage`; Mesh = `storm_mage` (Z -96, yaw -90, **scale 0.9**: the model is 190 cm, the others about 170), Anim Class = `ABP_Mage` |
 
 `BP_MobaGameMode` > **Hero Classes** > Mage = `BP_Mage`, and **Player 2 Hero** (the bot) is `BP_Mage` too.
@@ -203,15 +205,19 @@ FBX takes (Meshy spells "spell" as "soell"): `Dead`, `Idle_6`, `Running`, `Walki
 
 | Slot | Ability | Montage | Animation | Play rate |
 |---|---|---|---|---|
-| Basic attack (1st, 3rd...) | | `AM_Mage_Attack` | mage_soell_cast_4 | 2.5x (0.88 s) |
-| Basic attack (2nd, 4th...) | | `AM_Mage_Attack2` | mage_soell_cast_7 | 2.5x (1.07 s) |
+| Basic attack (1st, 3rd...) | | `Float/AM_Mage_Attack_Float` | Float_Cast4_Mage (from mage_soell_cast_4) | 2.5x (0.88 s) |
+| Basic attack (2nd, 4th...) | | `Float/AM_Mage_Attack2_Float` | Float_Cast7_Mage (from mage_soell_cast_7) | 2.5x (1.07 s) |
 
 The Mage's bolt leaves as her hand comes forward (29% of the way through cast 4, 35% through cast 7): `BP_Mage` > **Hero > Basic Attack > Ranged Release Point** (0.31, one value for both; 0 fires the moment the attack starts). She stands still until then.
-| Q | Arc Bolt | `AM_Mage_Q` | mage_soell_cast_3 | 3x (1.1 s); the bolt leaves as both hands thrust out: `BP_Mage` > Abilities > Arc Bolt > **Release Point** 0.3 (`UProjectileAbility`; 0 fires the moment she casts). She stands still until it has left |
-| W | Static Field | `AM_Mage_W` | Angry_Ground_Stomp_2 | 1.15x (her foot lands at 0.6 s, with the hit) |
-| E | Blink | `AM_Mage_E` | `Blink/Blink_Mage` (Epic's `MM_Dash_Forward`, retargeted with `Retarget/RTG_Mannequin_to_Mage`, bone translation and scale taken from `Run_Mage`) | 2.5x (0.39 s, 0.2 s blend back to the run); she keeps running during it |
+| Q | Arc Bolt | `Float/AM_Mage_Q_Float` | Float_Cast3_Mage (from mage_soell_cast_3) | 3x (1.1 s); the bolt leaves as both hands thrust out: `BP_Mage` > Abilities > Arc Bolt > **Release Point** 0.3 (`UProjectileAbility`; 0 fires the moment she casts). She stands still until it has left |
+| W | Static Field | `Float/AM_Mage_W_Slam` | Charged_Ground_Slam, the same as R | 3x (her hand hits the ground at 0.6 s, with the hit) |
+| E | Blink | `Float/AM_Mage_E_Float_60fps` | `Float/Float_Blink_Mage_60fps`, from `Blink/Blink_Mage` (Epic's `MM_Dash_Forward`, retargeted with `Retarget/RTG_Mannequin_to_Mage`, bone translation and scale taken from `Run_Mage`) | 2.5x (0.39 s, 0.2 s blend back to the run); she keeps running during it |
 | R | Thunderstorm | `AM_Mage_R` | Charged_Ground_Slam | 1.8x (her hand hits the ground at 1 s, with the lightning) |
 | Death | | `AM_Mage_Death` | Dead | 1x, **Enable Auto Blend Out** off so the body stays down |
+
+**Floating:** the Mage hovers about 20 cm off the ground instead of walking. The hover, bob and lean are in the clips in `Content/Heros/Mage/Float/`, not in code, so her capsule, speed and range are unchanged. `Float_Idle_Mage_60fps` and `Float_Move_Mage_60fps` are `Idle_Mage` with new leg poses, at 60 fps; she leans 30° forward while moving and 6° while still (`lean` in the script below). The `Float_Cast*` and `Float_Blink` clips keep the original upper body and hips, with floating legs that turn with the hips. W, R and death use ordinary full-body clips, so she drops to the ground for them.
+
+To change the hover height or pose, edit `Tools/MageFloat/floatlib.py` and, with the editor closed, run `bake_loops.py` and `bake_casts.py` with `UnrealEditor-Cmd.exe Alleylock.uproject -run=pythonscript -script="<full path>"`. To go back to running, point the two Play nodes in `ABP_Mage` at `Run/Run_Mage_Grounded` and `Idle/Idle_Mage`, and set the `AM_Mage_*` montages without `_Float`, `_Slam` or `_60fps` in `BP_Mage`. Those older assets are all still there.
 
 Run: `Run/Run_Mage` is `M_Relaxed_Run_Loop_F` from Epic's **Game Animation Sample** project (UEFN mannequin), retargeted with `Retarget/RTG_UEFN_to_Mage` (IK rigs `/Game/Characters/UEFN_Mannequin/Rigs/IK_UEFN_Mannequin` -> `Retarget/IK_Mage`, a copy of `IK_Assassin` on `storm_mage`) and made to play in place: every bone's translation and scale is reset to the bind pose and rotations are kept, like the Fighter's run, except the pelvis height. That follows the source run (scaled by 1.19, her height over the mannequin's) and is shifted so her feet touch the floor; resetting it to the bind pose like the Fighter's left her running about 7 cm in the air. Root motion is off. Idle: `Idle/Idle_Mage` is the Sample's `M_Relaxed_Stand_Idle_Loop`, done the same way (feet on the floor, upright, centred under her body). How `RTG_UEFN_to_Mage` is set up, and why:
 - It started as a copy of `RTG_Mannequin_to_Assassin`, whose target retarget pose had offsets tuned for the Assassin's body (about 35° on each calf, 19° on each thigh, plus spine and forearms). On the mage those made the legs swing nearly straight, so they were all cleared.
@@ -224,7 +230,7 @@ Alternating basic attack: `AHero` has an optional **Hero > Animation > Alt Basic
 
 Timing: W and R spawn their effect together with the damage, **Delay** seconds after the cast (W 0.6, R 1.0), so the montage **Rate Scale** is set to make the pose land at that moment. If you change one, change the other. **Cast Lock Duration** (Q 0.55, W 0.8, R 1.2) keeps her planted until the pose is over, and each montage's **Blend Out Trigger Time** starts the blend back to idle or running at about that point.
 
-VFX: `Content/Heros/Mage/VFX/` (orb, Arc Bolt, Static Field, Thunderbolt); no notifies.
+VFX: `Content/Heros/Mage/VFX/` (orb, Arc Bolt, Static Field); Thunderstorm's lightning is C++ (`VFX/LightningStrike`). No notifies.
 
 ## 10. The Tank (done, Mixamo model instead of Meshy)
 
@@ -256,7 +262,7 @@ Ability timing follows the animations. It is set in `BP_Tank` on the ability com
 
 To give E an animation later: download one more Mixamo take for the Mutant, import it as animation only with Skeleton = `mutant_Skeleton`, make a montage from it, and set `BP_Tank` > **Ability Montages** [2].
 
-VFX: rocks burst out of the ground on Q and R. `BP_TankRock` (`Content/Heros/Tank/Rock/`, child of `ARockEruption`) sets the mesh, height, lean and rise / hold / sink times. On the ability components in `BP_Tank`: Q has **Line** on (**Line Length** 700, **Line Width** 200, **Line Steps** 6 = six rocks, **Line Step Interval** 0.05 s), and each rock hits the enemies around it; turn **Line** off to get the old circle back. R raises **Ring Rock Count** 12 rocks at **Ring Radius Share** 0.75 of its radius, **Rock Scale** 1.3. The mesh is only the stone from `Assets/tank/crystal-stone-rock` (its ground plane is left out) with the textures shrunk from 4K to 1K. `BP_Tank` has **Hero > Basic Attack > Sword Wave > Sword Wave** turned off (it punches, and the wave is the Fighter's effect), so its basic attack only hits the target in melee range.
+VFX: rocks burst out of the ground on Q and R. `BP_TankRock` (`Content/Heros/Tank/Rock/`, child of `ARockEruption`) sets the mesh, height, lean and rise / hold / sink times. On the ability components in `BP_Tank`: Q has **Line** on (**Line Length** 700, **Line Width** 200, **Line Steps** 6 = six rocks, **Line Step Interval** 0.05 s), and each rock hits the enemies around it; turn **Line** off to get the old circle back. R (`UEarthshatterAbility`) raises three rings at **Ring Distances** 250 / 450 / 650, **Ring Interval** 0.4 s apart, with rocks growing from **First Ring Rock Size** to **Last Ring Rock Size** x **Rock Scale** 1.3 and **Rock Spacing** setting how many; it ignores **Ring Rock Count** and **Ring Radius Share**. The mesh is only the stone from `Assets/tank/crystal-stone-rock` (its ground plane is left out) with the textures shrunk from 4K to 1K. `BP_Tank` has **Hero > Basic Attack > Sword Wave > Sword Wave** turned off (it punches, and the wave is the Fighter's effect), so its basic attack only hits the target in melee range.
 
 ## Notes
 

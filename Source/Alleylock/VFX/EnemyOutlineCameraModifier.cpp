@@ -46,6 +46,12 @@ void UEnemyOutlineCameraModifier::ModifyPostProcess(float DeltaTime, float& Post
 		return;
 	}
 
+	// The title screen's camera shows the scene as it is.
+	if (Controller->GetPawn() && Controller->GetViewTarget() != Controller->GetPawn())
+	{
+		return;
+	}
+
 	// Outline whoever is against this screen's player. A player with no team yet (hero select) sees none.
 	const uint8 EnemyStencil = StencilFor(GetOpposingTeam(ATeamVisibleEffect::GetViewerTeam(Controller)));
 	if (EnemyStencil == 0)

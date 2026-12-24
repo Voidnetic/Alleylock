@@ -1,9 +1,13 @@
 #include "Abilities/DashAbility.h"
+#include "Abilities/BotCast.h"
+#include "Audio/SfxSubsystem.h"
+#include "Animation/AnimMontage.h"
 #include "Characters/Hero.h"
 #include "Blueprint/AIBlueprintHelperLibrary.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "NiagaraComponent.h"
+#include "NavigationSystem.h"
 #include "NiagaraFunctionLibrary.h"
 #include "Core/MobaQuery.h"
 #include "DrawDebugHelpers.h"
@@ -144,12 +148,31 @@ void UDashAbility::RestoreAllies()
 void UDashAbility::FinishDash()
 {
 	AHero* Hero = GetOwnerHero();
-	if (!Hero || ArrivalRadius <= 0.f)
+	if (Hero && ArrivalMontage && !bTeleport)
 	{
-		return;
+		Hero->PlayAnimMontage(ArrivalMontage);
+	}
+
+	if (ArrivalHitDelay > 0.f && !bTeleport && GetWorld())
+	{
+		GetWorld()->GetTimerManager().SetTimer(ArrivalHitTimer, FTimerDelegate::CreateUObject(this, &UDashAbility::HitOnArrival), ArrivalHitDelay, false);
+	}
+	else
+	{
+		HitOnArrival();
+	}
+}
+
+void UDashAbility::HitOnArrival()
+{
+	AHero* Hero = GetOwnerHero();
+	if (!Hero || ArrivalRadius <= 0.f || (ArrivalHitDelay > 0.f && !Hero->CanAct()))
+	{
+		return; // no hit on this dash, or killed or stunned before the blade came down
 	}
 
 	const FVector Center = Hero->GetActorLocation();
+	USfxSubsystem::Play(Hero, ImpactSound, Center);
 	for (AActor* Enemy : MobaQuery::FindEnemiesInRadius<AActor>(Hero, Center, ArrivalRadius))
 	{
 		HitTarget(Enemy);
@@ -236,4 +259,38 @@ FAbilityAimPreview UDashAbility::GetAimPreview(const FVector& AimTarget) const
 	Preview.TargetStyle = bHitsOnLanding ? EAimTargetStyle::Area : EAimTargetStyle::Landing;
 	Preview.TargetRadius = bHitsOnLanding ? ArrivalRadius : BodyRadius;
 	return Preview;
+}
+
+bool UDashAbility::ChooseBotAim(const FBotCast& Cast, FVector& OutAim) const
+{
+	const AHero* Hero = GetOwnerHero();
+	if (!Hero || !Cast.Target)
+	{
+		return false;
+	}
+	const FVector From = Hero->GetActorLocation();
+	const float Distance = FVector::Dist2D(From, Cast.Target->GetActorLocation());
+
+	if (Cast.Intent == EBotIntent::Escape)
+	{
+		// Away along the escape route, if there is floor to land on and somebody close enough to run from.
+		OutAim = From + (Cast.EscapeTo - From).GetSafeNormal2D() * Range;
+		const UNavigationSystemV1* NavSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+		FNavLocation Floor;
+		return Distance < 700.f && NavSystem && NavSystem->ProjectPointToNavigation(OutAim, Floor, FVector(60.f, 60.f, 300.f));
+	}
+	if (Cast.Intent != EBotIntent::Fight || !Cast.bMayDashIn)
+	{
+		return false;
+	}
+	if (ArrivalRadius <= 0.f)
+	{
+		// Pure movement (Blink) is kept for escaping, except to catch someone who is nearly dead.
+		OutAim = Cast.Target->GetActorLocation();
+		return Cast.TargetHealth < 0.25f && Cast.MyHealth > 0.5f && Distance > Hero->GetStats().AttackRange + 50.f
+			&& Distance < Hero->GetStats().AttackRange + Range;
+	}
+	OutAim = FBotCast::Predict(*Cast.Target, bTeleport ? 0.f : Distance / FMath::Max(1.f, DashSpeed));
+	return FVector::Dist2D(From, OutAim) <= Range + ArrivalRadius * 0.7f
+		&& !Cast.IsWayBlocked(From, OutAim, Hero->GetSimpleCollisionRadius()); // enemies on the way stop a dash
 }

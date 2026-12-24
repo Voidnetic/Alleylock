@@ -13,13 +13,15 @@ enum class EMinionState : uint8
 	Idle,       // outside a match, stunned, or nothing left to attack
 	Marching,   // no enemy near: walking to the enemy's active structure
 	Chasing,    // has a target but it is out of range: walking to it
-	Attacking   // target in range: standing still and shooting
+	Attacking,  // target in range: standing still and shooting
+	Returning   // camp minions only: walking back to their spot
 };
 
 /**
  * The brain of every minion. Every ThinkInterval it:
  *   1. picks a target within the minion's aggro range, in priority order:
- *      enemy minions, then enemy heroes, then the enemy's active structure.
+ *      enemy minions, then enemy heroes, then camp minions that are after its
+ *      own side, then the enemy's active structure.
  *      It keeps a hero or minion target until it dies or leaves aggro range,
  *      but drops a structure as soon as a unit shows up.
  *   2. walks to it until in attack range, then stands still and calls
@@ -32,6 +34,8 @@ enum class EMinionState : uint8
  *
  * OOP: INHERITANCE + POLYMORPHISM. Derives from Unreal's AI controller and
  *      overrides OnPossess()/OnUnPossess(); the minion only talks to "its controller".
+ * OOP: TEMPLATE METHOD. Think() is the fixed recipe; ACampMinionAIController only
+ *      overrides who to attack (ChooseTarget) and what to do otherwise (ActWithoutTarget).
  * OOP: STATE MACHINE. Think() works out one EMinionState and acts on it.
  */
 UCLASS()
@@ -55,11 +59,24 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Minion AI", meta = (ClampMin = "0.05"))
 	float ThinkInterval = 0.1f;
 
+	/** Keeps the current target if still worth it, otherwise picks a new one by priority. Null if nothing is near. */
+	virtual AActor* ChooseTarget(AMinion* MyMinion) const;
+
+	/** Nobody to fight: a lane minion marches on toward the enemy's active structure. */
+	virtual void ActWithoutTarget(AMinion* MyMinion);
+
+	void Halt();
+
+	/** The actor the current move order is heading for. */
+	TWeakObjectPtr<AActor> MoveGoal;
+
+	EMinionState State = EMinionState::Idle;
+
 private:
 	void Think();
 
-	/** Keeps the current target if still worth it, otherwise picks a new one by priority. Null if nothing is near. */
-	AActor* ChooseTarget(AMinion* MyMinion) const;
+	/** False for a camp minion that isn't fighting MyMinion's team: waves walk past camps instead of leaving the lane for them. */
+	static bool IsWorthFighting(const AMinion& MyMinion, const AMinion& Other);
 
 	/** True if Candidate is still a fair target: a living enemy within aggro range (or attack range + leeway). */
 	bool IsStillValidTarget(const AMinion* MyMinion, const AActor* Candidate) const;
@@ -67,16 +84,9 @@ private:
 	/** Walks to Goal until within the minion's stop distance of its edge. Doesn't re-issue an identical order. */
 	void MoveTowards(AActor* Goal, const AMinion* MyMinion);
 
-	void Halt();
-
 	TWeakObjectPtr<AMinion> Minion;
 
 	TWeakObjectPtr<AActor> Target;
-
-	/** The actor the current move order is heading for. */
-	TWeakObjectPtr<AActor> MoveGoal;
-
-	EMinionState State = EMinionState::Idle;
 
 	FTimerHandle ThinkTimer;
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Audio/SfxBank.h"
 #include "GameFramework/Actor.h"
 #include "Core/MobaTypes.h"
 #include "Projectile.generated.h"
@@ -24,6 +25,8 @@ struct FProjectileLaunchParams
 	AActor* HomingTarget = nullptr;
 	bool bApplyStatus = false;
 	FStatusEffect Status;
+	/** Played where it hurts someone. Basic attacks leave it empty: AHero plays theirs. */
+	ESfx HitSound = ESfx::None;
 };
 
 /**

@@ -11,6 +11,7 @@
  *   Q        Arc Bolt     - fast skillshot
  *   W        Static Field - delayed area at the aim point: damage + 30% slow
  *   E        Blink        - short teleport
+ *   R        Thunderstorm - six small lightning bolts around her, then a grand one at the aim point
  */
 UCLASS()
 class ALLEYLOCK_API AMage : public AHero

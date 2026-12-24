@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Audio/SfxBank.h"
 #include "Characters/MobaCharacter.h"
 #include "Core/MobaTypes.h"
 #include "Core/StatBlock.h"
@@ -50,7 +51,7 @@ public:
 	/** Sets the level (1..MaxLevel) and recalculates stats. */
 	void SetLevel(int32 NewLevel);
 
-	/** Sets the total bonus from items (the shop will call this). */
+	/** Sets the total bonus from the equipped items (called by the player state whenever they change). */
 	void SetItemStats(const FStatBlock& NewItemStats);
 
 	float GetMana() const { return CurrentMana; }
@@ -141,7 +142,7 @@ protected:
 	 */
 	float GetLevelAdvantageMultiplier(const AActor* Target) const;
 
-	/** Stats = BaseStats + GrowthPerLevel * (Level - 1) + ItemStats */
+	/** Stats = BaseStats + GrowthPerLevel * (Level - 1) + ItemStats, kept inside the limits below. */
 	void RecalculateStats();
 
 	/** Used in subclass constructors: creates an ability of type T and adds it to the next slot. */
@@ -198,6 +199,29 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats")
 	float ManaRegenPerSecond = 6.f;
 
+	/** Out of battle: percent of max health regained per second, anywhere on the map. Towers heal 4. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats", meta = (ClampMin = "0"))
+	float OutOfCombatHealPercent = 2.f;
+
+	/** Seconds without taking damage before that healing starts. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats", meta = (ClampMin = "0"))
+	float OutOfCombatDelay = 4.f;
+
+	/** However many items add to it, cooldowns never get shorter than by this share. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats|Limits", meta = (ClampMin = "0", ClampMax = "0.9"))
+	float MaxCooldownReduction = 0.4f;
+
+	/** The most life steal items can add up to. The Fighter's passive is on top of it. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats|Limits", meta = (ClampMin = "0", ClampMax = "1"))
+	float MaxLifeSteal = 0.3f;
+
+	/** Items with a downside never bring a hero below these. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats|Limits", meta = (ClampMin = "1"))
+	float MinMaxHealth = 150.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Stats|Limits", meta = (ClampMin = "1"))
+	float MinMoveSpeed = 300.f;
+
 	/** Q, W, E, R (ultimate). Created in each subclass constructor; tweakable in a Blueprint child. */
 	UPROPERTY(EditDefaultsOnly, Instanced, Category = "Hero|Abilities")
 	TArray<TObjectPtr<UAbility>> Abilities;
@@ -236,6 +260,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (ClampMin = "0", ClampMax = "1"))
 	float MeleeHitPoint = 0.4f;
 
+	/**
+	 * Play the swing faster when it takes longer than the time between two attacks, so buying attack speed
+	 * never cuts a swing off. The hit moves along with it. Off = always at the montage's own speed.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack")
+	bool bScaleSwingWithAttackSpeed = false;
+
 	/** Melee heroes launch a short sword wave with every basic attack (ranged heroes never do: they already shoot). */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack|Sword Wave")
 	bool bSwordWave = true;
@@ -249,6 +280,22 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack|Sword Wave", meta = (EditCondition = "bSwordWave", ClampMin = "1"))
 	float SwordWaveSpeed = 1500.f;
+
+	/** The blade (or the shot) going through the air. Set in each subclass constructor. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack|Sounds")
+	ESfx SwingSound = ESfx::None;
+
+	/** A basic attack landing on a unit. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack|Sounds")
+	ESfx HitSound = ESfx::None;
+
+	/** A basic attack landing on a tower or core. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack|Sounds")
+	ESfx StructureHitSound = ESfx::HitStone;
+
+	/** A melee swing is heard this many seconds before the hit, because the rush of air is loudest just before the blade lands. */
+	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack|Sounds", meta = (ClampMin = "0"))
+	float SwingSoundLead = 0.08f;
 
 	/** When chasing a target, walk until it is this far inside attack range (so a small step back doesn't break range). */
 	UPROPERTY(EditDefaultsOnly, Category = "Hero|Basic Attack", meta = (ClampMin = "0"))
@@ -287,6 +334,10 @@ protected:
 
 private:
 	void UpdateBasicAttack();
+
+	/** Attacking from tall grass shows this hero to the enemy for a moment (see UStealthSubsystem). */
+	void GiveAwayPosition(bool bAbility) const;
+
 	void UpdatePlaceholder();
 
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
@@ -342,6 +393,9 @@ private:
 	void QueueMeleeHit(AActor* Target, const FVector& Direction, float Delay);
 	void LandMeleeHit();
 
+	/** The swing's sound, unless the hero was stunned or killed during the wind-up. */
+	void PlaySwingSound();
+
 	/** Launches the sword wave along Direction. AlreadyHit (the swing's own target) is passed through, not hit twice. */
 	void FireSwordWave(const FVector& Direction, AActor* AlreadyHit);
 
@@ -360,6 +414,7 @@ private:
 	TWeakObjectPtr<AActor> PendingHitTarget;
 	FVector PendingHitDirection = FVector::ForwardVector;
 	FTimerHandle MeleeHitTimer;
+	FTimerHandle SwingSoundTimer;
 
 	/** Counts basic attacks, to alternate BasicAttackMontage and AltBasicAttackMontage. */
 	int32 BasicAttackSwingCount = 0;

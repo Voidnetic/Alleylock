@@ -1,5 +1,6 @@
 #include "Characters/MobaCharacter.h"
 #include "Alleylock.h"
+#include "Audio/SfxSubsystem.h"
 #include "Combat/HealthComponent.h"
 #include "Combat/StatusComponent.h"
 #include "Engine/World.h"
@@ -7,6 +8,7 @@
 #include "GameFramework/Controller.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "NavigationSystem.h"
 
 AMobaCharacter::AMobaCharacter()
 {
@@ -46,7 +48,12 @@ float AMobaCharacter::ReceiveDamage(float Amount, AActor* Attacker)
 	Damage *= 100.f / (100.f + FMath::Max(0.f, Stats.Armor));
 
 	// 3) Shields soak up what's left
+	const float ShieldBefore = StatusComponent->GetShield();
 	Damage = StatusComponent->AbsorbDamage(Damage);
+	if (const float ShieldAfter = StatusComponent->GetShield(); ShieldAfter < ShieldBefore)
+	{
+		USfxSubsystem::Play(this, ShieldAfter > 0.f ? ESfx::ShieldHit : ESfx::ShieldBreak, GetActorLocation());
+	}
 
 	return HealthComponent->ApplyDamage(Damage, Attacker);
 }
@@ -70,7 +77,41 @@ void AMobaCharacter::ApplyStatus(const FStatusEffect& Effect, AActor* Source)
 	if (IsAlive())
 	{
 		StatusComponent->ApplyStatus(Effect, Source);
+		if (Effect.Type == EStatusType::Stun && Source != this) // the Fighter stuns himself during his ultimate
+		{
+			USfxSubsystem::Play(this, ESfx::Stunned, GetActorLocation());
+		}
 	}
+}
+
+void AMobaCharacter::KnockTo(const FVector& Destination, float AirTime)
+{
+	if (!IsAlive() || AirTime <= 0.f)
+	{
+		return;
+	}
+
+	FVector Target = Destination;
+	UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	if (Navigation && Navigation->GetDefaultNavDataInstance(FNavigationSystem::DontCreate))
+	{
+		FNavLocation Floor;
+		if (!Navigation->ProjectPointToNavigation(GetNavAgentLocation(), Floor, FVector(100.f, 100.f, 200.f)))
+		{
+			return; // not standing on walkable floor: no safe way to tell where it would end up
+		}
+		FVector Edge;
+		if (UNavigationSystemV1::NavigationRaycast(this, Floor.Location, FVector(Target.X, Target.Y, Floor.Location.Z), Edge))
+		{
+			Target = Edge;
+		}
+	}
+
+	// Units slide on for about this long after landing before friction stops them.
+	constexpr float SlideTime = 0.05f;
+	FVector Velocity = (Target - GetActorLocation()) / (AirTime + SlideTime);
+	Velocity.Z = -GetCharacterMovement()->GetGravityZ() * AirTime * 0.5f; // up and back down in AirTime
+	LaunchCharacter(Velocity, true, true);
 }
 
 bool AMobaCharacter::CanAct() const

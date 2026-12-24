@@ -1,4 +1,6 @@
 #include "Abilities/StatusAbility.h"
+#include "Abilities/BotCast.h"
+#include "Audio/SfxSubsystem.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimNotify_TeamEffect.h"
 #include "Characters/Hero.h"
@@ -6,6 +8,8 @@
 #include "Components/CapsuleComponent.h"
 #include "Core/MobaQuery.h"
 #include "DrawDebugHelpers.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
 #include "VFX/AimPreviewSubsystem.h"
 #include "VFX/TeamVisibleEffect.h"
 
@@ -46,9 +50,24 @@ bool UStatusAbility::Activate(const FVector& AimTarget)
 		return false;
 	}
 
+	// Now, or once the blade gets there.
+	const auto LandAfterDelay = [this](AMobaCharacter* Target)
+	{
+		if (HitDelay > 0.f)
+		{
+			FTimerHandle Handle;
+			GetWorld()->GetTimerManager().SetTimer(Handle,
+				FTimerDelegate::CreateUObject(this, &UStatusAbility::Land, TWeakObjectPtr<AMobaCharacter>(Target)), HitDelay, false);
+		}
+		else
+		{
+			Land(Target);
+		}
+	};
+
 	if (bTargetSelf)
 	{
-		Hero->ApplyStatus(GetScaledStatus(), Hero);
+		LandAfterDelay(Hero);
 		if (!CastEffect && !bEffectsInMontage) // the cast effect (an aura) replaces this placeholder
 		{
 			if (UAimPreviewSubsystem* Preview = GetWorld()->GetSubsystem<UAimPreviewSubsystem>())
@@ -66,6 +85,25 @@ bool UStatusAbility::Activate(const FVector& AimTarget)
 	}
 
 	Hero->SetActorRotation((Target->GetActorLocation() - Hero->GetActorLocation()).GetSafeNormal2D().Rotation());
+	LandAfterDelay(Target);
+	return true;
+}
+
+void UStatusAbility::Land(TWeakObjectPtr<AMobaCharacter> WeakTarget)
+{
+	AHero* Hero = GetOwnerHero();
+	AMobaCharacter* Target = WeakTarget.Get();
+	if (!Hero || !Target || !Target->IsAlive() || (HitDelay > 0.f && !Hero->CanAct()))
+	{
+		return; // it died, or the hero was killed or stunned during the wind-up
+	}
+	USfxSubsystem::Play(Hero, ImpactSound, Target->GetActorLocation());
+	if (bTargetSelf)
+	{
+		Hero->ApplyStatus(GetScaledStatus(), Hero);
+		return;
+	}
+
 	HitTarget(Target);
 	if (TargetMarkEffect)
 	{
@@ -87,7 +125,6 @@ bool UStatusAbility::Activate(const FVector& AimTarget)
 	{
 		DrawDebugLine(GetWorld(), Hero->GetActorLocation(), Target->GetActorLocation(), FColor::Purple, false, 0.5f, 0, 3.f);
 	}
-	return true;
 }
 
 FAbilityAimPreview UStatusAbility::GetAimPreview(const FVector& AimTarget) const
@@ -128,4 +165,34 @@ FAbilityAimPreview UStatusAbility::GetAimPreview(const FVector& AimTarget) const
 		Preview.TargetRadius = Target->GetCapsuleComponent()->GetScaledCapsuleRadius();
 	}
 	return Preview;
+}
+
+bool UStatusAbility::ChooseBotAim(const FBotCast& Cast, FVector& OutAim) const
+{
+	const AHero* Hero = GetOwnerHero();
+	if (!Hero || !Cast.Target)
+	{
+		return false;
+	}
+	OutAim = Cast.Target->GetActorLocation();
+	const float Distance = FVector::Dist2D(Hero->GetActorLocation(), OutAim);
+	if (!bTargetSelf)
+	{
+		// Poison and the like: always worth it on the hero, never on minions.
+		return Cast.Intent == EBotIntent::Fight && Distance <= GetReach();
+	}
+
+	const float Reach = Hero->GetStats().AttackRange + Cast.Target->GetSimpleCollisionRadius() + 150.f;
+	switch (Status.Type)
+	{
+	case EStatusType::Shield: // when it will be hit
+		return Cast.Intent != EBotIntent::Farm && Cast.bUnderAttack && Distance < 900.f;
+	case EStatusType::AttackBuff: // when it is about to swing at something that lasts
+		return Distance <= Reach && (Cast.Intent == EBotIntent::Fight || (Cast.Intent == EBotIntent::Farm && Cast.bTargetIsStructure));
+	case EStatusType::SpeedBuff: // to get away, or to catch someone wounded
+		return Cast.Intent == EBotIntent::Escape ? Distance < 1000.f
+			: (Cast.Intent == EBotIntent::Fight && Cast.bMayDashIn && Cast.TargetHealth < 0.5f && Distance > Reach && Distance < 1000.f);
+	default:
+		return false;
+	}
 }

@@ -1,4 +1,5 @@
 #include "Characters/Minions/MinionWaveSpawner.h"
+#include "Audio/SfxSubsystem.h"
 #include "Alleylock.h"
 #include "Characters/Minions/BigMinion.h"
 #include "Characters/Minions/Minion.h"
@@ -76,6 +77,7 @@ void AMinionWaveSpawner::SpawnNextWave()
 
 	SpawnWaveForTeam(Wave, ETeam::Blue);
 	SpawnWaveForTeam(Wave, ETeam::Red);
+	USfxSubsystem::Play(this, ESfx::WaveSpawn);
 }
 
 void AMinionWaveSpawner::SpawnWaveForTeam(const FMinionWave& Wave, ETeam Team)

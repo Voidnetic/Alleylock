@@ -48,6 +48,26 @@ struct ALLEYLOCK_API FStatBlock
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
 	float MoveSpeed = 0.f;
 
+	/** Health regained per second. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	float HealthRegen = 0.f;
+
+	/** Mana regained per second, on top of the hero's own regeneration. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	float ManaRegen = 0.f;
+
+	/** Share taken off every ability's cooldown (0.1 = 10% shorter). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	float CooldownReduction = 0.f;
+
+	/** Share added to all damage dealt: attacks, abilities and poison (0.1 = +10%). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	float DamageBoost = 0.f;
+
+	/** Share of the damage dealt to units that comes back as health (0.1 = 10%). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stats")
+	float LifeSteal = 0.f;
+
 	FStatBlock operator+(const FStatBlock& Other) const
 	{
 		FStatBlock Result;
@@ -59,6 +79,11 @@ struct ALLEYLOCK_API FStatBlock
 		Result.AttackSpeed  = AttackSpeed  + Other.AttackSpeed;
 		Result.AttackRange  = AttackRange  + Other.AttackRange;
 		Result.MoveSpeed    = MoveSpeed    + Other.MoveSpeed;
+		Result.HealthRegen  = HealthRegen  + Other.HealthRegen;
+		Result.ManaRegen    = ManaRegen    + Other.ManaRegen;
+		Result.DamageBoost  = DamageBoost  + Other.DamageBoost;
+		Result.LifeSteal    = LifeSteal    + Other.LifeSteal;
+		Result.CooldownReduction = CooldownReduction + Other.CooldownReduction;
 		return Result;
 	}
 
@@ -73,6 +98,11 @@ struct ALLEYLOCK_API FStatBlock
 		Result.AttackSpeed  = AttackSpeed  * Scale;
 		Result.AttackRange  = AttackRange  * Scale;
 		Result.MoveSpeed    = MoveSpeed    * Scale;
+		Result.HealthRegen  = HealthRegen  * Scale;
+		Result.ManaRegen    = ManaRegen    * Scale;
+		Result.DamageBoost  = DamageBoost  * Scale;
+		Result.LifeSteal    = LifeSteal    * Scale;
+		Result.CooldownReduction = CooldownReduction * Scale;
 		return Result;
 	}
 

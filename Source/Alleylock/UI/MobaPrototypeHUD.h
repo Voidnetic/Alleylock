@@ -9,14 +9,22 @@ class AMobaPlayerController;
 class AMobaPlayerState;
 class UFont;
 class UTexture2D;
+class UTitleScreen;
+class UMatchCountdown;
+class UTowerAnnouncement;
+class UEscapeMenu;
+class UShopMenu;
+class SDebugConsole;
+class AStructure;
 
 /**
- * Temporary HUD for the prototype: crosshair (third-person only), the shop
- * list while the shop is open (B), the top bar (match countdown, next wave,
+ * Temporary HUD for the prototype: crosshair (third-person only), the button prompt at
+ * your final tower and the item shop it opens (UShopMenu), the top bar (match countdown, next wave,
  * one diamond per tower and core for each team),
- * VICTORY / DEFEAT when the match ends, and the hero select screen before it starts.
- * At the bottom: the ability bar (each ability's Icon, a cooldown shade in the
- * icon's shape that drains downward, and one diamond per rank). Bottom-left:
+ * VICTORY / DEFEAT when the match ends, the hero select screen before it starts, the logo between the two, and
+ * YOU DIED with a respawn countdown in the hero's colour while your hero is dead.
+ * At the bottom: the ability bar (each ability's Icon, darkened with a countdown
+ * dial while on cooldown, and one diamond per rank). Bottom-left:
  * your mana, health and XP bars with their values. Bottom-right: your level
  * (with a ring of XP progress), gold and unspent skill points.
  * Rayyan's UMG widgets will replace the rest of it.
@@ -30,6 +38,7 @@ public:
 	AMobaPrototypeHUD();
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void DrawHUD() override;
 
 	/** Show the engine's on-screen debug messages (top-left corner). Off for a clean screen. */
@@ -80,9 +89,29 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar", meta = (ClampMin = "16"))
 	float AbilityIconSize = 112.f;
 
-	/** Colour of the cooldown shade over an icon (alpha = how dark). It takes the icon's shape. */
+	/** The icon is multiplied by this for the whole cooldown (darker = clearer that it can't be used). */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar")
-	FLinearColor CooldownShadeColour = FLinearColor(0.f, 0.f, 0.f, 0.7f);
+	FLinearColor CooldownIconTint = FLinearColor(0.12f, 0.12f, 0.14f);
+
+	/** Radius of the countdown dial over an icon on cooldown (fraction of the icon's size). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar", meta = (ClampMin = "0.1", ClampMax = "0.5"))
+	float CooldownDialRadius = 0.29f;
+
+	/** Background of the dial, behind the seconds. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar")
+	FLinearColor CooldownDialColour = FLinearColor(0.01f, 0.01f, 0.015f, 0.85f);
+
+	/** Ring of the dial: the bright part is the cooldown still left. Also the ring that spreads out when it ends. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar")
+	FLinearColor CooldownRingColour = FLinearColor(1.f, 1.f, 1.f);
+
+	/** Thickness of the dial's ring (pixels). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar", meta = (ClampMin = "1"))
+	float CooldownRingThickness = 5.f;
+
+	/** Length of the pop when an ability comes off cooldown (seconds). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar", meta = (ClampMin = "0.01"))
+	float AbilityReadyPopTime = 0.4f;
 
 	/** Gap between two ability icons (pixels). */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Ability Bar", meta = (ClampMin = "0"))
@@ -220,6 +249,26 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Progress Panel", meta = (ClampMin = "1"))
 	int32 GoldPopMinGain = 15;
 
+	/** The title screen's drawing: neon lock, name and PRESS TO PLAY. */
+	UPROPERTY(EditDefaultsOnly, Instanced, Category = "HUD|Title")
+	TObjectPtr<UTitleScreen> TitleScreen;
+
+	/** 3 - 2 - 1 - FIGHT! before the match. How long it counts is the game mode's Countdown Seconds. */
+	UPROPERTY(EditDefaultsOnly, Instanced, Category = "HUD|Countdown")
+	TObjectPtr<UMatchCountdown> MatchCountdown;
+
+	/** The popup when a tower is destroyed: blue for your own, red for the enemy's. */
+	UPROPERTY(EditDefaultsOnly, Instanced, Category = "HUD|Tower Popup")
+	TObjectPtr<UTowerAnnouncement> TowerAnnouncement;
+
+	/** Escape during a match: volume, mute, debugging and restart, over the darkened game. */
+	UPROPERTY(EditDefaultsOnly, Instanced, Category = "HUD|Escape Menu")
+	TObjectPtr<UEscapeMenu> EscapeMenu;
+
+	/** The button prompt at your final tower, the item shop and your loadout. */
+	UPROPERTY(EditDefaultsOnly, Instanced, Category = "HUD|Shop")
+	TObjectPtr<UShopMenu> ShopMenu;
+
 	/** Picture of each hero on its hero select card (a cut-out whose head may stick out of the circle behind it). */
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select")
 	TMap<EHeroClass, TObjectPtr<UTexture2D>> HeroPortraits;
@@ -268,9 +317,151 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "HUD|Hero Select", meta = (ClampMin = "0.05"))
 	float HeroSelectAnimDuration = 0.55f;
 
+	/** Height of the band across the screen while your hero is dead (pixels on a 1080p screen; smaller screens scale it down). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Respawn Screen", meta = (ClampMin = "40"))
+	float RespawnBandHeight = 190.f;
+
+	/** Middle of that band (0 = top of the screen, 1 = bottom). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Respawn Screen", meta = (ClampMin = "0", ClampMax = "1"))
+	float RespawnBandPosition = 0.4f;
+
+	/** How dark the rest of the screen gets (0 = not at all, 1 = black). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Respawn Screen", meta = (ClampMin = "0", ClampMax = "1"))
+	float RespawnScreenDarkness = 0.55f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Respawn Screen", meta = (ClampMin = "4"))
+	int32 RespawnTitleFontSize = 52;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Respawn Screen", meta = (ClampMin = "4"))
+	int32 RespawnLabelFontSize = 18;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Respawn Screen", meta = (ClampMin = "4"))
+	int32 RespawnSecondsFontSize = 40;
+
+	/** Seconds the battlefield stays visible after the core falls, before the VICTORY / DEFEAT screen comes in. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Match Result", meta = (ClampMin = "0"))
+	float ResultDelay = 0.8f;
+
+	/** How dark the battlefield gets behind it (0 = not at all, 1 = black). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Match Result", meta = (ClampMin = "0", ClampMax = "1"))
+	float ResultScreenDarkness = 0.86f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Match Result")
+	FLinearColor VictoryColour = FLinearColor(1.f, 0.72f, 0.2f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Match Result")
+	FLinearColor DefeatColour = FLinearColor(0.85f, 0.08f, 0.08f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Match Result", meta = (ClampMin = "4"))
+	int32 ResultTitleFontSize = 84;
+
+	/** Sparks rising behind VICTORY (half as many embers fall behind DEFEAT). 0 = none. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Match Result", meta = (ClampMin = "0", ClampMax = "200"))
+	int32 ResultSparkCount = 50;
+
+	/** Logo that slams onto the screen once everyone has locked in. How long it plays is the game mode's Match Intro Duration. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Match Intro")
+	TObjectPtr<UTexture2D> MatchIntroLogo;
+
+	/** Size of the logo (fraction of the screen's height; a narrow split-screen half makes it smaller). */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Match Intro", meta = (ClampMin = "0.1", ClampMax = "1"))
+	float MatchIntroLogoSize = 0.62f;
+
+	/** Seconds the hero select screen (LOCKED IN) stays before the logo comes in. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Match Intro", meta = (ClampMin = "0"))
+	float MatchIntroDelay = 0.6f;
+
+	/** Seconds the logo takes to fade away over the battlefield, before the countdown. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Match Intro", meta = (ClampMin = "0.01"))
+	float MatchIntroFadeOutTime = 0.6f;
+
+	/** Glow and rings of the logo: its two neon colours. */
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Match Intro")
+	FLinearColor MatchIntroColourA = FLinearColor(0.1f, 0.8f, 1.f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "HUD|Match Intro")
+	FLinearColor MatchIntroColourB = FLinearColor(0.8f, 0.2f, 1.f);
+
 private:
+	/** Shows the debugging console while Debugging is on in the escape menu. Only for the player with the keyboard. */
+	void UpdateDebugConsole(AMobaPlayerController* PC);
+
+	/** Made the first time it is needed. */
+	TSharedPtr<SDebugConsole> DebugConsole;
+
+	/** Everything except the escape menu: the title, hero select, the result screen or the match HUD. */
+	void DrawScreen();
+
+	/**
+	 * After the match, instead of the rest of the HUD: hero portrait, VICTORY (gold, with light rays) or DEFEAT
+	 * (red), the player's kills, deaths, level and the match time, and the PLAY AGAIN button.
+	 */
+	void DrawMatchResult(AMobaPlayerController* PC);
+
+	/** PLAY AGAIN: click it, or press Enter / Space (gamepad A). Starts a new match. */
+	void DrawPlayAgainButton(AMobaPlayerController* PC, float CentreY, float Scale, const FLinearColor& Accent);
+
+	/** Mouse position in this player's part of the screen. False without a mouse (gamepad player, or cursor outside the window). */
+	bool GetMouseOnScreen(const AMobaPlayerController* PC, FVector2D& OutMouse) const;
+
+	/**
+	 * The logo between hero select and the match: the screen goes dark, the logo slams in with a flash and two
+	 * rings, a light sweeps across it, then it fades to show the battlefield.
+	 * Age: seconds since it began. FadeOut: 0 while the match waits, up to 1 when it is gone.
+	 */
+	void DrawMatchIntro(float Age, float FadeOut);
+
+	/** The logo was shown, so it still has to fade out over the start of the match. */
+	bool bMatchIntroShown = false;
+
+	/** World time the map appeared behind the logo (negative = not yet). */
+	float MapShownAt = -1.f;
+
+	/** Sounds that belong to a moment of an animation, so they play once when it is reached. */
+	bool bTitleNeonPlayed = false;
+	bool bLogoSoundPlayed = false;
+	bool bResultSoundPlayed = false;
+	bool bPlayAgainHovered = false;
+	/** The countdown number that was last heard (0 = FIGHT!, INDEX_NONE = none yet). */
+	int32 LastCountdownNumber = INDEX_NONE;
+	void PlayCountdownSound(float CountdownTime, int32 Seconds);
+
+	/** A destroyed tower whose popup is playing or waiting its turn. */
+	struct FFallenTower
+	{
+		ETeam Team = ETeam::Neutral;
+		int32 TowersLeft = 0;
+		/** World time its popup started (negative = not yet). */
+		float ShownAt = -1.f;
+	};
+
+	/** Oldest first; only the first one is on screen. */
+	TArray<FFallenTower> FallenTowers;
+
+	/** Listens to every tower's OnStructureDestroyed. */
+	void OnTowerDestroyed(AStructure* Tower);
+	void DrawTowerAnnouncement(const AMobaPlayerController* PC);
+
+	/**
+	 * While your hero is dead: the screen darkens and a band in the hero's colour shows their portrait, YOU DIED
+	 * and the seconds left. The ring around the portrait fills up until the hero is back. Uses HeroAccentColours.
+	 */
+	void DrawRespawnScreen(const class AHero* Hero);
+
 	/** Q/W/E/R icons (X/Y/B/RB for the gamepad player) centred at the bottom of this player's screen. */
 	void DrawAbilityBar(const class AHero* Hero);
+
+	/** Countdown over an icon on cooldown: dark disc, a ring that empties as it runs out, and the seconds left. */
+	void DrawCooldownDial(const class UAbility* Ability, const FVector2D& Centre, float Radius);
+
+	/** What each ability slot showed last frame, to notice the moment a cooldown ends. */
+	struct FAbilitySlotState
+	{
+		TWeakObjectPtr<const class UAbility> Ability;
+		bool bWasOnCooldown = false;
+		float ReadyAt = -100.f;
+	};
+	FAbilitySlotState AbilitySlotStates[4];
 
 	/** Y just above the ability bar and its "+" marks: corner panels move here when a narrow (split) screen has no room beside the bar. */
 	float GetBottomAboveAbilityBar() const;
@@ -302,9 +493,6 @@ private:
 
 	/** A filled diamond (a square turned 45 degrees) centred on (CentreX, CentreY). */
 	void DrawDiamond(float CentreX, float CentreY, float Radius, const FLinearColor& Colour);
-
-	/** Item list on the right of this player's screen while their shop is open. */
-	void DrawShopPanel(const AMobaPlayerController* PC, const AMobaPlayerState* MobaPlayerState);
 
 	/**
 	 * Four leaning, corner-cut hero cards (portrait, bold name, the four abilities with their icons);
@@ -380,7 +568,13 @@ private:
 	float LockedInAt = 0.f;
 	float LastHeroSelectTime = -1.f;
 
-	/** Top bar, and the result banner once the match is over. */
+	/** When hero select appeared (real seconds; negative = not yet). The cards slide in from then on. */
+	float HeroSelectOpenedAt = -1.f;
+
+	/** 0-1 entrance of one part of hero select, Delay seconds after it appeared; overshoots a little before settling. */
+	float GetHeroSelectEntrance(float Delay) const;
+
+	/** The top bar (once there is a game state to read). */
 	void DrawMatchStatus(const AMobaPlayerController* PC);
 
 	/**
@@ -404,7 +598,4 @@ private:
 
 	/** The level's minion spawner (for the next-wave time), found on first use. */
 	TWeakObjectPtr<class AMinionWaveSpawner> WaveSpawner;
-
-	/** Draws Text centred horizontally on this player's part of the screen. */
-	void DrawCentredText(const FString& Text, const FLinearColor& Colour, float Y, float Scale);
 };

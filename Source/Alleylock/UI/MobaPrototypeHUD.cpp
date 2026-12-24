@@ -1,4 +1,11 @@
 #include "UI/MobaPrototypeHUD.h"
+#include "Audio/SfxSubsystem.h"
+#include "UI/DebugConsole.h"
+#include "UI/EscapeMenu.h"
+#include "UI/MatchCountdown.h"
+#include "UI/ShopMenu.h"
+#include "UI/TitleScreen.h"
+#include "UI/TowerAnnouncement.h"
 #include "Abilities/Ability.h"
 #include "Characters/Hero.h"
 #include "Combat/HealthComponent.h"
@@ -10,7 +17,11 @@
 #include "EngineUtils.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
+#include "Misc/App.h"
 #include "GlobalRenderResources.h"
+#include "Game/GameSettingsSubsystem.h"
 #include "Game/MobaGameMode.h"
 #include "Game/MobaGameState.h"
 #include "Player/HeroBotController.h"
@@ -21,6 +32,7 @@
 #include "Characters/Minions/MinionWaveSpawner.h"
 #include "Structures/Core.h"
 #include "Structures/Structure.h"
+#include "Structures/Tower.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Fonts/FontMeasure.h"
 #include "Rendering/SlateRenderer.h"
@@ -56,6 +68,15 @@ AMobaPrototypeHUD::AMobaPrototypeHUD()
 	HeroAccentColours.Add(EHeroClass::Mage, FLinearColor(0.75f, 0.4f, 1.f));        // violet
 	HeroAccentColours.Add(EHeroClass::Assassin, FLinearColor(1.f, 0.15f, 0.2f));    // blood red
 
+	static ConstructorHelpers::FObjectFinder<UTexture2D> LogoTexture(TEXT("/Game/UI/Logo/T_AlleylockLogo.T_AlleylockLogo"));
+	MatchIntroLogo = LogoTexture.Object;
+
+	TitleScreen = CreateDefaultSubobject<UTitleScreen>(TEXT("TitleScreen"));
+	MatchCountdown = CreateDefaultSubobject<UMatchCountdown>(TEXT("MatchCountdown"));
+	TowerAnnouncement = CreateDefaultSubobject<UTowerAnnouncement>(TEXT("TowerAnnouncement"));
+	EscapeMenu = CreateDefaultSubobject<UEscapeMenu>(TEXT("EscapeMenu"));
+	ShopMenu = CreateDefaultSubobject<UShopMenu>(TEXT("ShopMenu"));
+
 	// Display font for the hero select screen, if it has been imported (Roboto otherwise).
 	HeroSelectFont = TSoftObjectPtr<UFont>(FSoftObjectPath(TEXT("/Game/UI/Fonts/F_HeroSelect.F_HeroSelect")));
 }
@@ -70,22 +91,186 @@ void AMobaPrototypeHUD::BeginPlay()
 	{
 		GEngine->bEnableOnScreenDebugMessages = bShowDebugMessages;
 	}
+
+	if (const UGameSettingsSubsystem* Settings = GetGameInstance() ? GetGameInstance()->GetSubsystem<UGameSettingsSubsystem>() : nullptr)
+	{
+		Settings->ApplyVolume(); // again for every level
+	}
+
+	for (TActorIterator<ATower> It(GetWorld()); It; ++It)
+	{
+		It->OnStructureDestroyed.AddUObject(this, &AMobaPrototypeHUD::OnTowerDestroyed);
+	}
+}
+
+void AMobaPrototypeHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (EscapeMenu)
+	{
+		EscapeMenu->Shutdown();
+	}
+	if (DebugConsole)
+	{
+		DebugConsole->StopTyping(); // the next level must get the keyboard
+		if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
+		{
+			const APlayerController* PC = GetOwningPlayerController();
+			Viewport->RemoveViewportWidgetForPlayer(PC ? PC->GetLocalPlayer() : nullptr, DebugConsole.ToSharedRef());
+		}
+		DebugConsole.Reset();
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+void AMobaPrototypeHUD::OnTowerDestroyed(AStructure* Tower)
+{
+	FFallenTower& Fallen = FallenTowers.AddDefaulted_GetRef();
+	Fallen.Team = Tower->GetTeam();
+	for (TActorIterator<ATower> It(GetWorld()); It; ++It)
+	{
+		if (It->GetTeam() == Fallen.Team && It->IsAlive())
+		{
+			++Fallen.TowersLeft;
+		}
+	}
+}
+
+void AMobaPrototypeHUD::DrawTowerAnnouncement(const AMobaPlayerController* PC)
+{
+	if (!TowerAnnouncement || FallenTowers.IsEmpty())
+	{
+		return;
+	}
+	// Its time starts when it is first drawn, so one that had to wait (another popup, the ultimate's blackout) plays in full.
+	FFallenTower& Fallen = FallenTowers[0];
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Fallen.ShownAt < 0.f)
+	{
+		Fallen.ShownAt = Now;
+		// Split-screen has one pair of speakers: somebody scored, so it is the good news for both.
+		const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+		const bool bOwnTower = Fallen.Team == AMobaGameMode::GetTeamForPlayerIndex(PC->GetLocalPlayerIndex());
+		USfxSubsystem::Play(this, bOwnTower && !(GameMode && GameMode->IsSplitScreen()) ? ESfx::TowerLost : ESfx::TowerFallen);
+	}
+	if (Now - Fallen.ShownAt >= TowerAnnouncement->Duration)
+	{
+		FallenTowers.RemoveAt(0);
+		return;
+	}
+	const bool bFriendly = Fallen.Team == AMobaGameMode::GetTeamForPlayerIndex(PC->GetLocalPlayerIndex());
+	TowerAnnouncement->Draw(Canvas, Now - Fallen.ShownAt, bFriendly, Fallen.TowersLeft);
 }
 
 void AMobaPrototypeHUD::DrawHUD()
 {
 	Super::DrawHUD();
+	DrawScreen();
 
+	// Last, so it covers whatever the screen shows.
+	AMobaPlayerController* PC = Cast<AMobaPlayerController>(GetOwningPlayerController());
+	if (EscapeMenu && PC && Canvas)
+	{
+		FVector2D Mouse;
+		const bool bHasMouse = GetMouseOnScreen(PC, Mouse);
+		// No menu button over the logo or on the black screen of an ultimate.
+		const UUltimateBlackoutSubsystem* Blackout = GetWorld()->GetSubsystem<UUltimateBlackoutSubsystem>();
+		const bool bShowButton = !bMatchIntroShown && !PC->IsShopOpen() && !(Blackout && Blackout->ShouldHideUI(PC));
+		EscapeMenu->Update(Canvas, PC, bHasMouse ? &Mouse : nullptr, bShowButton);
+	}
+	if (PC && Canvas)
+	{
+		UpdateDebugConsole(PC);
+	}
+}
+
+void AMobaPrototypeHUD::UpdateDebugConsole(AMobaPlayerController* PC)
+{
+	const UGameSettingsSubsystem* Settings = GetGameInstance() ? GetGameInstance()->GetSubsystem<UGameSettingsSubsystem>() : nullptr;
+	const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>();
+	if (!Settings || !MobaGameState || PC->UsesGamepad())
+	{
+		return;
+	}
+
+	// Not on the title and hero select screens. A narrow split-screen half has no room for it beside the escape menu.
+	const bool bPaused = GetWorld()->IsPaused();
+	const bool bInMatch = MobaGameState->IsMatchInProgress() || MobaGameState->IsCountdown() || MobaGameState->IsMatchOver();
+	const bool bRoom = !bPaused || Canvas->ClipX > Canvas->ClipY * 1.45f;
+	const bool bShow = Settings->IsDebuggingEnabled() && bInMatch && bRoom;
+
+	if (!DebugConsole)
+	{
+		UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
+		ULocalPlayer* LocalPlayer = PC->GetLocalPlayer();
+		if (!bShow || !Viewport || !LocalPlayer)
+		{
+			return;
+		}
+		DebugConsole = SNew(SDebugConsole, PC);
+		Viewport->AddViewportWidgetForPlayer(LocalPlayer, DebugConsole.ToSharedRef(), 10);
+		PC->OnMessage.AddSP(DebugConsole.ToSharedRef(), &SDebugConsole::Print);
+	}
+
+	// Real time: it also slides in while the escape menu has the game paused.
+	DebugConsole->Update(bShow, !bPaused, FApp::GetDeltaTime());
+	if (bShow && !bPaused && PC->WasInputKeyJustPressed(EKeys::Slash))
+	{
+		DebugConsole->StartTyping();
+	}
+}
+
+void AMobaPrototypeHUD::DrawScreen()
+{
 	const AMobaPlayerController* PC = Cast<AMobaPlayerController>(GetOwningPlayerController());
 	if (!PC || !Canvas)
 	{
 		return;
 	}
 
+	AMobaGameMode* TitleGameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	float TitleAge = 0.f;
+	float PressAge = -1.f;
+	float Flash = 0.f;
+	if (TitleGameMode && TitleGameMode->GetTitleState(TitleAge, PressAge, Flash))
+	{
+		if (!PC->UsesGamepad() && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+		{
+			TitleGameMode->PressPlay();
+		}
+		if (!bTitleNeonPlayed && TitleAge >= 1.f) // the letters of the name start to flicker on
+		{
+			bTitleNeonPlayed = true;
+			USfxSubsystem::Play(this, ESfx::TitleNeon);
+		}
+		if (TitleScreen)
+		{
+			TitleScreen->Draw(Canvas, TitleAge, PressAge, TitleGameMode->GetTitleEnterDuration(), Flash);
+		}
+		return;
+	}
+
 	if (const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>(); MobaGameState && MobaGameState->IsHeroSelect())
 	{
-		HandleHeroSelectMouse(Cast<AMobaPlayerController>(GetOwningPlayerController()));
+		const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+		float IntroAge = 0.f;
+		const bool bIntro = GameMode && GameMode->GetMatchIntroAge(IntroAge);
+		if (!bIntro)
+		{
+			HandleHeroSelectMouse(Cast<AMobaPlayerController>(GetOwningPlayerController()));
+		}
 		DrawHeroSelect(PC);
+		if (bIntro)
+		{
+			bMatchIntroShown = true;
+			DrawMatchIntro(IntroAge, 0.f);
+		}
+		return;
+	}
+
+	// Match decided: the result screen replaces the HUD.
+	if (PC->IsMatchOver())
+	{
+		DrawMatchResult(Cast<AMobaPlayerController>(GetOwningPlayerController()));
 		return;
 	}
 
@@ -96,8 +281,10 @@ void AMobaPrototypeHUD::DrawHUD()
 	}
 
 		// In split-screen each player's HUD canvas covers only their half.
+	const AHero* Hero = PC->GetHero();
+	const bool bDead = Hero && !Hero->IsAlive();
 	const UControlScheme* Scheme = PC->GetControlScheme();
-	if (Scheme && Scheme->WantsCrosshair())
+	if (Scheme && Scheme->WantsCrosshair() && !bDead)
 	{
 		const float CentreX = Canvas->ClipX * 0.5f;
 		const float CentreY = Canvas->ClipY * 0.5f;
@@ -105,14 +292,15 @@ void AMobaPrototypeHUD::DrawHUD()
 		DrawLine(CentreX, CentreY - 10.f, CentreX, CentreY + 10.f, FLinearColor::White, 2.f);
 	}
 
-	// No text in the top-left corner and no labels over units: the screen stays clean.
-	const AMobaPlayerState* MobaPlayerState = PC->GetPlayerState<AMobaPlayerState>();
-	if (MobaPlayerState && PC->IsShopOpen())
+	// Under the bars, so you can still see your cooldowns while waiting.
+	if (bDead)
 	{
-		DrawShopPanel(PC, MobaPlayerState);
+		DrawRespawnScreen(Hero);
 	}
 
-	if (const AHero* Hero = PC->GetHero())
+	// No text in the top-left corner and no labels over units: the screen stays clean.
+	const AMobaPlayerState* MobaPlayerState = PC->GetPlayerState<AMobaPlayerState>();
+	if (Hero)
 	{
 		DrawAbilityBar(Hero);
 		DrawPlayerBars(Hero, MobaPlayerState);
@@ -123,6 +311,58 @@ void AMobaPrototypeHUD::DrawHUD()
 	}
 
 	DrawMatchStatus(PC);
+	if (ShopMenu)
+	{
+		FVector2D Mouse;
+		const bool bHasMouse = GetMouseOnScreen(PC, Mouse);
+		ShopMenu->Update(Canvas, Cast<AMobaPlayerController>(GetOwningPlayerController()), bHasMouse ? &Mouse : nullptr, GetBottomAboveAbilityBar());
+	}
+	DrawTowerAnnouncement(PC);
+
+	const AMobaGameMode* CountdownGameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	float CountdownTime = 0.f;
+	if (MatchCountdown && CountdownGameMode && CountdownGameMode->GetCountdownTime(CountdownTime))
+	{
+		PlayCountdownSound(CountdownTime, CountdownGameMode->GetCountdownSeconds());
+		MatchCountdown->Draw(Canvas, CountdownTime, CountdownGameMode->GetCountdownSeconds());
+	}
+
+	// The logo fades away on top of everything while the map appears.
+	if (bMatchIntroShown)
+	{
+		if (MapShownAt < 0.f)
+		{
+			MapShownAt = GetWorld()->GetTimeSeconds();
+		}
+		const float FadeOut = (GetWorld()->GetTimeSeconds() - MapShownAt) / FMath::Max(MatchIntroFadeOutTime, 0.01f);
+		if (FadeOut < 1.f)
+		{
+			DrawMatchIntro(100.f, FadeOut); // long past its entrance
+		}
+		else
+		{
+			bMatchIntroShown = false;
+		}
+	}
+}
+
+void AMobaPrototypeHUD::PlayCountdownSound(float CountdownTime, int32 Seconds)
+{
+	if (CountdownTime < -Seconds)
+	{
+		return; // the logo is still fading away
+	}
+	const int32 Number = CountdownTime < 0.f ? FMath::Max(FMath::CeilToInt(-CountdownTime), 1) : 0;
+	if (Number == LastCountdownNumber)
+	{
+		return;
+	}
+	const bool bWasCounting = LastCountdownNumber > 0;
+	LastCountdownNumber = Number;
+	if (Number > 0 || bWasCounting)
+	{
+		USfxSubsystem::Play(this, Number > 0 ? ESfx::CountdownTick : ESfx::CountdownFight);
+	}
 }
 
 float AMobaPrototypeHUD::GetBottomAboveAbilityBar() const
@@ -162,11 +402,33 @@ void AMobaPrototypeHUD::DrawAbilityBar(const AHero* Hero)
 		const bool bLearned = Ability->IsLearned();
 		const bool bEnoughMana = Hero->GetMana() >= Ability->ManaCost;
 
-		// Icon: grey while not learned, blue-ish while short on mana.
+		// Notice the moment a cooldown ends, to play the "ready again" pop.
+		const float Now = GetWorld()->GetTimeSeconds();
+		const bool bOnCooldown = bLearned && !Ability->IsReady();
+		FAbilitySlotState& SlotState = AbilitySlotStates[Slot];
+		if (SlotState.Ability != Ability)
+		{
+			SlotState = FAbilitySlotState();
+			SlotState.Ability = Ability;
+		}
+		if (SlotState.bWasOnCooldown && !bOnCooldown)
+		{
+			SlotState.ReadyAt = Now;
+			USfxSubsystem::Play(this, ESfx::AbilityReady);
+		}
+		SlotState.bWasOnCooldown = bOnCooldown;
+		// 0 when the cooldown ends, 1 once the pop is over.
+		const float ReadyAlpha = FMath::Clamp((Now - SlotState.ReadyAt) / FMath::Max(0.01f, AbilityReadyPopTime), 0.f, 1.f);
+
+		// Icon: grey while not learned, dark for the whole cooldown, blue-ish while short on mana.
 		FLinearColor Tint = FLinearColor::White;
 		if (!bLearned)
 		{
 			Tint = FLinearColor(0.3f, 0.3f, 0.3f);
+		}
+		else if (bOnCooldown)
+		{
+			Tint = CooldownIconTint;
 		}
 		else if (!bEnoughMana)
 		{
@@ -174,7 +436,9 @@ void AMobaPrototypeHUD::DrawAbilityBar(const AHero* Hero)
 		}
 		if (Ability->Icon)
 		{
-			DrawTexture(Ability->Icon, X, Top, Size, Size, 0.f, 0.f, 1.f, 1.f, Tint);
+			// Grows a little and settles back when the ability comes off cooldown.
+			const float Grow = Size * 0.12f * FMath::Sin(ReadyAlpha * PI);
+			DrawTexture(Ability->Icon, X - Grow * 0.5f, Top - Grow * 0.5f, Size + Grow, Size + Grow, 0.f, 0.f, 1.f, 1.f, Tint);
 		}
 		else
 		{
@@ -183,32 +447,19 @@ void AMobaPrototypeHUD::DrawAbilityBar(const AHero* Hero)
 			DrawText(Ability->AbilityName.ToString(), FLinearColor::White, X + 4.f, Top + Size * 0.4f, SmallFont);
 		}
 
-		// Cooldown: a dark shade that starts over the whole icon and drains downward as the cooldown runs out.
-		// The shade is the icon itself drawn again in black (bottom part only), so it follows the
-		// icon's outline: its transparent pixels stay transparent.
-		if (bLearned && !Ability->IsReady())
+		// Cooldown: a dial in the middle of the icon. It brings its own dark background, so it reads
+		// the same on every icon, however dark the artwork is.
+		const FVector2D IconCentre(X + Size * 0.5f, Top + Size * 0.5f);
+		if (bOnCooldown)
 		{
-			const float Remaining = FMath::Clamp(Ability->GetCooldownPercent(), 0.f, 1.f);
-			const float ShadeHeight = Size * Remaining;
-			if (Ability->Icon)
-			{
-				DrawTexture(Ability->Icon, X, Top + Size - ShadeHeight, Size, ShadeHeight,
-					0.f, 1.f - Remaining, 1.f, Remaining, CooldownShadeColour);
-			}
-			else
-			{
-				DrawRect(CooldownShadeColour, X, Top + Size - ShadeHeight, Size, ShadeHeight);
-			}
-
-			const FString Seconds = Ability->GetCooldownRemaining() >= 1.f
-				? FString::Printf(TEXT("%.0f"), FMath::CeilToFloat(Ability->GetCooldownRemaining()))
-				: FString::Printf(TEXT("%.1f"), Ability->GetCooldownRemaining());
-			// Text scales with the icon (1.4x at the original 56 px).
-			const float CooldownScale = 1.4f * Size / 56.f;
-			float TextWidth = 0.f;
-			float TextHeight = 0.f;
-			GetTextSize(Seconds, TextWidth, TextHeight, nullptr, CooldownScale);
-			DrawText(Seconds, FLinearColor::White, X + (Size - TextWidth) * 0.5f, Top + (Size - TextHeight) * 0.5f, nullptr, CooldownScale);
+			DrawCooldownDial(Ability, IconCentre, Size * CooldownDialRadius);
+		}
+		else if (ReadyAlpha < 1.f)
+		{
+			// Ready again: a ring that spreads out and fades.
+			FLinearColor RingColour = CooldownRingColour;
+			RingColour.A *= 1.f - ReadyAlpha;
+			DrawRing(IconCentre, Size * FMath::Lerp(CooldownDialRadius, 0.62f, ReadyAlpha), CooldownRingThickness, RingColour);
 		}
 
 		// Key letter in the top-left corner (no box behind it, a drop shadow keeps it readable); ultimate in orange.
@@ -245,6 +496,23 @@ void AMobaPrototypeHUD::DrawAbilityBar(const AHero* Hero)
 			DrawDiamond(FirstX + (Rank - 1) * Spacing, DiamondY, RankDiamondRadius, Colour);
 		}
 	}
+}
+
+void AMobaPrototypeHUD::DrawCooldownDial(const UAbility* Ability, const FVector2D& Centre, float Radius)
+{
+	DrawDisc(Centre, Radius + CooldownRingThickness, CooldownDialColour, CooldownDialColour);
+
+	// Faint full circle, and over it the bright part that is still left to wait.
+	DrawRing(Centre, Radius, CooldownRingThickness, CooldownRingColour * FLinearColor(1.f, 1.f, 1.f, 0.2f));
+	DrawRing(Centre, Radius, CooldownRingThickness, CooldownRingColour, Ability->GetCooldownPercent());
+
+	const float Remaining = Ability->GetCooldownRemaining();
+	const FString Seconds = Remaining >= 1.f
+		? FString::Printf(TEXT("%d"), FMath::CeilToInt(Remaining))
+		: FString::Printf(TEXT("%.1f"), Remaining);
+	const int32 FontSize = FMath::Max(4, FMath::RoundToInt(Radius * 0.75f));
+	const FVector2D TextSize = MeasureBoldText(Seconds, FontSize);
+	DrawBoldText(Seconds, Centre.X - TextSize.X * 0.5f, Centre.Y - TextSize.Y * 0.5f, FontSize, FLinearColor::White);
 }
 
 namespace
@@ -499,64 +767,6 @@ void AMobaPrototypeHUD::DrawDiamond(float CentreX, float CentreY, float Radius, 
 	Canvas->DrawItem(Tile);
 }
 
-void AMobaPrototypeHUD::DrawShopPanel(const AMobaPlayerController* PC, const AMobaPlayerState* MobaPlayerState)
-{
-	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
-	if (!GameMode)
-	{
-		return;
-	}
-
-	const TArray<FShopItem>& Items = GameMode->GetShopItems();
-	const bool bCanShop = GameMode->CanUseShop(PC->GetHero());
-	const UInventoryComponent* Inventory = MobaPlayerState->GetInventory();
-
-	const float LineHeight = 22.f;
-	const float Width = 520.f;
-	const float X = Canvas->ClipX - Width - 20.f;
-	float Y = 180.f;
-
-	// Dark background behind the list.
-	const float Height = LineHeight * (Items.Num() + (bCanShop ? 5 : 6));
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.65f), X - 10.f, Y - 8.f, Width + 20.f, Height);
-
-	DrawText(FString::Printf(TEXT("SHOP   Gold %d"), MobaPlayerState->GetGold()), FLinearColor::Yellow, X, Y);
-	Y += LineHeight;
-	if (!bCanShop)
-	{
-		DrawText(TEXT("Go back to your base to buy or sell"), FLinearColor(1.f, 0.5f, 0.1f), X, Y);
-		Y += LineHeight;
-	}
-
-	for (int32 Index = 0; Index < Items.Num(); ++Index)
-	{
-		const FShopItem& Item = Items[Index];
-		const bool bSelected = Index == PC->GetSelectedShopItem();
-		const bool bAffordable = MobaPlayerState->GetGold() >= Item.Cost;
-
-		FString Line = FString::Printf(TEXT("%s%d. %s   %dg   %s"), bSelected ? TEXT("> ") : TEXT("   "),
-			Index + 1, *Item.DisplayName.ToString(), Item.Cost, *Item.Description.ToString());
-		const int32 Owned = Inventory->CountOf(Item.Id);
-		if (Owned > 0)
-		{
-			Line += FString::Printf(TEXT("   (own %d, sells for %dg)"), Owned, GameMode->GetSellPrice(Item));
-		}
-
-		FLinearColor Colour = (bAffordable && bCanShop) ? FLinearColor::White : FLinearColor::Gray;
-		if (bSelected)
-		{
-			Colour = FLinearColor::Yellow;
-		}
-		DrawText(Line, Colour, X, Y);
-		Y += LineHeight;
-	}
-
-	Y += LineHeight * 0.5f;
-	DrawText(TEXT("Keyboard: 1-6 or Enter buy, Up/Down choose, Backspace sell, B close"), FLinearColor::Gray, X, Y);
-	Y += LineHeight;
-	DrawText(TEXT("Gamepad: D-pad up/down choose, right buy, left sell, View close"), FLinearColor::Gray, X, Y);
-}
-
 FVector2D AMobaPrototypeHUD::MeasureBoldText(const FString& Text, int32 FontSize) const
 {
 	if (BarValueFont && FSlateApplication::IsInitialized())
@@ -700,38 +910,6 @@ void AMobaPrototypeHUD::DrawMatchStatus(const AMobaPlayerController* PC)
 	}
 
 	DrawTopBar(PC, MobaGameState);
-
-	if (!MobaGameState->IsMatchOver())
-	{
-		return;
-	}
-
-	// Darken this player's screen and say whether they won.
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
-
-	const ETeam Winner = MobaGameState->GetWinningTeam();
-	const bool bWon = AMobaGameMode::GetTeamForPlayerIndex(PC->GetLocalPlayerIndex()) == Winner;
-	const float CentreY = Canvas->ClipY * 0.5f;
-
-	DrawCentredText(bWon ? TEXT("VICTORY") : TEXT("DEFEAT"),
-		bWon ? FLinearColor(1.f, 0.85f, 0.2f) : FLinearColor(0.9f, 0.2f, 0.2f), CentreY - 70.f, 3.f);
-	DrawCentredText(FString::Printf(TEXT("%s team wins"), *UEnum::GetDisplayValueAsText(Winner).ToString()),
-		FLinearColor::White, CentreY + 10.f, 1.5f);
-
-	const float RestartIn = MobaGameState->GetRestartTimeRemaining();
-	const FString RestartLine = RestartIn > 0.f
-		? FString::Printf(TEXT("New match in %.0f s  (or type RestartMatch)"), FMath::CeilToFloat(RestartIn))
-		: FString(TEXT("Type RestartMatch in the console to play again"));
-	DrawCentredText(RestartLine, FLinearColor::Gray, CentreY + 50.f, 1.f);
-}
-
-void AMobaPrototypeHUD::DrawCentredText(const FString& Text, const FLinearColor& Colour, float Y, float Scale)
-{
-	UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
-	float Width = 0.f;
-	float Height = 0.f;
-	GetTextSize(Text, Width, Height, Font, Scale);
-	DrawText(Text, Colour, (Canvas->ClipX - Width) * 0.5f, Y, Font, Scale);
 }
 
 namespace
@@ -789,6 +967,26 @@ namespace
 			Out.Add(In[Index] + (N1 + N2) * (Distance / FMath::Max(1.f + FVector2D::DotProduct(N1, N2), 0.2f)));
 		}
 		return Out;
+	}
+
+	/** Inside a convex shape = on the same side of every edge. */
+	bool IsInsideConvexPolygon(const TArray<FVector2D>& Shape, const FVector2D& Point)
+	{
+		float Sign = 0.f;
+		for (int32 Index = 0; Index < Shape.Num(); ++Index)
+		{
+			const FVector2D Edge = Shape[(Index + 1) % Shape.Num()] - Shape[Index];
+			const float Cross = FVector2D::CrossProduct(Edge, Point - Shape[Index]);
+			if (Sign == 0.f)
+			{
+				Sign = FMath::Sign(Cross);
+			}
+			else if (Cross * Sign < 0.f)
+			{
+				return false;
+			}
+		}
+		return Shape.Num() >= 3;
 	}
 
 	FLinearColor WithAlpha(FLinearColor Colour, float Alpha)
@@ -865,6 +1063,7 @@ void AMobaPrototypeHUD::DrawProgressPanel(const AHero* Hero, const AMobaPlayerSt
 		if (Level > LastShownLevel)
 		{
 			LevelUpAt = Now;
+			USfxSubsystem::Play(this, ESfx::LevelUp);
 		}
 		if (SkillPoints > LastShownSkillPoints)
 		{
@@ -874,6 +1073,7 @@ void AMobaPrototypeHUD::DrawProgressPanel(const AHero* Hero, const AMobaPlayerSt
 		if (Gold - LastShownGold >= GoldPopMinGain)
 		{
 			GoldGainedAt = Now;
+			USfxSubsystem::Play(this, ESfx::GoldGain);
 		}
 	}
 	LastShownLevel = Level;
@@ -1019,10 +1219,19 @@ void AMobaPrototypeHUD::DrawHeroSelect(const AMobaPlayerController* PC)
 	const float Now = GetWorld()->GetRealTimeSeconds();
 	const float DeltaSeconds = LastHeroSelectTime < 0.f ? 0.f : FMath::Clamp(Now - LastHeroSelectTime, 0.f, 0.1f);
 	LastHeroSelectTime = Now;
+	if (HeroSelectOpenedAt < 0.f)
+	{
+		HeroSelectOpenedAt = Now;
+		USfxSubsystem::Play(this, ESfx::HeroSelectOpen);
+	}
 
 	const int32 Selected = PC->GetSelectedHeroIndex();
 	if (Selected != LastSelectedHeroIndex)
 	{
+		if (LastSelectedHeroIndex != INDEX_NONE)
+		{
+			USfxSubsystem::Play(this, ESfx::UiHover);
+		}
 		LastSelectedHeroIndex = Selected;
 		HeroSelectedAt = Now;
 	}
@@ -1044,9 +1253,17 @@ void AMobaPrototypeHUD::DrawHeroSelect(const AMobaPlayerController* PC)
 		}
 	}
 
-	// Background: dark, tinted from below by the chosen hero's colour.
+	// Background: dark, tinted from below by the chosen hero's colour. It starts as the solid dark the title's
+	// keyhole left behind, so nothing jumps when the screens change.
 	const float W = Canvas->ClipX;
 	const float H = Canvas->ClipY;
+	const float Solid = 1.f - FMath::Clamp((Now - HeroSelectOpenedAt) / 0.6f, 0.f, 1.f);
+	if (Solid > 0.f)
+	{
+		DrawConvexPolygon({ FVector2D(0.f, 0.f), FVector2D(W, 0.f), FVector2D(W, H), FVector2D(0.f, H) },
+			WithAlpha(UTitleScreen::InsideColour, Solid), WithAlpha(UTitleScreen::InsideColour, Solid));
+	}
+	const float TextFade = FMath::Clamp((Now - HeroSelectOpenedAt - 0.25f) / 0.4f, 0.f, 1.f);
 	DrawConvexPolygon({ FVector2D(0.f, 0.f), FVector2D(W, 0.f), FVector2D(W, H), FVector2D(0.f, H) },
 		FLinearColor(0.01f, 0.01f, 0.03f, 0.93f), FMath::Lerp(FLinearColor(0.02f, 0.02f, 0.04f, 0.93f), WithAlpha(Wash * 0.22f, 0.93f), 0.8f));
 
@@ -1054,8 +1271,8 @@ void AMobaPrototypeHUD::DrawHeroSelect(const AMobaPlayerController* PC)
 	const ETeam Team = AMobaGameMode::GetTeamForPlayerIndex(PC->GetLocalPlayerIndex());
 	const FLinearColor TeamColour = Team == ETeam::Red ? EnemyStructureColour : OwnStructureColour;
 	DrawSelectText(FString::Printf(TEXT("PLAYER %d"), PC->GetLocalPlayerIndex() + 1), W * 0.5f, H * 0.065f,
-		FMath::RoundToInt(HeroSelectTitleFontSize * 0.45f), 1.f, TeamColour, true);
-	DrawSelectText(TEXT("CHOOSE YOUR HERO"), W * 0.5f, H * 0.11f, HeroSelectTitleFontSize, 1.f, FLinearColor::White, true);
+		FMath::RoundToInt(HeroSelectTitleFontSize * 0.45f), 1.f, WithAlpha(TeamColour, TextFade), true);
+	DrawSelectText(TEXT("CHOOSE YOUR HERO"), W * 0.5f, H * 0.11f, HeroSelectTitleFontSize, 1.f, FLinearColor(1.f, 1.f, 1.f, TextFade), true);
 
 	// Card size: four in a row, at most 2.9 times as tall as they are wide.
 	const float SideMargin = W * 0.05f;
@@ -1076,7 +1293,9 @@ void AMobaPrototypeHUD::DrawHeroSelect(const AMobaPlayerController* PC)
 		{
 			continue;
 		}
-		const FVector2D Centre((W - RowWidth) * 0.5f + CardWidth * 0.5f + Index * (CardWidth + Gap), CentreY);
+		// The cards shoot in like the pins of a lock, by turns from above and below, following their lean.
+		const float Away = (1.f - GetHeroSelectEntrance(0.08f * Index)) * (Index % 2 == 0 ? -1.f : 1.f) * H * 1.1f;
+		const FVector2D Centre((W - RowWidth) * 0.5f + CardWidth * 0.5f + Index * (CardWidth + Gap) - Away * HeroCardSlant, CentreY + Away);
 		const float Pop = Index == Selected ? Now - HeroSelectedAt : -1.f;
 		DrawHeroCard(Hero, Index, Centre, FVector2D(CardWidth, CardHeight), HeroCardFocus[Index], Pop,
 			bLockedIn && Index == Selected, Now - LockedInAt);
@@ -1086,6 +1305,13 @@ void AMobaPrototypeHUD::DrawHeroSelect(const AMobaPlayerController* PC)
 	{
 		DrawSplitScreenSwitch();
 	}
+}
+
+float AMobaPrototypeHUD::GetHeroSelectEntrance(float Delay) const
+{
+	// A spring: fast, a small overshoot, then still.
+	const float Age = GetWorld()->GetRealTimeSeconds() - HeroSelectOpenedAt - Delay;
+	return Age <= 0.f ? 0.f : 1.f - FMath::Exp(-9.f * Age) * FMath::Cos(8.f * Age);
 }
 
 void AMobaPrototypeHUD::DrawSplitScreenSwitch()
@@ -1099,7 +1325,7 @@ void AMobaPrototypeHUD::DrawSplitScreenSwitch()
 	const float H = Canvas->ClipY;
 	const FVector2D Side(FMath::Min(W * 0.3f, 210.f), FMath::Clamp(H * 0.055f, 26.f, 44.f));
 	const float CentreX = W * 0.5f;
-	const float Top = H * 0.9f - Side.Y * 0.5f;
+	const float Top = H * 0.9f - Side.Y * 0.5f + H * 0.25f * (1.f - GetHeroSelectEntrance(0.35f)); // slides up last
 	const float Lean = Side.Y * 0.3f; // slanted like the cards
 	const TCHAR* Labels[2] = { TEXT("VS BOT"), TEXT("SPLIT SCREEN") };
 	const int32 Chosen = GameMode->IsSplitScreen() ? 1 : 0;
@@ -1124,46 +1350,12 @@ void AMobaPrototypeHUD::DrawSplitScreenSwitch()
 
 void AMobaPrototypeHUD::HandleHeroSelectMouse(AMobaPlayerController* PC)
 {
-	// Only the keyboard + mouse player.
-	if (!PC || PC->UsesGamepad() || !Canvas)
+	FVector2D Mouse;
+	if (!GetMouseOnScreen(PC, Mouse))
 	{
 		return;
 	}
-	float MouseX = 0.f;
-	float MouseY = 0.f;
-	if (!PC->GetMousePosition(MouseX, MouseY))
-	{
-		return; // mouse outside the game window
-	}
-
-	// The mouse is in whole-window pixels; in split-screen this player's screen starts at their view's origin.
-	FVector2D Mouse(MouseX, MouseY);
-	if (const ULocalPlayer* LocalPlayer = PC->GetLocalPlayer(); LocalPlayer && LocalPlayer->ViewportClient)
-	{
-		FVector2D ViewportSize;
-		LocalPlayer->ViewportClient->GetViewportSize(ViewportSize);
-		Mouse -= LocalPlayer->Origin * ViewportSize;
-	}
-
-	const auto IsInside = [&Mouse](const TArray<FVector2D>& Shape)
-	{
-		// Inside a convex shape = on the same side of every edge.
-		float Sign = 0.f;
-		for (int32 Index = 0; Index < Shape.Num(); ++Index)
-		{
-			const FVector2D Edge = Shape[(Index + 1) % Shape.Num()] - Shape[Index];
-			const float Cross = FVector2D::CrossProduct(Edge, Mouse - Shape[Index]);
-			if (Sign == 0.f)
-			{
-				Sign = FMath::Sign(Cross);
-			}
-			else if (Cross * Sign < 0.f)
-			{
-				return false;
-			}
-		}
-		return Shape.Num() >= 3;
-	};
+	const auto IsInside = [&Mouse](const TArray<FVector2D>& Shape) { return IsInsideConvexPolygon(Shape, Mouse); };
 
 	// The bot / split-screen switch works even after locking in, so nobody gets stuck waiting for a Player 2.
 	if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
@@ -1228,6 +1420,404 @@ FVector2D AMobaPrototypeHUD::MeasureSelectText(const FString& Text, int32 FontSi
 		return FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Text, FontInfo);
 	}
 	return FVector2D(Text.Len() * FontSize * 0.6f, FontSize * 1.3f);
+}
+
+bool AMobaPrototypeHUD::GetMouseOnScreen(const AMobaPlayerController* PC, FVector2D& OutMouse) const
+{
+	// Only the keyboard + mouse player.
+	float MouseX = 0.f;
+	float MouseY = 0.f;
+	if (!PC || PC->UsesGamepad() || !Canvas || !PC->GetMousePosition(MouseX, MouseY))
+	{
+		return false;
+	}
+
+	// The mouse is in whole-window pixels; in split-screen this player's screen starts at their view's origin.
+	OutMouse = FVector2D(MouseX, MouseY);
+	if (const ULocalPlayer* LocalPlayer = PC->GetLocalPlayer(); LocalPlayer && LocalPlayer->ViewportClient)
+	{
+		FVector2D ViewportSize;
+		LocalPlayer->ViewportClient->GetViewportSize(ViewportSize);
+		OutMouse -= LocalPlayer->Origin * ViewportSize;
+	}
+	return true;
+}
+
+void AMobaPrototypeHUD::DrawMatchResult(AMobaPlayerController* PC)
+{
+	const AMobaGameState* MobaGameState = GetWorld()->GetGameState<AMobaGameState>();
+	const float Age = MobaGameState ? MobaGameState->GetTimeSinceMatchEnd() - ResultDelay : -1.f;
+	if (!PC || Age < 0.f)
+	{
+		return; // a moment to watch the core fall
+	}
+
+	const bool bWon = AMobaGameMode::GetTeamForPlayerIndex(PC->GetLocalPlayerIndex()) == MobaGameState->GetWinningTeam();
+	const FLinearColor Accent = bWon ? VictoryColour : DefeatColour;
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	// Designed for 1080p; shrinks on smaller windows and on a narrow split-screen half.
+	const float S = FMath::Min3(H / 1080.f, W / 900.f, 1.5f);
+	const auto Scaled = [S](float FontSize) { return FMath::Max(4, FMath::RoundToInt(FontSize * S)); };
+	const auto FadeAt = [Age](float Start, float Seconds) { return FMath::Clamp((Age - Start) / Seconds, 0.f, 1.f); };
+	const float CentreX = W * 0.5f;
+	const float MiddleY = H * 0.5f;
+
+	// Background: dark, tinted from below by the result.
+	const float Fade = FadeAt(0.f, 0.5f);
+	DrawConvexPolygon({ FVector2D(0.f, 0.f), FVector2D(W, 0.f), FVector2D(W, H), FVector2D(0.f, H) },
+		FLinearColor(0.008f, 0.008f, 0.02f, ResultScreenDarkness * Fade), WithAlpha(Accent * 0.09f, ResultScreenDarkness * Fade));
+
+	const FVector2D PortraitCentre(CentreX, MiddleY - 250.f * S);
+	const float Radius = 135.f * S;
+
+	// Victory: slow light rays turning behind the portrait, bright in the middle and gone at the tips.
+	if (bWon)
+	{
+		constexpr int32 NumRays = 14;
+		const float RayLength = 620.f * S * FMath::InterpEaseOut(0.f, 1.f, FadeAt(0.2f, 0.9f), 3.f);
+		TArray<FCanvasUVTri> Rays;
+		for (int32 Index = 0; Index < NumRays; ++Index)
+		{
+			const float Angle = 2.f * PI * Index / NumRays + Age * 0.12f;
+			const float HalfWidth = Index % 2 == 0 ? 0.11f : 0.06f;
+			FCanvasUVTri& Ray = Rays.AddDefaulted_GetRef();
+			Ray.V0_Pos = PortraitCentre;
+			Ray.V1_Pos = PortraitCentre + FVector2D(FMath::Cos(Angle - HalfWidth), FMath::Sin(Angle - HalfWidth)) * RayLength;
+			Ray.V2_Pos = PortraitCentre + FVector2D(FMath::Cos(Angle + HalfWidth), FMath::Sin(Angle + HalfWidth)) * RayLength;
+			Ray.V0_Color = WithAlpha(Accent, 0.4f * Fade);
+			Ray.V1_Color = WithAlpha(Accent, 0.f);
+			Ray.V2_Color = WithAlpha(Accent, 0.f);
+		}
+		FCanvasTriangleItem RayItem(Rays, GWhiteTexture);
+		RayItem.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(RayItem);
+	}
+
+	// Sparks rise after a win, embers fall after a loss. Each one's path comes from its number, so nothing is stored.
+	const int32 NumSparks = bWon ? ResultSparkCount : ResultSparkCount / 2;
+	for (int32 Index = 0; Index < NumSparks; ++Index)
+	{
+		const float RandomA = FMath::Frac(Index * 0.6180340f);
+		const float RandomB = FMath::Frac(Index * 0.7548777f + 0.37f);
+		const float Life = FMath::Frac(Age * FMath::Lerp(0.07f, 0.17f, RandomB) + RandomB * 7.f);
+		const float SparkX = W * RandomA + 28.f * S * FMath::Sin(Age * (0.8f + RandomB) + Index);
+		const float SparkY = H * (bWon ? 1.05f - 1.1f * Life : 1.1f * Life - 0.05f);
+		DrawDiamond(SparkX, SparkY, S * FMath::Lerp(2.f, 5.f, RandomB), WithAlpha(Accent, 0.6f * FMath::Sin(Life * PI) * Fade));
+	}
+
+	// Portrait in a ring: bright and bouncing in after a win, dim after a loss.
+	const AHero* Hero = PC->GetHero();
+	const float PortraitAge = FMath::Max(Age - 0.15f, 0.f);
+	const float PortraitFade = FadeAt(0.15f, 0.3f);
+	const float Pop = bWon ? 1.f - FMath::Exp(-7.f * PortraitAge) * FMath::Cos(14.f * PortraitAge) * 0.35f : 1.f;
+	const FLinearColor* HeroColour = Hero ? HeroAccentColours.Find(Hero->GetHeroClass()) : nullptr;
+	const FLinearColor DiscColour = (HeroColour ? *HeroColour : Accent) * (bWon ? 0.55f : 0.15f);
+	const float RingThickness = FMath::Max(2.f, 6.f * S);
+	DrawDisc(PortraitCentre, Radius * Pop + RingThickness, FLinearColor(0.01f, 0.01f, 0.02f, PortraitFade), FLinearColor(0.01f, 0.01f, 0.02f, PortraitFade));
+	DrawDisc(PortraitCentre, Radius * Pop, WithAlpha(DiscColour, PortraitFade), WithAlpha(DiscColour * 0.2f, PortraitFade));
+	DrawRing(PortraitCentre, Radius * Pop, RingThickness, WithAlpha(Accent, PortraitFade));
+	if (const TObjectPtr<UTexture2D>* Portrait = Hero ? HeroPortraits.Find(Hero->GetHeroClass()) : nullptr; Portrait && *Portrait)
+	{
+		const float PortraitSize = Radius * 2.15f * Pop;
+		const float Light = bWon ? 1.f : 0.4f;
+		DrawTexture(*Portrait, PortraitCentre.X - PortraitSize * 0.5f, PortraitCentre.Y - PortraitSize * 0.54f, PortraitSize, PortraitSize,
+			0.f, 0.f, 1.f, 1.f, FLinearColor(Light, Light, Light, PortraitFade));
+	}
+
+	// VICTORY slams in with a ring bursting outward; DEFEAT settles quietly.
+	const float TitleY = MiddleY - 35.f * S;
+	const float TitleAge = Age - 0.4f;
+	if (TitleAge >= 0.f)
+	{
+		if (!bResultSoundPlayed)
+		{
+			// One pair of speakers in split-screen, and one of the two always won.
+			const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+			bResultSoundPlayed = true;
+			USfxSubsystem::Play(this, bWon || (GameMode && GameMode->IsSplitScreen()) ? ESfx::Victory : ESfx::Defeat);
+		}
+		const float TitleScale = 1.f + (bWon ? 0.8f : 0.15f) * FMath::Exp((bWon ? -12.f : -5.f) * TitleAge);
+		DrawSelectText(bWon ? TEXT("VICTORY") : TEXT("DEFEAT"), CentreX, TitleY, Scaled(ResultTitleFontSize), TitleScale,
+			WithAlpha(FMath::Lerp(Accent, FLinearColor::White, bWon ? 0.15f : 0.f), FadeAt(0.4f, 0.2f)), true);
+		if (bWon && TitleAge < 0.8f)
+		{
+			const float T = TitleAge / 0.8f;
+			DrawRing(PortraitCentre, Radius * FMath::Lerp(1.f, 3.2f, FMath::InterpEaseOut(0.f, 1.f, T, 3.f)),
+				1.f + 6.f * (1.f - T), WithAlpha(Accent, FMath::Square(1.f - T)));
+		}
+	}
+
+	// Divider growing from the middle, with a diamond (as on the hero cards), and why the match ended.
+	const float DividerY = MiddleY + 38.f * S;
+	const float DividerHalfWidth = 260.f * S * FMath::InterpEaseOut(0.f, 1.f, FadeAt(0.6f, 0.4f), 2.f);
+	const float LineHalf = FMath::Max(1.f, S);
+	DrawConvexPolygon({ FVector2D(CentreX - DividerHalfWidth, DividerY - LineHalf), FVector2D(CentreX + DividerHalfWidth, DividerY - LineHalf),
+			FVector2D(CentreX + DividerHalfWidth, DividerY + LineHalf), FVector2D(CentreX - DividerHalfWidth, DividerY + LineHalf) },
+		WithAlpha(Accent, 0.7f), WithAlpha(Accent, 0.7f));
+	DrawDiamond(CentreX, DividerY, 7.f * S, WithAlpha(Accent, FadeAt(0.6f, 0.2f)));
+	DrawSelectText(bWon ? TEXT("ENEMY CORE DESTROYED") : TEXT("YOUR CORE WAS DESTROYED"), CentreX, MiddleY + 70.f * S, Scaled(18.f), 1.f,
+		FLinearColor(0.8f, 0.8f, 0.85f, FadeAt(0.8f, 0.3f)), true);
+
+	// This player's match in four leaning tiles that slide up one after another, counting up to their value.
+	const AMobaPlayerState* MobaPlayerState = PC->GetPlayerState<AMobaPlayerState>();
+	const int32 MatchSeconds = FMath::FloorToInt(MobaGameState->GetMatchTime());
+	const TCHAR* Labels[] = { TEXT("KILLS"), TEXT("DEATHS"), TEXT("LEVEL"), TEXT("MATCH TIME") };
+	const int32 Values[] = {
+		MobaPlayerState ? MobaPlayerState->GetKills() : 0,
+		MobaPlayerState ? MobaPlayerState->GetDeaths() : 0,
+		MobaPlayerState ? MobaPlayerState->GetHeroLevel() : 1,
+		MatchSeconds };
+	constexpr int32 NumTiles = 4;
+	const FVector2D Tile(180.f * S, 104.f * S);
+	const float TileGap = 14.f * S;
+	const float Lean = Tile.Y * HeroCardSlant;
+	for (int32 Index = 0; Index < NumTiles; ++Index)
+	{
+		const float Start = 1.f + 0.12f * Index;
+		const float TileFade = FadeAt(Start, 0.3f);
+		if (TileFade <= 0.f)
+		{
+			continue;
+		}
+		const float TileX = CentreX + (Index - (NumTiles - 1) * 0.5f) * (Tile.X + TileGap);
+		const float TileY = MiddleY + 170.f * S + 24.f * S * FMath::Square(1.f - TileFade);
+		const FVector2D Half = Tile * 0.5f;
+		const TArray<FVector2D> Shape = {
+			FVector2D(TileX - Half.X + Lean, TileY - Half.Y), FVector2D(TileX + Half.X + Lean, TileY - Half.Y),
+			FVector2D(TileX + Half.X - Lean, TileY + Half.Y), FVector2D(TileX - Half.X - Lean, TileY + Half.Y) };
+		DrawConvexPolygon(OffsetConvexPolygon(Shape, 2.f), WithAlpha(Accent * 0.8f, TileFade), WithAlpha(Accent * 0.25f, TileFade));
+		DrawConvexPolygon(Shape, FLinearColor(0.05f, 0.05f, 0.08f, TileFade), FLinearColor(0.02f, 0.02f, 0.035f, TileFade));
+
+		const int32 Shown = FMath::RoundToInt(Values[Index] * FMath::InterpEaseOut(0.f, 1.f, FadeAt(Start, 0.8f), 2.f));
+		const FString ValueText = Index == 3 ? FString::Printf(TEXT("%d:%02d"), Shown / 60, Shown % 60) : FString::FromInt(Shown);
+		DrawSelectText(ValueText, TileX, TileY - 14.f * S, Scaled(34.f), 1.f, FLinearColor(1.f, 1.f, 1.f, TileFade), true);
+		DrawSelectText(Labels[Index], TileX, TileY + 30.f * S, Scaled(12.f), 1.f, FLinearColor(0.65f, 0.65f, 0.7f, TileFade), true);
+	}
+
+	if (PC->CanPlayAgain())
+	{
+		DrawPlayAgainButton(PC, MiddleY + 305.f * S, S, Accent);
+
+		const float RestartIn = MobaGameState->GetRestartTimeRemaining();
+		if (RestartIn > 0.f)
+		{
+			DrawSelectText(FString::Printf(TEXT("NEW MATCH STARTS IN %d"), FMath::CeilToInt(RestartIn)), CentreX, MiddleY + 390.f * S,
+				Scaled(13.f), 1.f, FLinearColor(0.6f, 0.6f, 0.65f, FMath::Clamp(PC->GetPlayAgainAge() / 0.3f, 0.f, 1.f)), true);
+		}
+	}
+}
+
+void AMobaPrototypeHUD::DrawPlayAgainButton(AMobaPlayerController* PC, float CentreY, float Scale, const FLinearColor& Accent)
+{
+	const FVector2D Half(150.f * Scale, 32.f * Scale);
+	const float CentreX = Canvas->ClipX * 0.5f;
+	const float Lean = Half.Y * 0.6f; // slanted like the hero select switch
+	const TArray<FVector2D> Shape = {
+		FVector2D(CentreX - Half.X + Lean, CentreY - Half.Y), FVector2D(CentreX + Half.X + Lean, CentreY - Half.Y),
+		FVector2D(CentreX + Half.X - Lean, CentreY + Half.Y), FVector2D(CentreX - Half.X - Lean, CentreY + Half.Y) };
+
+	FVector2D Mouse;
+	const bool bHovered = GetMouseOnScreen(PC, Mouse) && IsInsideConvexPolygon(Shape, Mouse);
+	if (bHovered && !bPlayAgainHovered)
+	{
+		USfxSubsystem::Play(this, ESfx::UiHover);
+	}
+	bPlayAgainHovered = bHovered;
+	const float Alpha = FMath::Clamp(PC->GetPlayAgainAge() / 0.3f, 0.f, 1.f);
+	const float Pulse = bHovered ? 1.f : 0.6f + 0.4f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 3.f);
+
+	// Glow, border and body; brighter under the mouse.
+	DrawConvexPolygon(OffsetConvexPolygon(Shape, 9.f * Scale), WithAlpha(Accent, 0.1f * Pulse * Alpha), WithAlpha(Accent, 0.1f * Pulse * Alpha));
+	DrawConvexPolygon(OffsetConvexPolygon(Shape, 5.f * Scale), WithAlpha(Accent, 0.2f * Pulse * Alpha), WithAlpha(Accent, 0.2f * Pulse * Alpha));
+	DrawConvexPolygon(OffsetConvexPolygon(Shape, 2.f), WithAlpha(Accent, Alpha), WithAlpha(Accent * 0.45f, Alpha));
+	DrawConvexPolygon(Shape, WithAlpha(Accent * (bHovered ? 0.6f : 0.25f), Alpha), WithAlpha(Accent * (bHovered ? 0.25f : 0.06f), Alpha));
+
+	DrawSelectText(TEXT("PLAY AGAIN"), CentreX, CentreY, FMath::Max(4, FMath::RoundToInt(22.f * Scale)), 1.f, FLinearColor(1.f, 1.f, 1.f, Alpha), true);
+	DrawSelectText(PC->UsesGamepad() ? TEXT("PRESS A") : TEXT("CLICK OR PRESS ENTER"), CentreX, CentreY + Half.Y + 20.f * Scale,
+		FMath::Max(4, FMath::RoundToInt(12.f * Scale)), 1.f, FLinearColor(0.6f, 0.6f, 0.65f, Alpha), true);
+
+	if (bHovered && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+	{
+		PC->RestartMatch();
+	}
+}
+
+void AMobaPrototypeHUD::DrawMatchIntro(float Age, float FadeOut)
+{
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	const float Visible = 1.f - FMath::Clamp(FadeOut, 0.f, 1.f);
+
+	// Hero select fades to near black just before the logo lands.
+	const float Backdrop = FMath::Clamp((Age - MatchIntroDelay) / 0.3f, 0.f, 1.f) * Visible;
+	DrawConvexPolygon({ FVector2D(0.f, 0.f), FVector2D(W, 0.f), FVector2D(W, H), FVector2D(0.f, H) },
+		FLinearColor(0.004f, 0.006f, 0.015f, Backdrop), FLinearColor(0.012f, 0.006f, 0.025f, Backdrop));
+
+	const float LogoAge = Age - MatchIntroDelay - 0.2f;
+	if (LogoAge < 0.f || !MatchIntroLogo)
+	{
+		return;
+	}
+	if (!bLogoSoundPlayed)
+	{
+		bLogoSoundPlayed = true;
+		USfxSubsystem::Play(this, ESfx::LogoSlam); // its hit comes after 0.12 s, like HitAge below
+	}
+
+	// Slams in from large, bounces once, then keeps creeping closer; the fade-out pushes it toward you.
+	const float Slam = 0.9f * FMath::Exp(-14.f * LogoAge);
+	const float Bounce = -0.05f * FMath::Exp(-7.f * LogoAge) * FMath::Sin(16.f * LogoAge);
+	const float Creep = 0.012f * FMath::Min(LogoAge, 2.2f);
+	const float Scale = 1.f + Slam + Bounce + Creep + 0.2f * FMath::Square(1.f - Visible);
+	const float BaseSize = FMath::Min(H * MatchIntroLogoSize, W * 0.8f);
+	const float Size = BaseSize * Scale;
+	const float Alpha = FMath::Clamp(LogoAge * 8.f, 0.f, 1.f) * Visible;
+	const FVector2D Centre(W * 0.5f, H * 0.5f);
+
+	// Soft neon glow behind it, breathing slowly: stacked faint discs, cyan at the top and purple at the bottom.
+	const float Pulse = 0.85f + 0.15f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 3.f);
+	constexpr int32 NumGlowDiscs = 8;
+	for (int32 Index = 0; Index < NumGlowDiscs; ++Index)
+	{
+		const float GlowAlpha = 0.022f * Pulse * Alpha;
+		DrawDisc(Centre, Size * FMath::Lerp(0.42f, 0.72f, Index / (NumGlowDiscs - 1.f)),
+			WithAlpha(MatchIntroColourA, GlowAlpha), WithAlpha(MatchIntroColourB, GlowAlpha));
+	}
+
+	// The hit: two rings race outward from behind the logo.
+	const float HitAge = LogoAge - 0.12f;
+	if (HitAge >= 0.f && HitAge < 0.8f)
+	{
+		const float T = HitAge / 0.8f;
+		const float Eased = FMath::InterpEaseOut(0.f, 1.f, T, 3.f);
+		const float RingAlpha = FMath::Square(1.f - T) * Alpha;
+		DrawRing(Centre, BaseSize * FMath::Lerp(0.4f, 1.15f, Eased), 1.f + 7.f * (1.f - T), WithAlpha(MatchIntroColourA, RingAlpha));
+		DrawRing(Centre, BaseSize * FMath::Lerp(0.4f, 0.9f, Eased), 1.f + 4.f * (1.f - T), WithAlpha(MatchIntroColourB, RingAlpha));
+	}
+
+	DrawTexture(MatchIntroLogo, Centre.X - Size * 0.5f, Centre.Y - Size * 0.5f, Size, Size, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 1.f, 1.f, Alpha));
+
+	// A light sweeping across the logo (same as on the hero cards), cut to its outline.
+	const float SweepAge = LogoAge - 0.6f;
+	if (SweepAge >= 0.f && SweepAge < 0.7f)
+	{
+		// Outline of the emblem in the picture, from its centre, as a fraction of its size.
+		const TArray<FVector2D> Outline = {
+			FVector2D(0.f, -0.475f), FVector2D(0.25f, -0.355f), FVector2D(0.4f, -0.265f), FVector2D(0.4f, 0.265f), FVector2D(0.28f, 0.35f),
+			FVector2D(0.f, 0.475f), FVector2D(-0.28f, 0.35f), FVector2D(-0.4f, 0.265f), FVector2D(-0.4f, -0.265f), FVector2D(-0.25f, -0.355f) };
+		const float T = SweepAge / 0.7f;
+		const FVector2D BandNormal(1.f, 0.45f);
+		const float Travel = FMath::Lerp(-0.7f, 0.7f, T);
+		const float BandHalf = 0.07f;
+		TArray<FVector2D> Band = ClipPolygonByLine(Outline, BandNormal, Travel + BandHalf);
+		Band = ClipPolygonByLine(Band, -BandNormal, -(Travel - BandHalf));
+		if (Band.Num() >= 3)
+		{
+			for (FVector2D& Point : Band)
+			{
+				Point = Centre + Point * Size;
+			}
+			const FLinearColor Light(1.f, 1.f, 1.f, 0.3f * FMath::Sin(T * PI) * Alpha);
+			DrawConvexPolygon(Band, Light, Light);
+		}
+	}
+
+	// A short flash over the whole screen as it hits.
+	if (HitAge >= 0.f)
+	{
+		const float Flash = 0.35f * FMath::Exp(-10.f * HitAge) * Visible;
+		if (Flash > 0.01f)
+		{
+			const FLinearColor FlashColour = WithAlpha(FMath::Lerp(MatchIntroColourA, FLinearColor::White, 0.6f), Flash);
+			DrawConvexPolygon({ FVector2D(0.f, 0.f), FVector2D(W, 0.f), FVector2D(W, H), FVector2D(0.f, H) }, FlashColour, FlashColour);
+		}
+	}
+}
+
+void AMobaPrototypeHUD::DrawRespawnScreen(const AHero* Hero)
+{
+	const AMobaGameMode* GameMode = GetWorld()->GetAuthGameMode<AMobaGameMode>();
+	float Remaining = 0.f;
+	float Total = 0.f;
+	if (!GameMode || GameMode->IsMatchOver() || !GameMode->GetRespawnProgress(Hero, Remaining, Total))
+	{
+		return; // the VICTORY / DEFEAT banner takes over once the match is decided
+	}
+
+	const FLinearColor* AccentPtr = HeroAccentColours.Find(Hero->GetHeroClass());
+	const FLinearColor Accent = AccentPtr ? *AccentPtr : PlayerBarBorderColour;
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	// Designed for 1080p; shrinks on smaller windows and on a narrow split-screen half.
+	const float S = FMath::Min3(H / 1080.f, W / 800.f, 1.5f);
+
+	// Everything fades in, the band opens from its middle line and the title settles into place.
+	const float Age = FMath::Max(Total - Remaining, 0.f);
+	const float Fade = FMath::InterpEaseOut(0.f, 1.f, FMath::Clamp(Age / 0.4f, 0.f, 1.f), 2.f);
+	const float CentreY = H * RespawnBandPosition;
+	const float HalfBand = RespawnBandHeight * 0.5f * S * Fade;
+
+	// Screen: dark, tinted from below by the hero's colour like the hero select screen.
+	DrawConvexPolygon({ FVector2D(0.f, 0.f), FVector2D(W, 0.f), FVector2D(W, H), FVector2D(0.f, H) },
+		FLinearColor(0.01f, 0.01f, 0.03f, RespawnScreenDarkness * Fade), WithAlpha(Accent * 0.12f, RespawnScreenDarkness * Fade));
+
+	// Band with a thin line in the hero's colour along both edges.
+	const auto DrawStrip = [&](float Top, float Bottom, const FLinearColor& TopColour, const FLinearColor& BottomColour)
+	{
+		DrawConvexPolygon({ FVector2D(0.f, Top), FVector2D(W, Top), FVector2D(W, Bottom), FVector2D(0.f, Bottom) }, TopColour, BottomColour);
+	};
+	const float EdgeThickness = FMath::Max(2.f, 3.f * S);
+	DrawStrip(CentreY - HalfBand, CentreY + HalfBand, WithAlpha(Accent * 0.1f, 0.9f * Fade), FLinearColor(0.02f, 0.02f, 0.035f, 0.9f * Fade));
+	DrawStrip(CentreY - HalfBand - EdgeThickness, CentreY - HalfBand, WithAlpha(Accent, Fade), WithAlpha(Accent, Fade));
+	DrawStrip(CentreY + HalfBand, CentreY + HalfBand + EdgeThickness, WithAlpha(Accent, Fade), WithAlpha(Accent, Fade));
+
+	// Portrait on the left, text on the right, centred together on the screen.
+	const auto Scaled = [S](int32 FontSize) { return FMath::Max(4, FMath::RoundToInt(FontSize * S)); };
+	const FString Title = TEXT("YOU DIED");
+	const FString Label = TEXT("RESPAWNING IN");
+	const int32 TitleFont = Scaled(RespawnTitleFontSize);
+	const int32 LabelFont = Scaled(RespawnLabelFontSize);
+	const int32 SecondsFont = Scaled(RespawnSecondsFontSize);
+	const float LabelWidth = MeasureSelectText(Label, LabelFont).X;
+	const float SecondsGap = 14.f * S;
+	// Room for two digits, so nothing shifts when the number gets shorter.
+	const float TextWidth = FMath::Max(MeasureSelectText(Title, TitleFont).X,
+		LabelWidth + SecondsGap + MeasureSelectText(TEXT("00"), SecondsFont).X);
+	const float Radius = RespawnBandHeight * 0.56f * S;
+	const float PortraitGap = 40.f * S;
+	const float Left = (W - (Radius * 2.f + PortraitGap + TextWidth)) * 0.5f;
+
+	// Dimmed portrait, sticking out of the band. The ring around it fills until the hero is back.
+	const FVector2D DiscCentre(Left + Radius, CentreY);
+	const float RingThickness = FMath::Max(2.f, 6.f * S);
+	DrawDisc(DiscCentre, Radius + RingThickness, FLinearColor(0.01f, 0.01f, 0.02f, Fade), FLinearColor(0.01f, 0.01f, 0.02f, Fade));
+	DrawDisc(DiscCentre, Radius, WithAlpha(Accent * 0.3f, Fade), WithAlpha(Accent * 0.06f, Fade));
+	if (const TObjectPtr<UTexture2D>* Portrait = HeroPortraits.Find(Hero->GetHeroClass()); Portrait && *Portrait)
+	{
+		const float PortraitSize = Radius * 2.f;
+		DrawTexture(*Portrait, DiscCentre.X - PortraitSize * 0.5f, DiscCentre.Y - PortraitSize * 0.54f, PortraitSize, PortraitSize,
+			0.f, 0.f, 1.f, 1.f, FLinearColor(0.45f, 0.45f, 0.5f, Fade));
+	}
+	DrawRing(DiscCentre, Radius, RingThickness, WithAlpha(Accent, 0.2f * Fade));
+	DrawRing(DiscCentre, Radius, RingThickness, WithAlpha(Accent, Fade), Total > 0.f ? Age / Total : 1.f);
+
+	// Title, a divider with a diamond (as on the hero cards), then the countdown.
+	const float TextLeft = Left + Radius * 2.f + PortraitGap;
+	const float TitleScale = 1.f + 0.2f * FMath::Exp(-10.f * Age);
+	DrawSelectText(Title, TextLeft, CentreY - 36.f * S, TitleFont, TitleScale, FLinearColor(1.f, 1.f, 1.f, Fade), false);
+
+	const float DividerY = CentreY + 8.f * S;
+	const float DividerHalf = FMath::Max(1.f, S);
+	DrawConvexPolygon({ FVector2D(TextLeft, DividerY - DividerHalf), FVector2D(TextLeft + TextWidth, DividerY - DividerHalf),
+			FVector2D(TextLeft + TextWidth, DividerY + DividerHalf), FVector2D(TextLeft, DividerY + DividerHalf) },
+		WithAlpha(Accent, 0.6f * Fade), WithAlpha(Accent, 0.6f * Fade));
+	DrawDiamond(TextLeft + TextWidth * 0.5f, DividerY, 6.f * S, WithAlpha(Accent, Fade));
+
+	const float CountdownY = CentreY + 48.f * S;
+	DrawSelectText(Label, TextLeft, CountdownY, LabelFont, 1.f, FLinearColor(0.85f, 0.85f, 0.9f, Fade), false);
+	DrawSelectText(FString::FromInt(FMath::Max(1, FMath::CeilToInt(Remaining))), TextLeft + LabelWidth + SecondsGap, CountdownY,
+		SecondsFont, 1.f, WithAlpha(Accent, Fade), false);
 }
 
 void AMobaPrototypeHUD::DrawHeroCard(const AHero* Hero, int32 Index, const FVector2D& Centre, const FVector2D& Size,

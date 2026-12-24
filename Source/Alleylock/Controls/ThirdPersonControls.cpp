@@ -115,6 +115,10 @@ void UThirdPersonControls::HandleMove(const FInputActionValue& Value)
 
 void UThirdPersonControls::OnMouseLook(const FInputActionValue& Value)
 {
+	if (const AMobaPlayerController* PC = GetController(); PC && PC->IsShopOpen())
+	{
+		return; // the mouse moves the cursor in the shop
+	}
 	const FVector2D Delta = Value.Get<FVector2D>() * MouseSensitivity;
 	AddLook(Delta.X, Delta.Y);
 }

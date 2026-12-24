@@ -1,5 +1,6 @@
 #include "Characters/Hero.h"
 #include "Alleylock.h"
+#include "Audio/SfxSubsystem.h"
 #include "Abilities/Ability.h"
 #include "Animation/AnimMontage.h"
 #include "Blueprint/AIBlueprintHelperLibrary.h"
@@ -20,6 +21,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Stealth/StealthSubsystem.h"
 #include "Structures/Structure.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -95,7 +97,12 @@ void AHero::SetItemStats(const FStatBlock& NewItemStats)
 void AHero::RecalculateStats()
 {
 	// Operator overloading in action (see FStatBlock).
-	const FStatBlock NewStats = BaseStats + GrowthPerLevel * static_cast<float>(Level - 1) + ItemStats;
+	FStatBlock NewStats = BaseStats + GrowthPerLevel * static_cast<float>(Level - 1) + ItemStats;
+	NewStats.CooldownReduction = FMath::Clamp(NewStats.CooldownReduction, 0.f, MaxCooldownReduction);
+	NewStats.LifeSteal = FMath::Clamp(NewStats.LifeSteal, 0.f, MaxLifeSteal);
+	NewStats.DamageBoost = FMath::Max(NewStats.DamageBoost, -0.9f);
+	NewStats.MaxHealth = FMath::Max(NewStats.MaxHealth, MinMaxHealth);
+	NewStats.MoveSpeed = FMath::Max(NewStats.MoveSpeed, MinMoveSpeed);
 	ApplyStats(NewStats);
 	CurrentMana = FMath::Min(CurrentMana, Stats.MaxMana);
 }
@@ -126,7 +133,16 @@ void AHero::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	RestoreMana(ManaRegenPerSecond * DeltaSeconds);
+	RestoreMana((ManaRegenPerSecond + Stats.ManaRegen) * DeltaSeconds);
+	float HealthPerSecond = Stats.HealthRegen; // from items, also in battle
+	if (GetTimeSinceLastDamaged() >= OutOfCombatDelay)
+	{
+		HealthPerSecond += HealthComponent->GetMaxHealth() * OutOfCombatHealPercent / 100.f;
+	}
+	if (HealthPerSecond > 0.f && HealthComponent->GetHealth() < HealthComponent->GetMaxHealth())
+	{
+		HealthComponent->Heal(HealthPerSecond * DeltaSeconds);
+	}
 	UpdateBasicAttack();
 }
 
@@ -166,6 +182,7 @@ bool AHero::TryActivateAbility(int32 Slot, const FVector& AimTarget)
 		EndAttackLock(); // cast on the move (Blink): a swing just before it doesn't hold the hero either
 	}
 	StartCastLock(CastLock);
+	GiveAwayPosition(/*bAbility=*/true);
 	return true;
 }
 
@@ -272,13 +289,21 @@ float AHero::GetLevelAdvantageMultiplier(const AActor* Target) const
 
 float AHero::DealDamage(AActor* Target, float Amount, EDamageKind Kind)
 {
-	const float Modified = ModifyOutgoingDamage(Amount, Target, Kind) * GetLevelAdvantageMultiplier(Target);
+	const float Modified = ModifyOutgoingDamage(Amount, Target, Kind) * GetLevelAdvantageMultiplier(Target) * (1.f + Stats.DamageBoost);
 	const float Dealt = Super::DealDamage(Target, Modified, Kind);
 
 	if (Dealt > 0.f)
 	{
+		if (Stats.LifeSteal > 0.f && !Target->IsA<AStructure>())
+		{
+			HealthComponent->Heal(Dealt * Stats.LifeSteal); // from items; does nothing once dead
+		}
+
 		if (Kind == EDamageKind::BasicAttack)
 		{
+			// A structure's own location can be far above the part that is hit.
+			const bool bStructure = Target->IsA<AStructure>();
+			USfxSubsystem::Play(this, bStructure ? StructureHitSound : HitSound, bStructure ? GetActorLocation() : Target->GetActorLocation());
 			OnBasicAttackHit(Target, Dealt);
 		}
 		else if (Kind == EDamageKind::Ability)
@@ -291,9 +316,17 @@ float AHero::DealDamage(AActor* Target, float Amount, EDamageKind Kind)
 
 // ---------------------------------------------------------------- Basic attack
 
+void AHero::GiveAwayPosition(bool bAbility) const
+{
+	if (UStealthSubsystem* Stealth = GetWorld() ? GetWorld()->GetSubsystem<UStealthSubsystem>() : nullptr)
+	{
+		Stealth->OnHeroAttacked(*this, bAbility);
+	}
+}
+
 void AHero::SetAttackTarget(AActor* Target)
 {
-	if (MobaQuery::IsValidEnemy(this, Target))
+	if (MobaQuery::CanTarget(this, Target))
 	{
 		AttackTarget = Target;
 		LastChaseTime = -1.0; // start chasing straight away
@@ -317,6 +350,16 @@ void AHero::UpdateBasicAttack()
 	if (!MobaQuery::IsValidEnemy(this, Target))
 	{
 		ClearAttackTarget(); // it died or vanished
+		return;
+	}
+	if (!MobaQuery::CanTarget(this, Target))
+	{
+		// It disappeared into tall grass: walk to where it was last seen instead of following it in there.
+		if (bChasingAttackTarget && GetController())
+		{
+			UAIBlueprintHelperLibrary::SimpleMoveToLocation(GetController(), Target->GetActorLocation());
+		}
+		ClearAttackTarget();
 		return;
 	}
 	if (IsStunned() || IsCastLocked())
@@ -387,6 +430,7 @@ void AHero::PerformBasicAttack(AActor* Target)
 		return;
 	}
 
+	GiveAwayPosition(/*bAbility=*/false);
 	const float HitDelay = PlayBasicAttackSwing();
 
 	if (!bRangedBasicAttack || !BasicAttackProjectileClass)
@@ -414,9 +458,11 @@ float AHero::PlayBasicAttackSwing()
 	{
 		Montage = AltBasicAttackMontage;
 	}
-	PlayAnimMontage(Montage);
 	// Real seconds the montage takes at its own speed (RateScale), times how far in the blade lands.
-	const float PlayLength = Montage->GetPlayLength() / FMath::Max(0.01f, Montage->RateScale);
+	float PlayLength = Montage->GetPlayLength() / FMath::Max(0.01f, Montage->RateScale);
+	const float SpeedUp = bScaleSwingWithAttackSpeed ? FMath::Max(1.f, PlayLength * Stats.AttackSpeed) : 1.f;
+	PlayLength /= SpeedUp;
+	PlayAnimMontage(Montage, SpeedUp);
 	const bool bRangedShot = bRangedBasicAttack && BasicAttackProjectileClass;
 	return PlayLength * (bRangedShot ? RangedReleasePoint : MeleeHitPoint);
 }
@@ -466,6 +512,14 @@ void AHero::QueueMeleeHit(AActor* Target, const FVector& Direction, float Delay)
 	PendingHitDirection = Direction;
 
 	UWorld* World = GetWorld();
+	if (!World || Delay <= SwingSoundLead)
+	{
+		PlaySwingSound();
+	}
+	else
+	{
+		World->GetTimerManager().SetTimer(SwingSoundTimer, this, &AHero::PlaySwingSound, Delay - SwingSoundLead, false);
+	}
 	if (!World || Delay <= 0.f)
 	{
 		LandMeleeHit();
@@ -473,6 +527,14 @@ void AHero::QueueMeleeHit(AActor* Target, const FVector& Direction, float Delay)
 	}
 	// A new swing replaces one still winding up (the timer is simply restarted).
 	World->GetTimerManager().SetTimer(MeleeHitTimer, this, &AHero::LandMeleeHit, Delay, false);
+}
+
+void AHero::PlaySwingSound()
+{
+	if (CanAct())
+	{
+		USfxSubsystem::Play(this, SwingSound, GetActorLocation());
+	}
 }
 
 void AHero::LandMeleeHit()
@@ -522,6 +584,7 @@ bool AHero::TryFreeBasicAttack(const FVector& AimTarget)
 	SetActorRotation(Direction.Rotation());
 	NextAttackTime = World->GetTimeSeconds() + 1.0 / FMath::Max(0.1f, Stats.AttackSpeed);
 
+	GiveAwayPosition(/*bAbility=*/false);
 	const float HitDelay = PlayBasicAttackSwing();
 
 	if (bRangedBasicAttack && BasicAttackProjectileClass)
@@ -595,6 +658,7 @@ void AHero::FireBasicAttackProjectile(const FVector& Direction, AActor* HomingTa
 		Params.Kind = EDamageKind::BasicAttack;
 		Params.HomingTarget = HomingTarget;
 		Params.MaxRange = Stats.AttackRange + FreeShotExtraRange; // only matters without a homing target
+		USfxSubsystem::Play(this, SwingSound, Projectile->GetActorLocation());
 		Projectile->Launch(Params);
 	}
 }
@@ -604,6 +668,15 @@ void AHero::FireBasicAttackProjectile(const FVector& Direction, AActor* HomingTa
 void AHero::HandleDeath(AActor* Killer)
 {
 	Super::HandleDeath(Killer);
+
+	USfxSubsystem::Play(this, ESfx::HeroDeath, GetActorLocation());
+	for (UAbility* Ability : Abilities)
+	{
+		if (Ability)
+		{
+			Ability->OnOwnerDied();
+		}
+	}
 
 	ClearAttackTarget();
 	GetWorldTimerManager().ClearTimer(RangedShotTimer); // a shot still in the hand is never fired
@@ -632,6 +705,7 @@ void AHero::Respawn(const FVector& Location, const FRotator& Rotation)
 
 	StopAnimMontage();
 	SetActorHiddenInGame(false);
+	USfxSubsystem::Play(this, ESfx::Respawn, Location);
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	RefreshMoveSpeed();

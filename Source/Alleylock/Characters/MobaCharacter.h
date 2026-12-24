@@ -15,7 +15,7 @@ class UStatusComponent;
  *
  * OOP: ABSTRACTION + INHERITANCE.
  *   AMobaCharacter -> AHero   -> ATank, AFighter, AMage, AAssassin   (Hassan)
- *   AMobaCharacter -> AMinion -> AMeleeMinion, ARangedMinion         (Rayyan)
+ *   AMobaCharacter -> AMinion -> ASmallMinion, ABigMinion            (Rayyan)
  * UCLASS(Abstract) means it can't be placed in a level, only its subclasses can.
  *
  * Handles what all units share: a team, stats, health, armor-reduced damage
@@ -45,6 +45,13 @@ public:
 
 	/** Adds a stun/slow/shield/... to this unit. */
 	void ApplyStatus(const FStatusEffect& Effect, AActor* Source);
+
+	/**
+	 * Throws this unit to Destination in a low arc that takes AirTime seconds (knockbacks).
+	 * It stops at the edge of the walkable floor, so nobody is thrown through a wall or off the map.
+	 * Stun the unit too if it shouldn't walk away on landing.
+	 */
+	void KnockTo(const FVector& Destination, float AirTime);
 
 	/** Alive and not stunned: allowed to move, attack and cast. */
 	bool CanAct() const;

@@ -23,7 +23,7 @@ void AMinionProjectile::LaunchAt(AActor* Shooter, AActor* Target, float Damage, 
 	if (GlowMaterial)
 	{
 		UMaterialInstanceDynamic* Material = Mesh->CreateDynamicMaterialInstance(0, GlowMaterial);
-		Material->SetVectorParameterValue(TEXT("Colour"), Team == ETeam::Red ? RedColour : BlueColour);
+		Material->SetVectorParameterValue(TEXT("Colour"), Team == ETeam::Camp ? CampColour : Team == ETeam::Red ? RedColour : BlueColour);
 		Material->SetScalarParameterValue(TEXT("Glow"), Glow);
 	}
 
@@ -33,6 +33,7 @@ void AMinionProjectile::LaunchAt(AActor* Shooter, AActor* Target, float Damage, 
 	Params.Damage = Damage;
 	Params.Speed = Speed;
 	Params.Kind = EDamageKind::BasicAttack;
+	Params.HitSound = ESfx::MinionHit;
 	Params.Direction = Target ? Target->GetActorLocation() - GetActorLocation() : GetActorForwardVector();
 
 	// A structure's origin can float far above the box that takes hits: aim at the box.

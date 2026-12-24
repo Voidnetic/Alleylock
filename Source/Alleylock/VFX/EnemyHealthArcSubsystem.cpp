@@ -1,5 +1,6 @@
 #include "VFX/EnemyHealthArcSubsystem.h"
 #include "VFX/TeamVisibleEffect.h"
+#include "Stealth/StealthSubsystem.h"
 #include "VFX/UltimateBlackoutSubsystem.h"
 #include "Characters/Hero.h"
 #include "Characters/Minions/Minion.h"
@@ -73,6 +74,10 @@ bool UEnemyHealthArcSubsystem::WantsArc(const AMobaCharacter* Unit, bool bFriend
 	{
 		return false;
 	}
+	if (Unit->GetTeam() == ETeam::Camp && bFriendly)
+	{
+		return false; // nobody plays for the camps, so both players see the enemy arc
+	}
 	if (Unit->IsA<AMinion>())
 	{
 		return bFriendly ? bShowOnFriendlyMinions : bShowOnMinions;
@@ -135,6 +140,10 @@ float UEnemyHealthArcSubsystem::GetAlphaFor(const APlayerController* Controller,
 	if ((ATeamVisibleEffect::GetViewerTeam(Controller) == Unit.GetTeam()) != Arc.bFriendly)
 	{
 		return 0.f;
+	}
+	if (UStealthSubsystem::IsHiddenFromTeam(&Unit, ATeamVisibleEffect::GetViewerTeam(Controller)))
+	{
+		return 0.f; // hidden in tall grass: the arc would give it away
 	}
 	if (Arc.bFriendly && Unit.IsA<AHero>())
 	{

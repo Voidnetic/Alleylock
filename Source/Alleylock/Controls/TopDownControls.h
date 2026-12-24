@@ -24,6 +24,7 @@ public:
 
 	virtual void ConfigureHero(AHero* Hero) override;
 	virtual FVector GetAimTarget() const override;
+	virtual bool IsCursorOnEnemy() const override;
 	virtual void HandleMove(const FInputActionValue& Value) override;
 
 protected:

@@ -1,4 +1,5 @@
 #include "Characters/Minions/Minion.h"
+#include "Audio/SfxSubsystem.h"
 #include "Characters/Minions/MinionAIController.h"
 #include "Characters/Minions/MinionProjectile.h"
 #include "Core/MobaQuery.h"
@@ -87,6 +88,27 @@ float AMinion::TickSpawnGrow(USceneComponent& Body)
 	return SpawnRiseDepth * Shrink;
 }
 
+float AMinion::ReceiveDamage(float Amount, AActor* Attacker)
+{
+	const bool bWasAlive = IsAlive();
+	const float Dealt = Super::ReceiveDamage(Amount, Attacker);
+	if (bWasAlive && Amount > 0.f && IDamageable::AreEnemies(this, Attacker))
+	{
+		OnAttacked.Broadcast(Attacker);
+	}
+	return Dealt;
+}
+
+int32 AMinion::GetGoldBounty() const
+{
+	return FMath::RoundToInt32(Super::GetGoldBounty() * BountyMultiplier);
+}
+
+float AMinion::GetXPBounty() const
+{
+	return Super::GetXPBounty() * BountyMultiplier;
+}
+
 AStructure* AMinion::GetLaneGoal() const
 {
 	return AStructure::FindActiveStructure(GetWorld(), GetOpposingTeam(GetTeam()));
@@ -100,6 +122,7 @@ float AMinion::GetStopDistance() const
 void AMinion::HandleDeath(AActor* Killer)
 {
 	Super::HandleDeath(Killer); // rewards, stops movement, turns off collision
+	USfxSubsystem::Play(this, DeathSound, GetActorLocation());
 
 	if (AController* MyController = GetController())
 	{
@@ -197,6 +220,7 @@ void AMinion::PerformAttack(AActor* Target)
 	const FTransform SpawnTransform((Target->GetActorLocation() - Muzzle).Rotation(), Muzzle, FVector(ProjectileScale));
 	if (AMinionProjectile* Shot = GetWorld()->SpawnActor<AMinionProjectile>(ProjectileClass, SpawnTransform, Params))
 	{
+		USfxSubsystem::Play(this, ShotSound, Muzzle);
 		Shot->LaunchAt(this, Target, GetAttackDamage(), ProjectileSpeed, GetTeam());
 	}
 }

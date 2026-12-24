@@ -2,10 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "UObject/Object.h"
+#include "Audio/SfxBank.h"
 #include "Core/MobaTypes.h"
 #include "Ability.generated.h"
 
 class AHero;
+struct FBotCast;
+class UAudioComponent;
 class UTexture2D;
 class UNiagaraSystem;
 
@@ -113,7 +116,7 @@ public:
 	/** Raises the rank by one if CanRankUp(). The hero checks skill points before calling this. */
 	bool RankUp(int32 HeroLevel);
 
-	/** Cooldown at the current rank (shorter at higher ranks). */
+	/** Cooldown at the current rank (shorter at higher ranks), with the hero's cooldown reduction from items. */
 	float GetCurrentCooldown() const;
 
 	/** Status at the current rank (stronger at higher ranks). */
@@ -121,6 +124,15 @@ public:
 
 	/** How close an enemy must be for this ability to hit it (the bot uses this). Area abilities override it. */
 	virtual float GetEffectiveRange() const { return Range; }
+
+	/**
+	 * For the bot: would casting this now serve its purpose, and where should it aim?
+	 * OOP: POLYMORPHISM. Each ability type knows what it is good for: a skillshot leads its target
+	 * and wants a clear way, a dash jumps in or runs away, an area wants several victims, a shield
+	 * wants someone hitting you. The bot asks all four without checking their type.
+	 * The base version: damage on a target in range, and ultimates only on a hero worth it.
+	 */
+	virtual bool ChooseBotAim(const FBotCast& Cast, FVector& OutAim) const;
 
 	/**
 	 * What to show on the ground while the player holds this ability's key and aims at AimTarget.
@@ -135,6 +147,9 @@ public:
 	 * OOP: POLYMORPHISM. Dashes override it so the lock also covers the dash itself.
 	 */
 	virtual float GetCastLockDuration() const { return CastLockDuration; }
+
+	/** The hero died (called by AHero): cuts the cast sound if bStopCastSoundOnDeath. */
+	void OnOwnerDied();
 
 	/** The hero that owns this ability (its Outer object). */
 	AHero* GetOwnerHero() const;
@@ -194,6 +209,24 @@ public:
 	/** Passed to both effects as the user parameter User.Colour. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Effects")
 	FLinearColor EffectColour = FLinearColor(0.1f, 0.5f, 1.f);
+
+	// ---- Sounds (what they sound like and how loud: Content/Audio/SFX/DA_SfxBank) ----
+
+	/** The moment it is cast: a dash, a shout, or a charge that ends when the delayed hit lands. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Sounds")
+	ESfx CastSound = ESfx::None;
+
+	/** The moment it lands, whether it hurts anyone or not (dash arrival, area, line start, status target). Projectiles: only when they hurt someone. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Sounds")
+	ESfx ImpactSound = ESfx::None;
+
+	/** Each part of an ability that comes in several (rocks along a line, rock rings, small bolts, slashes). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Sounds")
+	ESfx StepSound = ESfx::None;
+
+	/** The cast sound breaks off if the hero dies, because the hit it leads up to won't come. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Sounds")
+	bool bStopCastSoundOnDeath = false;
 
 	/** Status put on every unit this ability hits (or on yourself for self-buffs). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Status")
@@ -266,6 +299,9 @@ private:
 
 	/** Hands User.Colour and User.Radius to a freshly spawned effect. */
 	void ConfigureEffect(class UNiagaraComponent* Effect, float EffectRadius) const;
+
+	/** The cast sound that is playing, if any. */
+	TWeakObjectPtr<UAudioComponent> CastAudio;
 
 	double CooldownEndTime = 0.0;
 

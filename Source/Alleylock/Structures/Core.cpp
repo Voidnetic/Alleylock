@@ -7,8 +7,9 @@
 
 ACore::ACore()
 {
-	MaxHealth = 1500.f;
+	MaxHealth = 3000.f;
 	Armor = 50.f;
+	DestroyedSound = ESfx::CoreDestroyed;
 
 	// The model is a thin leaning stem under a very wide top: only the stem (up to hero height) blocks.
 	BaseFootprintSize = FVector2D(256.f, 556.f);

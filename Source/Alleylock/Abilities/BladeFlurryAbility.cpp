@@ -1,21 +1,33 @@
 #include "Abilities/BladeFlurryAbility.h"
+#include "Abilities/BotCast.h"
+#include "Audio/SfxSubsystem.h"
 #include "Characters/Hero.h"
 #include "Components/CapsuleComponent.h"
 #include "Core/MobaQuery.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInterface.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 #include "VFX/FlurryRingEffect.h"
 #include "VFX/FlurrySlashEffect.h"
+#include "VFX/UltimateBlackoutSubsystem.h"
 
 UBladeFlurryAbility::UBladeFlurryAbility()
 {
 	SlashEffectClass = AFlurrySlashEffect::StaticClass();
 	RingEffectClass = AFlurryRingEffect::StaticClass();
 	Range = Radius;
+
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> TearMaterial(TEXT("/Game/VFX/UltimateBlackout/M_ScreenTear.M_ScreenTear"));
+	if (TearMaterial.Succeeded())
+	{
+		ScreenTearMaterial = TearMaterial.Object;
+	}
 }
 
 bool UBladeFlurryAbility::Activate(const FVector& AimTarget)
@@ -83,24 +95,35 @@ void UBladeFlurryAbility::PerformSlash()
 	}
 
 	++SlashesDone;
+	USfxSubsystem::Play(Hero, StepSound, CastCentre);
 	DamageEnemiesInRadius(CalculateDamage()); // Base Damage + ratios, scaled by rank
 
-	// A streak at a random spot inside the circle, random direction, anywhere from flat to near-vertical.
+	const float Progress = static_cast<float>(SlashesDone - 1) / FMath::Max(1, SlashCount - 1);
+	for (int32 Index = 0; Index < StreaksPerSlash; ++Index)
+	{
+		SpawnRandomStreak(FMath::Lerp(SlashStartScale, SlashEndScale, Progress));
+	}
+	ShakeCamera(SlashShake, 0.1f);
+
+	if (SlashesDone >= SlashCount)
+	{
+		World->GetTimerManager().ClearTimer(SlashTimer);
+	}
+}
+
+void UBladeFlurryAbility::SpawnRandomStreak(float SizeScale) const
+{
+	// Random direction, anywhere from flat to near-vertical.
 	const float Distance = Radius * SlashSpread * FMath::Sqrt(FMath::FRand()); // sqrt: even spread over the disc
 	const FVector Offset = FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f).Vector() * Distance;
-	const float Length = FMath::FRandRange(SlashLengthMin, FMath::Max(SlashLengthMin, SlashLengthMax));
+	const float Length = FMath::FRandRange(SlashLengthMin, FMath::Max(SlashLengthMin, SlashLengthMax)) * SizeScale;
 	const float Elevation = FMath::FRandRange(-SlashMaxElevation, SlashMaxElevation);
 	// Steep slashes go higher so their lower tip doesn't dip into the floor.
 	const float MinHeight = FMath::Abs(FMath::Sin(FMath::DegreesToRadians(Elevation))) * Length * 0.5f + 15.f;
 	const float Height = FMath::Max(FMath::FRandRange(SlashHeightMin, SlashHeightMax), MinHeight);
 	const FVector Location(CastCentre.X + Offset.X, CastCentre.Y + Offset.Y, GroundZ + Height);
 	const FRotator Rotation = MakeSlashRotation(Location, Elevation, FMath::FRandRange(0.f, 360.f));
-	SpawnSlashEffect(Location, Rotation, Length, SlashWidth, SlashLifetime);
-
-	if (SlashesDone >= SlashCount)
-	{
-		World->GetTimerManager().ClearTimer(SlashTimer);
-	}
+	SpawnSlashEffect(Location, Rotation, Length, SlashWidth * SizeScale, SlashLifetime);
 }
 
 void UBladeFlurryAbility::FinishFlurry()
@@ -134,17 +157,48 @@ void UBladeFlurryAbility::FinishFlurry()
 		const float RankScale = 1.f + DamageGrowthPerRank * FMath::Max(0, GetRank() - 1);
 		const float FinalDamage = (FinalHitBaseDamage + Hero->GetAttackDamage() * FinalHitAttackDamageRatio) * RankScale;
 		DamageEnemiesInRadius(FinalDamage);
+		USfxSubsystem::Play(Hero, ImpactSound, CastCentre);
+		PlayFinishingSlash();
+		SpawnImpactEffect(CastCentre, Radius); // none by default: the slash is the finish
+		ShakeCamera(FinalShake, 0.45f);
+	}
+}
 
-		// Two big slashes crossing in an X over the centre: running across the screen, one rising, one falling.
-		const float FinalHeight = FMath::Max(90.f, FMath::Sin(FMath::DegreesToRadians(FinalSlashElevation)) * FinalSlashLength * 0.5f + 15.f);
-		const FVector Location(CastCentre.X, CastCentre.Y, GroundZ + FinalHeight);
-		float Yaw = FMath::FRandRange(0.f, 180.f);
-		if (const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(World, 0))
-		{
-			Yaw = Camera->GetCameraRotation().Yaw + 90.f;
-		}
-		SpawnSlashEffect(Location, MakeSlashRotation(Location, FinalSlashElevation, Yaw), FinalSlashLength, FinalSlashWidth, FinalSlashLifetime);
-		SpawnSlashEffect(Location, MakeSlashRotation(Location, -FinalSlashElevation, Yaw), FinalSlashLength, FinalSlashWidth, FinalSlashLifetime);
+void UBladeFlurryAbility::PlayFinishingSlash() const
+{
+	const AHero* Hero = GetOwnerHero();
+	APlayerController* Caster = Hero ? Cast<APlayerController>(Hero->GetController()) : nullptr; // null for a bot
+	UScreenTearCameraModifier::Play(Caster, ScreenTearMaterial, ScreenTear, EffectColour);
+
+	// The same cut in the world, for everyone else. It lies flat to the camera so it lines up with the tear.
+	const APlayerCameraManager* Camera = Caster ? Caster->PlayerCameraManager.Get() : UGameplayStatics::GetPlayerCameraManager(GetWorld(), 0);
+	if (!Camera)
+	{
+		return;
+	}
+	const FRotationMatrix View(Camera->GetCameraRotation());
+	const float Angle = FMath::DegreesToRadians(ScreenTear.Angle);
+	const FVector Along = View.GetUnitAxis(EAxis::Y) * FMath::Cos(Angle) + View.GetUnitAxis(EAxis::Z) * FMath::Sin(Angle);
+
+	// Move it toward the camera until its low end clears the floor (at most 40% of the way there).
+	const FVector ToCamera = Camera->GetCameraLocation() - CastCentre;
+	const float Distance = ToCamera.Size();
+	const FVector Direction = ToCamera.GetSafeNormal();
+	const float LowEnd = CastCentre.Z - FMath::Abs(Along.Z) * FinalSlashLength * 0.5f;
+	const float Lift = FMath::Max(0.f, GroundZ + 20.f - LowEnd);
+	const FVector Location = CastCentre + Direction * FMath::Min(Lift / FMath::Max(0.1f, Direction.Z), Distance * 0.4f);
+
+	SpawnSlashEffect(Location, FRotationMatrix::MakeFromXZ(Along, -View.GetUnitAxis(EAxis::X)).Rotator(),
+		FinalSlashLength, FinalSlashWidth, FinalSlashLifetime);
+}
+
+void UBladeFlurryAbility::ShakeCamera(float Strength, float Seconds) const
+{
+	const AHero* Hero = GetOwnerHero();
+	const UWorld* World = GetWorld();
+	if (UUltimateBlackoutSubsystem* Blackout = Hero && World ? World->GetSubsystem<UUltimateBlackoutSubsystem>() : nullptr)
+	{
+		Blackout->ShakeCamera(*Hero, Strength, Seconds);
 	}
 }
 
@@ -157,6 +211,12 @@ void UBladeFlurryAbility::DamageEnemiesInRadius(float Damage) const
 	}
 	for (AActor* Enemy : MobaQuery::FindEnemiesInRadius<AActor>(Hero, CastCentre, Radius))
 	{
+		if (HitStreakLength > 0.f)
+		{
+			const FVector Location = Enemy->GetActorLocation();
+			const FRotator Rotation = MakeSlashRotation(Location, FMath::FRandRange(-60.f, 60.f), FMath::FRandRange(0.f, 360.f));
+			SpawnSlashEffect(Location, Rotation, HitStreakLength, SlashWidth, SlashLifetime);
+		}
 		Hero->DealDamage(Enemy, Damage, EDamageKind::Ability); // passives and armor apply as usual
 	}
 }
@@ -209,4 +269,10 @@ FAbilityAimPreview UBladeFlurryAbility::GetAimPreview(const FVector& AimTarget) 
 		Preview.TargetRadius = Radius;
 	}
 	return Preview;
+}
+
+bool UBladeFlurryAbility::ChooseBotAim(const FBotCast& Cast, FVector& OutAim) const
+{
+	// It lasts two seconds around one spot: from the edge the target just walks out.
+	return Super::ChooseBotAim(Cast, OutAim) && FVector::Dist2D(GetOwnerHero()->GetActorLocation(), OutAim) <= Radius * 0.65f;
 }

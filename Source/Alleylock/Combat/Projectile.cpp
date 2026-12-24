@@ -1,4 +1,5 @@
 #include "Combat/Projectile.h"
+#include "Audio/SfxSubsystem.h"
 #include "Characters/MobaCharacter.h"
 #include "Combat/Damageable.h"
 #include "Components/SphereComponent.h"
@@ -130,13 +131,19 @@ void AProjectile::ApplyHit(AActor* Target)
 {
 	// Route through the attacker so its passives apply (polymorphism).
 	AActor* Shooter = Attacker.Get();
+	float Dealt = 0.f;
 	if (AMobaCharacter* ShooterCharacter = Cast<AMobaCharacter>(Shooter))
 	{
-		ShooterCharacter->DealDamage(Target, LaunchParams.Damage, LaunchParams.Kind);
+		Dealt = ShooterCharacter->DealDamage(Target, LaunchParams.Damage, LaunchParams.Kind);
 	}
 	else if (IDamageable* Damageable = Cast<IDamageable>(Target))
 	{
-		Damageable->ReceiveDamage(LaunchParams.Damage, Shooter);
+		Dealt = Damageable->ReceiveDamage(LaunchParams.Damage, Shooter);
+	}
+
+	if (Dealt > 0.f)
+	{
+		USfxSubsystem::Play(this, LaunchParams.HitSound, GetActorLocation()); // here, and not at the middle of a large tower
 	}
 
 	if (LaunchParams.bApplyStatus)

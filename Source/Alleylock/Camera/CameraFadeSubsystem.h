@@ -62,6 +62,9 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
 
+	/** Best guess at a material's colour texture, so a see-through copy still looks like the real thing. Also used by UStealthSubsystem. */
+	static UTexture* FindColorTexture(const UMaterialInterface* Material);
+
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
@@ -103,9 +106,6 @@ private:
 
 	/** Puts the mesh's own materials back. */
 	static void Restore(FFadedMesh& Fade);
-
-	/** Best guess at a material's colour texture, so the faded mesh still looks like itself. */
-	static UTexture* FindColorTexture(const UMaterialInterface* Material);
 
 	/** Sets the fade progress and pushes the eased opacity to the fade materials. */
 	void SetProgress(FFadedMesh& Fade, float Progress) const;

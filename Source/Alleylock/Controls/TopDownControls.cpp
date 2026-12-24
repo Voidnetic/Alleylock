@@ -2,6 +2,7 @@
 #include "Blueprint/AIBlueprintHelperLibrary.h"
 #include "Characters/Hero.h"
 #include "Combat/Damageable.h"
+#include "Core/MobaQuery.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -10,6 +11,7 @@
 #include "InputCoreTypes.h"
 #include "NavigationSystem.h"
 #include "Player/MobaPlayerController.h"
+#include "Structures/Structure.h"
 
 UTopDownControls::UTopDownControls()
 {
@@ -103,7 +105,7 @@ void UTopDownControls::ConfigureHero(AHero* Hero)
 void UTopDownControls::OnRightClickPressed()
 {
 	AMobaPlayerController* PC = GetController();
-	if (!PC)
+	if (!PC || PC->IsShopOpen()) // clicks belong to the shop
 	{
 		return;
 	}
@@ -117,7 +119,8 @@ void UTopDownControls::OnRightClickPressed()
 
 	// Clicked an enemy -> attack it. Clicked anything else -> walk there.
 	AActor* HitActor = Hit.GetActor();
-	bRightClickedEnemy = HitActor && IDamageable::AreEnemies(GetHero(), HitActor);
+	const bool bHiddenEnemy = HitActor && !UStealthSubsystem::CanTarget(GetHero(), HitActor); // in tall grass: the click must not notice it
+	bRightClickedEnemy = HitActor && !bHiddenEnemy && IDamageable::AreEnemies(GetHero(), HitActor);
 	if (bRightClickedEnemy)
 	{
 		PC->RequestBasicAttack(HitActor);
@@ -125,7 +128,7 @@ void UTopDownControls::OnRightClickPressed()
 	else
 	{
 		// Debug help: clicked a unit that isn't an enemy (e.g. its Team is still Neutral).
-		if (HitActor && HitActor != GetHero() && Cast<IDamageable>(HitActor) && GEngine)
+		if (HitActor && !bHiddenEnemy && HitActor != GetHero() && Cast<IDamageable>(HitActor) && GEngine)
 		{
 			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Orange,
 				FString::Printf(TEXT("%s is not an enemy - check its Team"), *HitActor->GetName()));
@@ -141,11 +144,34 @@ void UTopDownControls::OnRightClickPressed()
 	}
 }
 
+bool UTopDownControls::IsCursorOnEnemy() const
+{
+	const AHero* Hero = GetHero();
+	const AMobaPlayerController* PC = GetController();
+	if (!Hero || !Hero->IsAlive() || !PC || UsesGamepad())
+	{
+		return false;
+	}
+
+	// The same trace as a right click, so red means a click attacks.
+	FHitResult Hit;
+	if (!PC->GetHitResultUnderCursor(ECC_Pawn, false, Hit) || !IDamageable::AreEnemies(Hero, Hit.GetActor()))
+	{
+		return false;
+	}
+	if (const AStructure* Structure = Cast<AStructure>(Hit.GetActor()))
+	{
+		return Structure->IsActive(); // one behind another tower can't be hurt yet
+	}
+	const IDamageable* Target = Cast<IDamageable>(Hit.GetActor());
+	return Target && Target->IsAlive() && UStealthSubsystem::CanTarget(Hero, Hit.GetActor()); // no red cursor over a hero hidden in tall grass
+}
+
 void UTopDownControls::OnRightClickHeld()
 {
 	// Holding right mouse keeps walking toward the cursor (like LoL).
 	AMobaPlayerController* PC = GetController();
-	if (!PC || bRightClickedEnemy)
+	if (!PC || bRightClickedEnemy || PC->IsShopOpen())
 	{
 		return;
 	}

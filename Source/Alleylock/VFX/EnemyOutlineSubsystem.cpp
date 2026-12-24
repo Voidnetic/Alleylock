@@ -79,9 +79,11 @@ uint8 UEnemyOutlineSubsystem::StencilFor(ETeam Team) const
 
 uint8 UEnemyOutlineSubsystem::MarkFor(bool bOutlined, ETeam Team) const
 {
-	if (bOutlined && HasOutlines())
+	// Camp minions have no outline (they are nobody's team), so in a blackout they need the plain mark.
+	const uint8 TeamStencil = StencilFor(Team);
+	if (bOutlined && HasOutlines() && TeamStencil != 0)
 	{
-		return StencilFor(Team);
+		return TeamStencil;
 	}
 	return bBlackout ? UUltimateBlackoutSubsystem::VisibleStencil : 0;
 }

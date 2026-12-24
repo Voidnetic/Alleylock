@@ -8,7 +8,9 @@
 UENUM(BlueprintType)
 enum class EMatchPhase : uint8
 {
+	Title,      // the title screen, until someone presses play
 	HeroSelect, // players pick heroes; nobody can move or fight yet
+	Countdown,  // 3-2-1 over the map; everyone is still frozen
 	InProgress,
 	Ended
 };
@@ -23,7 +25,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMatchEnded, ETeam, WinningTeam);
  *
  * OOP: ENCAPSULATION + FRIEND CLASS. The phase and winner are private and
  * there is no public setter. Only AMobaGameMode, declared a friend, can
- * call BeginHeroSelect() / StartMatch() / EndMatch(), so nothing else can
+ * call BeginTitle() / BeginHeroSelect() / BeginCountdown() / StartMatch() / EndMatch(), so nothing else can
  * change the phase by accident.
  *
  * OOP: OBSERVER. OnMatchEnded lets UI or other systems react to the end
@@ -44,6 +46,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Match")
 	bool IsHeroSelect() const { return MatchPhase == EMatchPhase::HeroSelect; }
 
+	UFUNCTION(BlueprintPure, Category = "Match")
+	bool IsTitle() const { return MatchPhase == EMatchPhase::Title; }
+
+	UFUNCTION(BlueprintPure, Category = "Match")
+	bool IsCountdown() const { return MatchPhase == EMatchPhase::Countdown; }
+
 	/** True only while playing: not in hero select, not after the end. */
 	UFUNCTION(BlueprintPure, Category = "Match")
 	bool IsMatchInProgress() const { return MatchPhase == EMatchPhase::InProgress; }
@@ -55,6 +63,10 @@ public:
 	/** Seconds since the match started (0 during hero select); stops counting when it ends. */
 	UFUNCTION(BlueprintPure, Category = "Match")
 	float GetMatchTime() const;
+
+	/** Seconds since the match was decided (0 while it is still going). */
+	UFUNCTION(BlueprintPure, Category = "Match")
+	float GetTimeSinceMatchEnd() const;
 
 	/** Seconds until the level restarts after the match (0 if no restart is scheduled). */
 	UFUNCTION(BlueprintPure, Category = "Match")
@@ -72,7 +84,9 @@ protected:
 private:
 	friend class AMobaGameMode;
 
+	void BeginTitle();
 	void BeginHeroSelect();
+	void BeginCountdown();
 
 	/** Hero select is over: the clock starts. */
 	void StartMatch();

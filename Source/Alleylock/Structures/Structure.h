@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Audio/SfxBank.h"
 #include "GameFramework/Actor.h"
 #include "Combat/Damageable.h"
 #include "Core/MobaTypes.h"
@@ -14,6 +15,10 @@ class UMaterialInterface;
 class UNiagaraSystem;
 class UNiagaraComponent;
 class AHero;
+class AStructure;
+class UDangerAreaComponent;
+
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnStructureDestroyed, AStructure* /*Structure*/);
 
 /**
  * Base class for everything a team has to defend in the lane: towers and the core.
@@ -68,6 +73,9 @@ public:
 	virtual ETeam GetTeam() const override { return Team; }
 	virtual bool IsAlive() const override;
 
+	/** Fires once when this structure is destroyed. The HUD listens, so structures don't need to know about any UI. */
+	FOnStructureDestroyed OnStructureDestroyed;
+
 	/**
 	 * True if this structure can take damage right now: it is alive and no
 	 * living structure of its own team stands closer to the lane centre.
@@ -80,6 +88,22 @@ public:
 
 	/** The structure of this team that can be damaged right now (its front one), or null if the team has none left. Minions walk to the enemy one and spawn at their own. */
 	static AStructure* FindActiveStructure(const UWorld* World, ETeam ForTeam);
+
+	/** True if Actor stands inside the range ring on the floor (AttackRange). The shop is open to a team's hero inside its core's ring. */
+	bool IsInsideRangeRing(const AActor* Actor) const;
+
+	/** How far it shoots and heals: the size of its ring (cm). */
+	float GetAttackRange() const { return AttackRange; }
+
+	/** Damage per second to a hero, before armor. */
+	float GetHeroDamagePerSecond() const { return bCanAttack ? HeroAttackDamage / AttackInterval : 0.f; }
+
+	float GetArmor() const { return Armor; }
+
+	float GetHealPercentPerSecond() const { return bHealsAllies ? HealPercentPerSecond : 0.f; }
+
+	/** Who it is shooting at right now (null = nobody). Everyone can see its laser. */
+	AActor* GetCurrentTarget() const { return CurrentTarget.Get(); }
 
 	/** The invisible box at the base that takes the hits. Homing shots aim at it rather than the actor origin (the core's model floats high above it). */
 	UBoxComponent* GetHitBox() const { return Blocker; }
@@ -123,6 +147,14 @@ protected:
 	/** Same formula as heroes: 100 armor = take half damage. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure", meta = (ClampMin = "0"))
 	float Armor = 0.f;
+
+	/**
+	 * XP for destroying it, in levels rather than points (2.5 = two and a half levels from wherever the hero
+	 * is now), so an early tower and a late one feel equally rewarding. Every hero of the other team gets it,
+	 * wherever they are and whoever landed the last hit. 0 = none.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Structure|Rewards", meta = (ClampMin = "0"))
+	float XPBountyLevels = 0.f;
 
 	/** Show "HP / max" above the structure. Off by default: the health ring replaced it. */
 	UPROPERTY(EditAnywhere, Category = "Structure|Debug")
@@ -168,6 +200,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UHealthComponent> HealthComponent;
 
+	/** Marks the range on the nav mesh while the structure stands, so the bot can find a way round it. */
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UDangerAreaComponent> DangerArea;
+
 	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<UTextRenderComponent> HealthText;
 
@@ -181,9 +217,13 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Structure|Attack", meta = (ClampMin = "0", EditCondition = "bCanAttack"))
 	float AttackRange = 1600.f;
 
-	/** Damage per shot, before the target's armor. */
+	/** Damage per shot to a minion, before its armor. */
 	UPROPERTY(EditAnywhere, Category = "Structure|Attack", meta = (ClampMin = "0", EditCondition = "bCanAttack"))
 	float AttackDamage = 60.f;
+
+	/** Damage per shot to a hero, before its armor. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Attack", meta = (ClampMin = "0", EditCondition = "bCanAttack"))
+	float HeroAttackDamage = 100.f;
 
 	/** Seconds between shots. */
 	UPROPERTY(EditAnywhere, Category = "Structure|Attack", meta = (ClampMin = "0.1", EditCondition = "bCanAttack"))
@@ -208,6 +248,13 @@ protected:
 	/** Seconds the laser stays visible. */
 	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser", meta = (ClampMin = "0.05"))
 	float LaserDuration = 0.2f;
+
+	UPROPERTY(EditAnywhere, Category = "Structure|Sounds")
+	ESfx ShotSound = ESfx::TowerShot;
+
+	/** The moment it falls. */
+	UPROPERTY(EditAnywhere, Category = "Structure|Sounds")
+	ESfx DestroyedSound = ESfx::TowerDestroyed;
 
 	/** Laser width when it fires (cm); it thins out over LaserDuration. */
 	UPROPERTY(EditAnywhere, Category = "Structure|Attack|Laser", meta = (ClampMin = "1"))
@@ -322,6 +369,9 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	/** Gives XPBountyLevels levels' worth of XP to every hero of the other team. */
+	void GiveXPBounty() const;
+
 	/** Runs every AttackInterval: picks a target and shoots it. */
 	void TryAttack();
 

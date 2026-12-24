@@ -11,12 +11,13 @@ class AMobaCharacter;
 class AMobaPlayerState;
 class AHeroBotController;
 class AMobaPlayerController;
+class ATitleScene;
 
 /**
  * The match rules. Everything about "how a match works" lives here so that
  * online play could be added later without touching gameplay classes.
  *
- * Now:     run hero select (players lock in a hero, the bot picks one,
+ * Now:     show the title screen; run hero select (players lock in a hero, the bot picks one,
  *          then the match starts); spawn each player's hero, give them a team, put them on the
  *          right Player Start, create Player 2 for split-screen; on every
  *          kill hand out gold and XP; respawn dead heroes after a timer that
@@ -53,6 +54,16 @@ public:
 	 */
 	AHero* SwapHero(AController* Player, EHeroClass NewClass);
 
+	/**
+	 * Chooses the bot's hero: Tank, Fighter, Mage, Assassin or Random (any case). Before the match the bot takes it
+	 * when the match starts, during the match it swaps at once. Restarting the match keeps the choice.
+	 * False if there is no such hero. Used by the EnemyHero console command.
+	 */
+	bool SetBotHero(const FString& HeroName);
+
+	/** Finds a hero type by its name (any case). False if there is none. */
+	static bool FindHeroByName(const FString& HeroName, EHeroClass& OutHero);
+
 	/** The class spawned for a hero type (see HeroClasses). */
 	TSubclassOf<AHero> GetHeroClass(EHeroClass HeroClass) const;
 
@@ -66,8 +77,30 @@ public:
 	 */
 	void OnUnitKilled(AMobaCharacter* Victim, AActor* Killer);
 
-	/** Seconds a hero stays dead: BaseRespawnTime + RespawnTimePerLevel * Level. */
+	/** Seconds a hero stays dead: MinRespawnTime the first time, RespawnTimePerDeath more every time after that, up to MaxRespawnTime. */
 	float GetRespawnDelay(const AHero* Hero) const;
+
+	/**
+	 * For the respawn screen: seconds until this dead hero comes back, and how long its whole wait is.
+	 * False if the hero isn't waiting to respawn.
+	 */
+	bool GetRespawnProgress(const AHero* Hero, float& OutRemaining, float& OutTotal) const;
+
+	// ---- Title screen ----
+
+	/** The title screen is up (also while the lock opens after the press). */
+	bool IsTitle() const;
+
+	/** Someone pressed play: the lock opens and hero select follows. Ignored when it is already opening. */
+	void PressPlay();
+
+	/**
+	 * For drawing the title. OutAge = seconds it has been up, OutPressAge = seconds since play was pressed
+	 * (negative = not yet), OutFlash = how strongly lightning lights the screen (0-1). False when it isn't up.
+	 */
+	bool GetTitleState(float& OutAge, float& OutPressAge, float& OutFlash) const;
+
+	float GetTitleEnterDuration() const { return TitleEnterDuration; }
 
 	// ---- Hero select ----
 
@@ -75,6 +108,17 @@ public:
 	void LockInHero(AMobaPlayerController* Player, EHeroClass HeroClass);
 
 	bool IsHeroSelect() const;
+
+	/** True while the logo plays between the last lock-in and the start of the match. OutAge = seconds since it began. */
+	bool GetMatchIntroAge(float& OutAge) const;
+
+	/**
+	 * For drawing the countdown: seconds since the match started, negative while it is still counting.
+	 * False before the countdown and after the match.
+	 */
+	bool GetCountdownTime(float& OutTime) const;
+
+	int32 GetCountdownSeconds() const { return CountdownSeconds; }
 
 	/** Two people on one screen (true) or one player against the bot (false). */
 	bool IsSplitScreen() const;
@@ -110,6 +154,9 @@ public:
 	/** Where a team's base is (its tagged Player Start). False if the level has none. */
 	bool GetBaseLocation(ETeam Team, FVector& OutLocation) const;
 
+	/** Share of max health a hero gets back per second in its own base, once out of combat. */
+	float GetBaseHealPerSecond() const { return BaseHealPerSecond; }
+
 	/** Alive and within ShopRadius of its own base (also true if the level has no tagged Player Starts). */
 	bool IsInOwnBase(const AHero* Hero) const;
 
@@ -120,14 +167,24 @@ public:
 	/** Index in GetShopItems() of the item with this Id, or INDEX_NONE. */
 	int32 FindShopItemIndex(FName ItemId) const;
 
-	/** A hero can shop while dead, or while in its own base. */
+	/** This team's core (its final tower), or null if the level has none. */
+	const class ACore* FindCore(ETeam Team) const;
+
+	/**
+	 * A living hero can shop during the match inside the range ring of its own final tower (the core).
+	 * In a level without cores: within ShopRadius of its Player Start.
+	 */
 	bool CanUseShop(const AHero* Hero) const;
 
-	/** Checks the rules, takes the gold and adds ShopItems[ItemIndex] to the buyer's inventory. */
+	/** Checks the rules, takes the gold and gives the buyer ShopItems[ItemIndex]: equipped if a loadout slot is free, otherwise only owned. */
 	EShopResult TryBuyItem(AMobaPlayerState* Buyer, int32 ItemIndex);
 
 	/** Removes one ShopItems[ItemIndex] from the seller's inventory and refunds part of its cost. */
 	EShopResult TrySellItem(AMobaPlayerState* Seller, int32 ItemIndex);
+
+	/** Puts an owned item into the loadout, or takes it out (it stays owned). Free, but only at the shop. */
+	EShopResult TryEquipItem(AMobaPlayerState* Player, int32 ItemIndex);
+	EShopResult TryUnequipItem(AMobaPlayerState* Player, int32 ItemIndex);
 
 	/** Gold you get back for selling Item (Cost * SellRefundRatio). */
 	int32 GetSellPrice(const FShopItem& Item) const;
@@ -141,15 +198,39 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Match")
 	TSubclassOf<AHero> Player2Hero;
 
+	/** Show the title screen before the first hero select. PLAY AGAIN goes straight to hero select. */
+	UPROPERTY(EditAnywhere, Category = "Match|Title")
+	bool bTitleScreen = true;
+
+	/** Seconds from pressing play until hero select: the lock turns, clicks and the keyhole swallows the screen. */
+	UPROPERTY(EditAnywhere, Category = "Match|Title", meta = (ClampMin = "0.8"))
+	float TitleEnterDuration = 1.6f;
+
 	/** Start each match with a hero select screen. Untick to jump straight into the match with Player 1 Hero / Player 2 Hero. */
 	UPROPERTY(EditAnywhere, Category = "Match|Hero Select")
 	bool bHeroSelect = true;
 
-	/** The bot picks a random hero when the match starts (otherwise it keeps Player 2 Hero). */
-	UPROPERTY(EditAnywhere, Category = "Match|Hero Select")
-	bool bBotPicksRandomHero = true;
+	/** Seconds the logo plays after everyone has locked in; the match starts when it is over. 0 = start right away. */
+	UPROPERTY(EditAnywhere, Category = "Match|Hero Select", meta = (ClampMin = "0"))
+	float MatchIntroDuration = 3.f;
 
-		/** With no second local player, spawn a computer-controlled Player 2 hero (Red) on the Red Player Start. */
+	/** The map is shown and this many seconds are counted down before anyone can move. 0 = start right away. */
+	UPROPERTY(EditAnywhere, Category = "Match|Countdown", meta = (ClampMin = "0", ClampMax = "10"))
+	int32 CountdownSeconds = 3;
+
+	/** Seconds the map is shown before the first number (the logo fades away meanwhile). */
+	UPROPERTY(EditAnywhere, Category = "Match|Countdown", meta = (ClampMin = "0"))
+	float CountdownDelay = 0.6f;
+
+	/** The hero the bot plays. The EnemyHero console command changes it while playing. */
+	UPROPERTY(EditAnywhere, Category = "Match|Bot", meta = (EditCondition = "!bBotPicksRandomHero"))
+	EHeroClass BotHeroClass = EHeroClass::Tank;
+
+	/** The bot picks a random hero when the match starts instead of Bot Hero Class. */
+	UPROPERTY(EditAnywhere, Category = "Match|Bot")
+	bool bBotPicksRandomHero = false;
+
+	/** With no second local player, spawn a computer-controlled Player 2 hero (Red) on the Red Player Start. */
 	UPROPERTY(EditAnywhere, Category = "Match|Bot")
 	bool bSpawnBotOpponent = true;
 
@@ -173,10 +254,13 @@ protected:
 	bool bSpawnSecondLocalPlayer = false;
 
 	UPROPERTY(EditAnywhere, Category = "Match|Respawn", meta = (ClampMin = "0"))
-	float BaseRespawnTime = 4.f;
+	float MinRespawnTime = 5.f;
 
 	UPROPERTY(EditAnywhere, Category = "Match|Respawn", meta = (ClampMin = "0"))
-	float RespawnTimePerLevel = 1.5f;
+	float RespawnTimePerDeath = 0.5f;
+
+	UPROPERTY(EditAnywhere, Category = "Match|Respawn", meta = (ClampMin = "0"))
+	float MaxRespawnTime = 10.f;
 
 	/** Heroes this close to a kill share its XP, even if they didn't land the last hit. */
 	UPROPERTY(EditAnywhere, Category = "Match|Rewards", meta = (ClampMin = "0"))
@@ -194,11 +278,11 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Match|End", meta = (ClampMin = "0"))
 	float RestartDelay = 15.f;
 
-	/** What the shop sells. Filled in the constructor; editable in a Blueprint child. */
+	/** What the shop sells. Filled from ItemCatalogue in the constructor; editable in a Blueprint child. */
 	UPROPERTY(EditAnywhere, Category = "Shop")
 	TArray<FShopItem> ShopItems;
 
-	/** How close to your own Player Start you must be to shop (cm). */
+	/** Size of a base around its Player Start (cm): heroes heal there. Shopping depends on the core's range ring instead (see CanUseShop). */
 	UPROPERTY(EditAnywhere, Category = "Shop", meta = (ClampMin = "0"))
 	float ShopRadius = 1200.f;
 
@@ -207,6 +291,9 @@ protected:
 	float SellRefundRatio = 0.5f;
 
 private:
+	/** What every shop action checks first: a valid item, and a hero at the shop. */
+	EShopResult CheckShopAction(const AMobaPlayerState* Player, int32 ItemIndex) const;
+
 	static int32 GetPlayerIndex(const AController* Controller);
 
 	/** The Player Start tagged with this team's name ("Blue"/"Red"), or null. */
@@ -218,16 +305,39 @@ private:
 	void HealHeroesInBase();
 	void SpawnBotOpponent();
 	void ApplySplitScreen(bool bEnable);
-	/** Starts the match if every human player has locked in. */
+	/** Starts the match (after the logo) if every human player has locked in. */
 	void StartMatchIfAllLockedIn();
 
-	/** Everyone locked in (or hero select is off): unfreeze heroes, start the clock, gold and healing. */
+	/** The logo is over: shows the map and counts down to StartMatch(), with everyone still frozen. */
+	void StartCountdown();
+	void PickBotHero();
+
+	/** What SetBotHero() was last given, passed on when the match restarts. Empty = never used. */
+	FString BotHeroOption;
+
+	/** Countdown over (or hero select is off): unfreeze heroes, start the clock, gold and healing. */
 	void StartMatch();
 	void FreezeAllHeroes();
 
 	/** Frozen heroes can't walk, dash or be pushed (used during hero select and after the match). */
 	static void SetHeroFrozen(AHero* Hero, bool bFrozen);
 
+	/** Puts every player's camera on the title scene and hides the heroes. */
+	void SetUpTitle();
+	/** The keyhole fills the screen: cameras back to the heroes, on to hero select. */
+	void FinishTitle();
+
+	UPROPERTY(Transient)
+	TObjectPtr<ATitleScene> TitleScene;
+
+	float TitleStartedAt = 0.f;
+	FTimerHandle TitleEnterTimer;
+
+	/** Running respawn timer of each dead hero. */
+	TMap<TWeakObjectPtr<const AHero>, FTimerHandle> RespawnTimers;
+
+	FTimerHandle MatchIntroTimer;
+	FTimerHandle CountdownTimer;
 	FTimerHandle PassiveGoldTimer;
 	FTimerHandle BaseHealTimer;
 	FTimerHandle RestartTimer;

@@ -1,5 +1,6 @@
 #include "VFX/UltimateBlackoutCameraModifier.h"
 #include "VFX/UltimateBlackoutSubsystem.h"
+#include "Camera/CameraTypes.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -9,6 +10,19 @@
 void UUltimateBlackoutCameraModifier::Setup(UMaterialInterface* BlackoutMaterial)
 {
 	BlackoutMID = BlackoutMaterial ? UMaterialInstanceDynamic::Create(BlackoutMaterial, this) : nullptr;
+}
+
+bool UUltimateBlackoutCameraModifier::ModifyCamera(float DeltaTime, FMinimalViewInfo& InOutPOV)
+{
+	const bool bStop = Super::ModifyCamera(DeltaTime, InOutPOV); // also runs ModifyPostProcess()
+
+	const APlayerController* Controller = CameraOwner ? CameraOwner->GetOwningPlayerController() : nullptr;
+	const UWorld* World = Controller ? Controller->GetWorld() : nullptr;
+	if (const UUltimateBlackoutSubsystem* Blackout = World ? World->GetSubsystem<UUltimateBlackoutSubsystem>() : nullptr)
+	{
+		InOutPOV.Location = Blackout->GetZoomedLocation(Controller, InOutPOV.Location, InOutPOV.Rotation);
+	}
+	return bStop;
 }
 
 void UUltimateBlackoutCameraModifier::ModifyPostProcess(float DeltaTime, float& PostProcessBlendWeight, FPostProcessSettings& PostProcessSettings)

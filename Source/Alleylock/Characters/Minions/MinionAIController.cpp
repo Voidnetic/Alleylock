@@ -80,9 +80,20 @@ void AMinionAIController::MoveTowards(AActor* Goal, const AMinion* MyMinion)
 	}
 }
 
+bool AMinionAIController::IsWorthFighting(const AMinion& MyMinion, const AMinion& Other)
+{
+	if (Other.GetTeam() != ETeam::Camp)
+	{
+		return true;
+	}
+	const AMinionAIController* Brain = Cast<AMinionAIController>(Other.GetController());
+	const AActor* ItsTarget = Brain ? Brain->GetTarget() : nullptr;
+	return ItsTarget && IDamageable::GetTeamOf(ItsTarget) == MyMinion.GetTeam();
+}
+
 bool AMinionAIController::IsStillValidTarget(const AMinion* MyMinion, const AActor* Candidate) const
 {
-	if (!MobaQuery::IsValidEnemy(MyMinion, Candidate))
+	if (!MobaQuery::CanTarget(MyMinion, Candidate))
 	{
 		return false;
 	}
@@ -90,6 +101,12 @@ bool AMinionAIController::IsStillValidTarget(const AMinion* MyMinion, const AAct
 	if (const AStructure* Structure = Cast<AStructure>(Candidate))
 	{
 		return Structure->IsActive();
+	}
+	// A camp minion that went home (or turned to someone else) is left alone.
+	const AMinion* OtherMinion = Cast<AMinion>(Candidate);
+	if (OtherMinion && !IsWorthFighting(*MyMinion, *OtherMinion))
+	{
+		return false;
 	}
 	const float DistSq = FVector::DistSquared2D(MyMinion->GetActorLocation(), Candidate->GetActorLocation());
 	return DistSq <= FMath::Square(MyMinion->GetAggroRange()) || MyMinion->IsInAttackRange(Candidate);
@@ -109,8 +126,9 @@ AActor* AMinionAIController::ChooseTarget(AMinion* MyMinion) const
 	const FVector Here = MyMinion->GetActorLocation();
 	const float Aggro = MyMinion->GetAggroRange();
 
-	// 1) Enemy minions.
-	if (AMinion* EnemyMinion = MobaQuery::FindNearestEnemy<AMinion>(MyMinion, Here, Aggro))
+	// 1) The other team's minions.
+	if (AMinion* EnemyMinion = MobaQuery::FindNearestEnemy<AMinion>(MyMinion, Here, Aggro,
+		[](const AMinion& Other) { return Other.GetTeam() != ETeam::Camp; }))
 	{
 		return EnemyMinion;
 	}
@@ -121,7 +139,14 @@ AActor* AMinionAIController::ChooseTarget(AMinion* MyMinion) const
 		return EnemyHero;
 	}
 
-	// 3) The enemy's active structure, once it is close (measured to its edge, since it is big).
+	// 3) Camp minions, but only ones attacking this side.
+	if (AMinion* CampMinion = MobaQuery::FindNearestEnemy<AMinion>(MyMinion, Here, Aggro,
+		[MyMinion](const AMinion& Other) { return Other.GetTeam() == ETeam::Camp && IsWorthFighting(*MyMinion, Other); }))
+	{
+		return CampMinion;
+	}
+
+	// 4) The enemy's active structure, once it is close (measured to its edge, since it is big).
 	AStructure* Goal = MyMinion->GetLaneGoal();
 	if (Goal && IsStillValidTarget(MyMinion, Goal) && MyMinion->GetEdgeDistanceTo(Goal) <= Aggro)
 	{
@@ -177,7 +202,11 @@ void AMinionAIController::Think()
 		return;
 	}
 
-	// Nothing to fight nearby: march on.
+	ActWithoutTarget(MyMinion);
+}
+
+void AMinionAIController::ActWithoutTarget(AMinion* MyMinion)
+{
 	if (AStructure* Goal = MyMinion->GetLaneGoal())
 	{
 		State = EMinionState::Marching;

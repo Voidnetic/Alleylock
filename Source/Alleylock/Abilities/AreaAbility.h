@@ -82,29 +82,41 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ability|Effects|Rocks", meta = (ClampMin = "0.1"))
 	float RockScale = 1.f;
 
+	/** See UAbility::ChooseBotAim. */
+	virtual bool ChooseBotAim(const FBotCast& Cast, FVector& OutAim) const override;
+
 	/** The area that gets hit: the line, the circle around the hero, or the circle at the aim point. */
 	virtual FAbilityAimPreview GetAimPreview(const FVector& AimTarget) const override;
 
 protected:
 	virtual bool Activate(const FVector& AimTarget) override;
 
-private:
-	void Detonate(FVector Center);
+	/** The circle hit itself, once Delay is over: damage and status, then PlayHitEffects(). */
+	virtual void Detonate(FVector Center);
 
-	/** Starts the line: the first step now, the rest LineStepInterval apart. */
-	void StartLine();
+	/** What the circle hit looks like: rocks, Impact Effect, or a debug circle if nothing is set. */
+	virtual void PlayHitEffects(const FVector& Center);
 
-	/** One step of the line: hits enemies on that stretch and raises its rock. */
-	void HitNextLineStep();
+	/** The floor under Location, which is at the hero's height like every hit centre. */
+	FVector FindGround(const FVector& Location) const;
 
-	/** Raises one rock on the floor under Location, leaning toward Facing. */
-	void SpawnRock(const FVector& Location, const FVector& Facing) const;
+	/** Raises one rock on the floor under Location, leaning toward Facing. SizeShare multiplies Rock Scale; ExtraHold = seconds it stays up longer. */
+	void SpawnRock(const FVector& Location, const FVector& Facing, float SizeShare = 1.f, float ExtraHold = 0.f) const;
 
-	FTimerHandle LineTimer;
+	/** Starts the line once Delay is over: the first step now, the rest LineStepInterval apart. */
+	virtual void StartLine();
+
+	/** Where the current line starts (at the hero's height) and which way it runs. */
 	FVector LineStart = FVector::ZeroVector;
 	FVector LineDirection = FVector::ForwardVector;
-	int32 LineStepsDone = 0;
 
 	/** Enemies this line has already hit, so nobody is hit by two steps. */
 	TArray<TWeakObjectPtr<AActor>> LineHits;
+
+private:
+	/** One step of the line: hits enemies on that stretch and raises its rock. */
+	void HitNextLineStep();
+
+	FTimerHandle LineTimer;
+	int32 LineStepsDone = 0;
 };

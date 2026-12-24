@@ -7,7 +7,7 @@
 class UMaterialInterface;
 
 /**
- * A minion's shot: a small glowing ball in its team's colour (blue / red)
+ * A minion's shot: a small glowing ball in its team's colour (blue / red, peach for camps)
  * that homes in on one target.
  *
  * Against a tower or core it homes in on the structure's hit box at its base
@@ -39,6 +39,10 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Minion Shot")
 	FLinearColor RedColour = FLinearColor(1.f, 0.08f, 0.05f);
+
+	/** Shots of the neutral camps' minions. */
+	UPROPERTY(EditDefaultsOnly, Category = "Minion Shot")
+	FLinearColor CampColour = FLinearColor(1.f, 0.45f, 0.2f);
 
 	UPROPERTY(EditDefaultsOnly, Category = "Minion Shot", meta = (ClampMin = "0"))
 	float Glow = 8.f;

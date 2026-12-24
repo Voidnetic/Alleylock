@@ -18,6 +18,7 @@ ABigMinion::ABigMinion()
 
 	GoldBounty = 40;
 	XPBounty = 60.f;
+	DeathSound = ESfx::BigMinionDeath;
 
 	// A bigger, slower ball so its heavy shot reads differently from the small minions'.
 	ProjectileScale = 1.3f;
